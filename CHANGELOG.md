@@ -21,3 +21,4 @@ All notable changes to this project are documented in this file. The format is b
   with the conformance names table.
 - The quick start, error-handling and ASP.NET Core minimal API webhook examples in `examples/Examples.slnx`, and the
   README draft whose snippets are copied from them.
+- CI jobs `lint`, `test` and `names` on RunsOn, each running its mise task, and `AGENTS.md`.

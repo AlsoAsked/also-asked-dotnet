@@ -41,6 +41,7 @@ run = [
   # files are left out: Biome would reformat both.
   "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' ':!:**/packages.lock.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
+  "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language dotnet --pre-release",
   "python3 conformance/tools/snippets.py check --language dotnet --target README.md --no-coverage",
   "python3 tools/generate_locales.py --check",
@@ -82,4 +83,3 @@ run = ["mise run lint", "mise run test", "mise run pack", "mise run names"]
 [tasks.sync-shared]
 description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattributes into this repo"
 run = "python3 conformance/tools/sync_shared.py --write ."
-

@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlsoAsked;
+
+/// <summary>A search, with its queries and results.</summary>
+public sealed class Search
+{
+    internal Search() { }
+
+    /// <summary>Gets the search ID.</summary>
+    public string Id { get; internal init; } = string.Empty;
+
+    /// <summary>Gets the language code, a <see cref="AlsoAsked.Language"/> value, or <see langword="null"/> for a deleted search.</summary>
+    public string? Language { get; internal init; }
+
+    /// <summary>Gets the region code, a <see cref="AlsoAsked.Region"/> value, or <see langword="null"/> for a deleted search.</summary>
+    public string? Region { get; internal init; }
+
+    /// <summary>Gets the location searched from, or <see langword="null"/> when the search had none.</summary>
+    public Coordinates? Coordinates { get; internal init; }
+
+    /// <summary>Gets the status, a <see cref="SearchStatus"/> value, or <see langword="null"/> for a deleted search; a value this version doesn't know is kept as sent.</summary>
+    public string? Status { get; internal init; }
+
+    /// <summary>Gets whether the search was deleted.</summary>
+    public bool Deleted { get; internal init; }
+
+    /// <summary>Gets the depth searched, or <see langword="null"/> for a deleted search.</summary>
+    public int? Depth { get; internal init; }
+
+    /// <summary>Gets whether stored results were used, or <see langword="null"/> when unknown.</summary>
+    public bool? Cached { get; internal init; }
+
+    /// <summary>Gets when the search was created.</summary>
+    public DateTimeOffset CreatedAt { get; internal init; }
+
+    /// <summary>Gets when the search last changed; for a deleted search, the deletion time.</summary>
+    public DateTimeOffset UpdatedAt { get; internal init; }
+
+    /// <summary>Gets when the stored results were fetched, or <see langword="null"/>.</summary>
+    public DateTimeOffset? CachedAt { get; internal init; }
+
+    /// <summary>Gets one query per term, in order; empty while the search runs and for a deleted search. Terms can merge, so match by <see cref="Query.Term"/>.</summary>
+    public IReadOnlyList<Query> Queries { get; internal init; } = [];
+
+    /// <summary>Gets the response metadata, or <see langword="null"/> for a search parsed from a webhook event.</summary>
+    public ResponseMeta? Meta { get; internal init; }
+
+    /// <summary>Gets whether the search is complete: its status is success, no results or error, or, for a status this version doesn't know, the server sent its queries.</summary>
+    public bool IsComplete => throw new NotImplementedException();
+
+    /// <summary>Gets whether the search was deleted.</summary>
+    public bool IsDeleted => throw new NotImplementedException();
+
+    /// <summary>Returns every result of every query, depth first in pre-order, so one loop prints every question.</summary>
+    /// <returns>The results.</returns>
+    public IEnumerable<Result> ResultsDepthFirst() => throw new NotImplementedException();
+}

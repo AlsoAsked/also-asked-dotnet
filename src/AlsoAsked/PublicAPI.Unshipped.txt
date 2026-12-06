@@ -1,0 +1,530 @@
+#nullable enable
+AlsoAsked.Account
+AlsoAsked.Account.Credits.get -> long
+AlsoAsked.Account.CreditsResetAt.get -> System.DateTimeOffset
+AlsoAsked.Account.Email.get -> string!
+AlsoAsked.Account.Id.get -> string!
+AlsoAsked.Account.Meta.get -> AlsoAsked.ResponseMeta!
+AlsoAsked.Account.Name.get -> string!
+AlsoAsked.Account.PayAsYouGoCredits.get -> long
+AlsoAsked.Account.PlanCredits.get -> long
+AlsoAsked.Account.PlanType.get -> string!
+AlsoAsked.Account.RegisteredAt.get -> System.DateTimeOffset
+AlsoAsked.AlsoAskedClient
+AlsoAsked.AlsoAskedClient.AlsoAskedClient(string! apiKey, AlsoAsked.AlsoAskedClientOptions? options = null) -> void
+AlsoAsked.AlsoAskedClient.DeleteSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.ResponseMeta!>!
+AlsoAsked.AlsoAskedClient.Dispose() -> void
+AlsoAsked.AlsoAskedClient.Environment.get -> string!
+AlsoAsked.AlsoAskedClient.GetAccountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Account!>!
+AlsoAsked.AlsoAskedClient.GetSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.IterateSearchesAsync(int? startPage = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<AlsoAsked.SearchSummary!>!
+AlsoAsked.AlsoAskedClient.ListSearchesAsync(int? page = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.SearchPage!>!
+AlsoAsked.AlsoAskedClient.NewIdempotencyKey() -> string!
+AlsoAsked.AlsoAskedClient.PerformSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, System.TimeSpan? waitTimeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.StartSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.WaitForSearchAsync(string! searchId, System.TimeSpan? waitTimeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClientOptions
+AlsoAsked.AlsoAskedClientOptions.AlsoAskedClientOptions() -> void
+AlsoAsked.AlsoAskedClientOptions.BaseUrl.get -> System.Uri?
+AlsoAsked.AlsoAskedClientOptions.BaseUrl.init -> void
+AlsoAsked.AlsoAskedClientOptions.Environment.get -> string?
+AlsoAsked.AlsoAskedClientOptions.Environment.init -> void
+AlsoAsked.AlsoAskedClientOptions.HttpClient.get -> System.Net.Http.HttpClient?
+AlsoAsked.AlsoAskedClientOptions.HttpClient.init -> void
+AlsoAsked.AlsoAskedClientOptions.MaxRetries.get -> int?
+AlsoAsked.AlsoAskedClientOptions.MaxRetries.init -> void
+AlsoAsked.AlsoAskedClientOptions.MaxRetryWait.get -> System.TimeSpan?
+AlsoAsked.AlsoAskedClientOptions.MaxRetryWait.init -> void
+AlsoAsked.AlsoAskedClientOptions.RequestTimeout.get -> System.TimeSpan?
+AlsoAsked.AlsoAskedClientOptions.RequestTimeout.init -> void
+AlsoAsked.AlsoAskedClientOptions.UserAgentSuffix.get -> string?
+AlsoAsked.AlsoAskedClientOptions.UserAgentSuffix.init -> void
+AlsoAsked.AlsoAskedException
+AlsoAsked.AlsoAskedException.Credits.get -> long?
+AlsoAsked.AlsoAskedException.RateLimit.get -> AlsoAsked.RateLimit?
+AlsoAsked.AlsoAskedException.RayId.get -> string?
+AlsoAsked.AlsoAskedException.RequestId.get -> string?
+AlsoAsked.AlsoAskedException.Retryable.get -> bool
+AlsoAsked.AlsoAskedException.RetryAfter.get -> System.TimeSpan?
+AlsoAsked.AlsoAskedException.SearchId.get -> string?
+AlsoAsked.ApiConnectionException
+AlsoAsked.ApiConnectionException.Attempts.get -> int
+AlsoAsked.ApiConnectionException.IdempotencyKey.get -> string?
+AlsoAsked.ApiConnectionException.RayIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.ApiConnectionException.RequestIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.ApiEnvironment
+AlsoAsked.ApiException
+AlsoAsked.ApiException.Attempts.get -> int
+AlsoAsked.ApiException.BodyExcerpt.get -> string?
+AlsoAsked.ApiException.ContentType.get -> string?
+AlsoAsked.ApiException.ErrorType.get -> string?
+AlsoAsked.ApiException.IdempotencyKey.get -> string?
+AlsoAsked.ApiException.RayIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.ApiException.RequestIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.ApiException.StatusCode.get -> int
+AlsoAsked.ApiTimeoutException
+AlsoAsked.AuthenticationException
+AlsoAsked.BadRequestException
+AlsoAsked.ConfigurationException
+AlsoAsked.Coordinates
+AlsoAsked.Coordinates.Coordinates(double latitude, double longitude) -> void
+AlsoAsked.Coordinates.Latitude.get -> double
+AlsoAsked.Coordinates.Longitude.get -> double
+AlsoAsked.FieldError
+AlsoAsked.FieldError.Field.get -> string?
+AlsoAsked.FieldError.Message.get -> string!
+AlsoAsked.IdempotencyKeyMismatchException
+AlsoAsked.InsufficientCreditsException
+AlsoAsked.InsufficientPlanException
+AlsoAsked.InvalidArgumentException
+AlsoAsked.InvalidArgumentException.Argument.get -> string!
+AlsoAsked.Language
+AlsoAsked.MethodNotAllowedException
+AlsoAsked.MethodNotAllowedException.Allow.get -> string?
+AlsoAsked.NotFoundException
+AlsoAsked.PlanType
+AlsoAsked.Query
+AlsoAsked.Query.IsSuccess.get -> bool
+AlsoAsked.Query.LanguageFallback.get -> bool?
+AlsoAsked.Query.RegionFallback.get -> bool?
+AlsoAsked.Query.Results.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.Result!>!
+AlsoAsked.Query.ResultsDepthFirst() -> System.Collections.Generic.IEnumerable<AlsoAsked.Result!>!
+AlsoAsked.Query.Status.get -> string!
+AlsoAsked.Query.Term.get -> string!
+AlsoAsked.QueryStatus
+AlsoAsked.RateLimit
+AlsoAsked.RateLimit.Limit.get -> long
+AlsoAsked.RateLimit.Remaining.get -> long
+AlsoAsked.RateLimit.ResetAt.get -> System.DateTimeOffset
+AlsoAsked.RateLimitException
+AlsoAsked.RateLimitException.Page.get -> int?
+AlsoAsked.Region
+AlsoAsked.ResponseMeta
+AlsoAsked.ResponseMeta.Credits.get -> long?
+AlsoAsked.ResponseMeta.IdempotencyKey.get -> string?
+AlsoAsked.ResponseMeta.RateLimit.get -> AlsoAsked.RateLimit?
+AlsoAsked.ResponseMeta.RayId.get -> string?
+AlsoAsked.ResponseMeta.Replayed.get -> bool
+AlsoAsked.ResponseMeta.RequestId.get -> string?
+AlsoAsked.Result
+AlsoAsked.Result.AiOverview.get -> bool
+AlsoAsked.Result.AiOverviewHrefs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.Result.AiOverviewPageTitles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.Result.AnswerExcerpt.get -> string?
+AlsoAsked.Result.AnswerHref.get -> string?
+AlsoAsked.Result.AnswerPageTitle.get -> string?
+AlsoAsked.Result.Position.get -> System.Collections.Generic.IReadOnlyList<int>!
+AlsoAsked.Result.Question.get -> string!
+AlsoAsked.Result.Results.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.Result!>!
+AlsoAsked.Result.ResultsDepthFirst() -> System.Collections.Generic.IEnumerable<AlsoAsked.Result!>!
+AlsoAsked.Search
+AlsoAsked.Search.Cached.get -> bool?
+AlsoAsked.Search.CachedAt.get -> System.DateTimeOffset?
+AlsoAsked.Search.Coordinates.get -> AlsoAsked.Coordinates?
+AlsoAsked.Search.CreatedAt.get -> System.DateTimeOffset
+AlsoAsked.Search.Deleted.get -> bool
+AlsoAsked.Search.Depth.get -> int?
+AlsoAsked.Search.Id.get -> string!
+AlsoAsked.Search.IsComplete.get -> bool
+AlsoAsked.Search.IsDeleted.get -> bool
+AlsoAsked.Search.Language.get -> string?
+AlsoAsked.Search.Meta.get -> AlsoAsked.ResponseMeta?
+AlsoAsked.Search.Queries.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.Query!>!
+AlsoAsked.Search.Region.get -> string?
+AlsoAsked.Search.ResultsDepthFirst() -> System.Collections.Generic.IEnumerable<AlsoAsked.Result!>!
+AlsoAsked.Search.Status.get -> string?
+AlsoAsked.Search.UpdatedAt.get -> System.DateTimeOffset
+AlsoAsked.SearchDeletedException
+AlsoAsked.SearchDeletedException.IdempotencyKey.get -> string?
+AlsoAsked.SearchInputs
+AlsoAsked.SearchInputs.Options.get -> AlsoAsked.SearchOptions!
+AlsoAsked.SearchInputs.Terms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.SearchOptions
+AlsoAsked.SearchOptions.Coordinates.get -> AlsoAsked.Coordinates?
+AlsoAsked.SearchOptions.Coordinates.init -> void
+AlsoAsked.SearchOptions.Depth.get -> int?
+AlsoAsked.SearchOptions.Depth.init -> void
+AlsoAsked.SearchOptions.Fresh.get -> bool?
+AlsoAsked.SearchOptions.Fresh.init -> void
+AlsoAsked.SearchOptions.IdempotencyKey.get -> string?
+AlsoAsked.SearchOptions.IdempotencyKey.init -> void
+AlsoAsked.SearchOptions.Language.get -> string?
+AlsoAsked.SearchOptions.Language.init -> void
+AlsoAsked.SearchOptions.NotifyWebhooks.get -> bool?
+AlsoAsked.SearchOptions.NotifyWebhooks.init -> void
+AlsoAsked.SearchOptions.Region.get -> string?
+AlsoAsked.SearchOptions.Region.init -> void
+AlsoAsked.SearchOptions.SearchOptions() -> void
+AlsoAsked.SearchOutcomeUnknownException
+AlsoAsked.SearchOutcomeUnknownException.Attempts.get -> int
+AlsoAsked.SearchOutcomeUnknownException.FirstSentAt.get -> System.DateTimeOffset
+AlsoAsked.SearchOutcomeUnknownException.IdempotencyKey.get -> string!
+AlsoAsked.SearchOutcomeUnknownException.RayIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.SearchOutcomeUnknownException.RequestIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.SearchOutcomeUnknownException.RetryBefore.get -> System.DateTimeOffset
+AlsoAsked.SearchOutcomeUnknownException.SearchInputs.get -> AlsoAsked.SearchInputs!
+AlsoAsked.SearchPage
+AlsoAsked.SearchPage.Meta.get -> AlsoAsked.ResponseMeta!
+AlsoAsked.SearchPage.Page.get -> long
+AlsoAsked.SearchPage.Results.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.SearchSummary!>!
+AlsoAsked.SearchPage.Total.get -> long
+AlsoAsked.SearchStatus
+AlsoAsked.SearchSummary
+AlsoAsked.SearchSummary.Cached.get -> bool?
+AlsoAsked.SearchSummary.CachedAt.get -> System.DateTimeOffset?
+AlsoAsked.SearchSummary.Coordinates.get -> AlsoAsked.Coordinates?
+AlsoAsked.SearchSummary.CreatedAt.get -> System.DateTimeOffset
+AlsoAsked.SearchSummary.Deleted.get -> bool
+AlsoAsked.SearchSummary.Depth.get -> int?
+AlsoAsked.SearchSummary.Id.get -> string!
+AlsoAsked.SearchSummary.IsDeleted.get -> bool
+AlsoAsked.SearchSummary.Language.get -> string?
+AlsoAsked.SearchSummary.Region.get -> string?
+AlsoAsked.SearchSummary.Status.get -> string?
+AlsoAsked.SearchSummary.Terms.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.SearchSummary.UpdatedAt.get -> System.DateTimeOffset
+AlsoAsked.SearchWaitTimeoutException
+AlsoAsked.SearchWaitTimeoutException.IdempotencyKey.get -> string?
+AlsoAsked.SearchWaitTimeoutException.LastSearch.get -> AlsoAsked.Search?
+AlsoAsked.ServerException
+AlsoAsked.Testing.WebhookSigner
+AlsoAsked.UnexpectedResponseException
+AlsoAsked.UnexpectedResponseException.Attempts.get -> int
+AlsoAsked.UnexpectedResponseException.BodyExcerpt.get -> string?
+AlsoAsked.UnexpectedResponseException.ContentType.get -> string?
+AlsoAsked.UnexpectedResponseException.IdempotencyKey.get -> string?
+AlsoAsked.UnexpectedResponseException.Location.get -> string?
+AlsoAsked.UnexpectedResponseException.RayIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.UnexpectedResponseException.RequestIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AlsoAsked.UnexpectedResponseException.StatusCode.get -> int
+AlsoAsked.UnknownEndpointException
+AlsoAsked.ValidationException
+AlsoAsked.ValidationException.FieldErrors.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.FieldError!>!
+AlsoAsked.WebhookBodyTooLargeException
+AlsoAsked.WebhookBodyTooLargeException.MaxBodyBytes.get -> long
+AlsoAsked.WebhookEvent
+AlsoAsked.WebhookEvent.Environment.get -> string?
+AlsoAsked.WebhookEvent.EventId.get -> string?
+AlsoAsked.WebhookEvent.Format.get -> string!
+AlsoAsked.WebhookEvent.Search.get -> AlsoAsked.Search!
+AlsoAsked.WebhookEvent.Type.get -> string?
+AlsoAsked.WebhookEventType
+AlsoAsked.WebhookFormat
+AlsoAsked.WebhookMalformedBodyException
+AlsoAsked.Webhooks
+AlsoAsked.WebhookVerificationException
+AlsoAsked.WebhookVerificationException.Reason.get -> string!
+AlsoAsked.WebhookVerificationReason
+const AlsoAsked.ApiEnvironment.Live = "live" -> string!
+const AlsoAsked.ApiEnvironment.Sandbox = "sandbox" -> string!
+const AlsoAsked.Language.Af = "af" -> string!
+const AlsoAsked.Language.Ar = "ar" -> string!
+const AlsoAsked.Language.Be = "be" -> string!
+const AlsoAsked.Language.Bg = "bg" -> string!
+const AlsoAsked.Language.Ca = "ca" -> string!
+const AlsoAsked.Language.Cs = "cs" -> string!
+const AlsoAsked.Language.Da = "da" -> string!
+const AlsoAsked.Language.De = "de" -> string!
+const AlsoAsked.Language.El = "el" -> string!
+const AlsoAsked.Language.En = "en" -> string!
+const AlsoAsked.Language.Eo = "eo" -> string!
+const AlsoAsked.Language.Es = "es" -> string!
+const AlsoAsked.Language.Et = "et" -> string!
+const AlsoAsked.Language.Fa = "fa" -> string!
+const AlsoAsked.Language.Fi = "fi" -> string!
+const AlsoAsked.Language.Fr = "fr" -> string!
+const AlsoAsked.Language.Hi = "hi" -> string!
+const AlsoAsked.Language.Hr = "hr" -> string!
+const AlsoAsked.Language.Hu = "hu" -> string!
+const AlsoAsked.Language.Hy = "hy" -> string!
+const AlsoAsked.Language.Id = "id" -> string!
+const AlsoAsked.Language.Is = "is" -> string!
+const AlsoAsked.Language.It = "it" -> string!
+const AlsoAsked.Language.Iw = "iw" -> string!
+const AlsoAsked.Language.Ja = "ja" -> string!
+const AlsoAsked.Language.Ko = "ko" -> string!
+const AlsoAsked.Language.Lt = "lt" -> string!
+const AlsoAsked.Language.Lv = "lv" -> string!
+const AlsoAsked.Language.Nl = "nl" -> string!
+const AlsoAsked.Language.No = "no" -> string!
+const AlsoAsked.Language.Pl = "pl" -> string!
+const AlsoAsked.Language.Pt = "pt" -> string!
+const AlsoAsked.Language.Ro = "ro" -> string!
+const AlsoAsked.Language.Ru = "ru" -> string!
+const AlsoAsked.Language.Sk = "sk" -> string!
+const AlsoAsked.Language.Sl = "sl" -> string!
+const AlsoAsked.Language.Sr = "sr" -> string!
+const AlsoAsked.Language.Sv = "sv" -> string!
+const AlsoAsked.Language.Sw = "sw" -> string!
+const AlsoAsked.Language.Th = "th" -> string!
+const AlsoAsked.Language.Tl = "tl" -> string!
+const AlsoAsked.Language.Tr = "tr" -> string!
+const AlsoAsked.Language.Uk = "uk" -> string!
+const AlsoAsked.Language.Vi = "vi" -> string!
+const AlsoAsked.Language.ZhCN = "zh-CN" -> string!
+const AlsoAsked.Language.ZhTW = "zh-TW" -> string!
+const AlsoAsked.PlanType.Basic = "basic" -> string!
+const AlsoAsked.PlanType.Free = "free" -> string!
+const AlsoAsked.PlanType.Lite = "lite" -> string!
+const AlsoAsked.PlanType.Pro = "pro" -> string!
+const AlsoAsked.QueryStatus.Error = "error" -> string!
+const AlsoAsked.QueryStatus.NoResults = "no_results" -> string!
+const AlsoAsked.QueryStatus.Success = "success" -> string!
+const AlsoAsked.Region.Ad = "ad" -> string!
+const AlsoAsked.Region.Ae = "ae" -> string!
+const AlsoAsked.Region.Af = "af" -> string!
+const AlsoAsked.Region.Ag = "ag" -> string!
+const AlsoAsked.Region.Ai = "ai" -> string!
+const AlsoAsked.Region.Al = "al" -> string!
+const AlsoAsked.Region.Am = "am" -> string!
+const AlsoAsked.Region.Ao = "ao" -> string!
+const AlsoAsked.Region.Aq = "aq" -> string!
+const AlsoAsked.Region.Ar = "ar" -> string!
+const AlsoAsked.Region.As = "as" -> string!
+const AlsoAsked.Region.At = "at" -> string!
+const AlsoAsked.Region.Au = "au" -> string!
+const AlsoAsked.Region.Aw = "aw" -> string!
+const AlsoAsked.Region.Az = "az" -> string!
+const AlsoAsked.Region.Ba = "ba" -> string!
+const AlsoAsked.Region.Bb = "bb" -> string!
+const AlsoAsked.Region.Bd = "bd" -> string!
+const AlsoAsked.Region.Be = "be" -> string!
+const AlsoAsked.Region.Bf = "bf" -> string!
+const AlsoAsked.Region.Bg = "bg" -> string!
+const AlsoAsked.Region.Bh = "bh" -> string!
+const AlsoAsked.Region.Bi = "bi" -> string!
+const AlsoAsked.Region.Bj = "bj" -> string!
+const AlsoAsked.Region.Bm = "bm" -> string!
+const AlsoAsked.Region.Bn = "bn" -> string!
+const AlsoAsked.Region.Bo = "bo" -> string!
+const AlsoAsked.Region.Br = "br" -> string!
+const AlsoAsked.Region.Bs = "bs" -> string!
+const AlsoAsked.Region.Bt = "bt" -> string!
+const AlsoAsked.Region.Bv = "bv" -> string!
+const AlsoAsked.Region.Bw = "bw" -> string!
+const AlsoAsked.Region.By = "by" -> string!
+const AlsoAsked.Region.Bz = "bz" -> string!
+const AlsoAsked.Region.Ca = "ca" -> string!
+const AlsoAsked.Region.Cc = "cc" -> string!
+const AlsoAsked.Region.Cd = "cd" -> string!
+const AlsoAsked.Region.Cf = "cf" -> string!
+const AlsoAsked.Region.Cg = "cg" -> string!
+const AlsoAsked.Region.Ch = "ch" -> string!
+const AlsoAsked.Region.Ci = "ci" -> string!
+const AlsoAsked.Region.Ck = "ck" -> string!
+const AlsoAsked.Region.Cl = "cl" -> string!
+const AlsoAsked.Region.Cm = "cm" -> string!
+const AlsoAsked.Region.Cn = "cn" -> string!
+const AlsoAsked.Region.Co = "co" -> string!
+const AlsoAsked.Region.Cr = "cr" -> string!
+const AlsoAsked.Region.Cv = "cv" -> string!
+const AlsoAsked.Region.Cx = "cx" -> string!
+const AlsoAsked.Region.Cy = "cy" -> string!
+const AlsoAsked.Region.Cz = "cz" -> string!
+const AlsoAsked.Region.De = "de" -> string!
+const AlsoAsked.Region.Dj = "dj" -> string!
+const AlsoAsked.Region.Dk = "dk" -> string!
+const AlsoAsked.Region.Dm = "dm" -> string!
+const AlsoAsked.Region.Do = "do" -> string!
+const AlsoAsked.Region.Dz = "dz" -> string!
+const AlsoAsked.Region.Ec = "ec" -> string!
+const AlsoAsked.Region.Ee = "ee" -> string!
+const AlsoAsked.Region.Eg = "eg" -> string!
+const AlsoAsked.Region.Eh = "eh" -> string!
+const AlsoAsked.Region.Er = "er" -> string!
+const AlsoAsked.Region.Es = "es" -> string!
+const AlsoAsked.Region.Et = "et" -> string!
+const AlsoAsked.Region.Fi = "fi" -> string!
+const AlsoAsked.Region.Fj = "fj" -> string!
+const AlsoAsked.Region.Fk = "fk" -> string!
+const AlsoAsked.Region.Fm = "fm" -> string!
+const AlsoAsked.Region.Fo = "fo" -> string!
+const AlsoAsked.Region.Fr = "fr" -> string!
+const AlsoAsked.Region.Ga = "ga" -> string!
+const AlsoAsked.Region.Gb = "gb" -> string!
+const AlsoAsked.Region.Gd = "gd" -> string!
+const AlsoAsked.Region.Ge = "ge" -> string!
+const AlsoAsked.Region.Gf = "gf" -> string!
+const AlsoAsked.Region.Gh = "gh" -> string!
+const AlsoAsked.Region.Gi = "gi" -> string!
+const AlsoAsked.Region.Gl = "gl" -> string!
+const AlsoAsked.Region.Gm = "gm" -> string!
+const AlsoAsked.Region.Gn = "gn" -> string!
+const AlsoAsked.Region.Gp = "gp" -> string!
+const AlsoAsked.Region.Gq = "gq" -> string!
+const AlsoAsked.Region.Gr = "gr" -> string!
+const AlsoAsked.Region.Gs = "gs" -> string!
+const AlsoAsked.Region.Gt = "gt" -> string!
+const AlsoAsked.Region.Gu = "gu" -> string!
+const AlsoAsked.Region.Gw = "gw" -> string!
+const AlsoAsked.Region.Gy = "gy" -> string!
+const AlsoAsked.Region.Hk = "hk" -> string!
+const AlsoAsked.Region.Hm = "hm" -> string!
+const AlsoAsked.Region.Hn = "hn" -> string!
+const AlsoAsked.Region.Hr = "hr" -> string!
+const AlsoAsked.Region.Ht = "ht" -> string!
+const AlsoAsked.Region.Hu = "hu" -> string!
+const AlsoAsked.Region.Id = "id" -> string!
+const AlsoAsked.Region.Ie = "ie" -> string!
+const AlsoAsked.Region.Il = "il" -> string!
+const AlsoAsked.Region.In = "in" -> string!
+const AlsoAsked.Region.Io = "io" -> string!
+const AlsoAsked.Region.Iq = "iq" -> string!
+const AlsoAsked.Region.Is = "is" -> string!
+const AlsoAsked.Region.It = "it" -> string!
+const AlsoAsked.Region.Jm = "jm" -> string!
+const AlsoAsked.Region.Jo = "jo" -> string!
+const AlsoAsked.Region.Jp = "jp" -> string!
+const AlsoAsked.Region.Ke = "ke" -> string!
+const AlsoAsked.Region.Kg = "kg" -> string!
+const AlsoAsked.Region.Kh = "kh" -> string!
+const AlsoAsked.Region.Ki = "ki" -> string!
+const AlsoAsked.Region.Km = "km" -> string!
+const AlsoAsked.Region.Kn = "kn" -> string!
+const AlsoAsked.Region.Kr = "kr" -> string!
+const AlsoAsked.Region.Kw = "kw" -> string!
+const AlsoAsked.Region.Ky = "ky" -> string!
+const AlsoAsked.Region.Kz = "kz" -> string!
+const AlsoAsked.Region.La = "la" -> string!
+const AlsoAsked.Region.Lb = "lb" -> string!
+const AlsoAsked.Region.Lc = "lc" -> string!
+const AlsoAsked.Region.Li = "li" -> string!
+const AlsoAsked.Region.Lk = "lk" -> string!
+const AlsoAsked.Region.Lr = "lr" -> string!
+const AlsoAsked.Region.Ls = "ls" -> string!
+const AlsoAsked.Region.Lt = "lt" -> string!
+const AlsoAsked.Region.Lu = "lu" -> string!
+const AlsoAsked.Region.Lv = "lv" -> string!
+const AlsoAsked.Region.Ly = "ly" -> string!
+const AlsoAsked.Region.Ma = "ma" -> string!
+const AlsoAsked.Region.Mc = "mc" -> string!
+const AlsoAsked.Region.Md = "md" -> string!
+const AlsoAsked.Region.Mg = "mg" -> string!
+const AlsoAsked.Region.Mh = "mh" -> string!
+const AlsoAsked.Region.Mk = "mk" -> string!
+const AlsoAsked.Region.Ml = "ml" -> string!
+const AlsoAsked.Region.Mm = "mm" -> string!
+const AlsoAsked.Region.Mn = "mn" -> string!
+const AlsoAsked.Region.Mo = "mo" -> string!
+const AlsoAsked.Region.Mp = "mp" -> string!
+const AlsoAsked.Region.Mq = "mq" -> string!
+const AlsoAsked.Region.Mr = "mr" -> string!
+const AlsoAsked.Region.Ms = "ms" -> string!
+const AlsoAsked.Region.Mt = "mt" -> string!
+const AlsoAsked.Region.Mu = "mu" -> string!
+const AlsoAsked.Region.Mv = "mv" -> string!
+const AlsoAsked.Region.Mw = "mw" -> string!
+const AlsoAsked.Region.Mx = "mx" -> string!
+const AlsoAsked.Region.My = "my" -> string!
+const AlsoAsked.Region.Mz = "mz" -> string!
+const AlsoAsked.Region.Na = "na" -> string!
+const AlsoAsked.Region.Nc = "nc" -> string!
+const AlsoAsked.Region.Ne = "ne" -> string!
+const AlsoAsked.Region.Nf = "nf" -> string!
+const AlsoAsked.Region.Ng = "ng" -> string!
+const AlsoAsked.Region.Ni = "ni" -> string!
+const AlsoAsked.Region.Nl = "nl" -> string!
+const AlsoAsked.Region.No = "no" -> string!
+const AlsoAsked.Region.Np = "np" -> string!
+const AlsoAsked.Region.Nr = "nr" -> string!
+const AlsoAsked.Region.Nu = "nu" -> string!
+const AlsoAsked.Region.Nz = "nz" -> string!
+const AlsoAsked.Region.Om = "om" -> string!
+const AlsoAsked.Region.Pa = "pa" -> string!
+const AlsoAsked.Region.Pe = "pe" -> string!
+const AlsoAsked.Region.Pf = "pf" -> string!
+const AlsoAsked.Region.Pg = "pg" -> string!
+const AlsoAsked.Region.Ph = "ph" -> string!
+const AlsoAsked.Region.Pk = "pk" -> string!
+const AlsoAsked.Region.Pl = "pl" -> string!
+const AlsoAsked.Region.Pm = "pm" -> string!
+const AlsoAsked.Region.Pn = "pn" -> string!
+const AlsoAsked.Region.Pr = "pr" -> string!
+const AlsoAsked.Region.Ps = "ps" -> string!
+const AlsoAsked.Region.Pt = "pt" -> string!
+const AlsoAsked.Region.Pw = "pw" -> string!
+const AlsoAsked.Region.Py = "py" -> string!
+const AlsoAsked.Region.Qa = "qa" -> string!
+const AlsoAsked.Region.Re = "re" -> string!
+const AlsoAsked.Region.Ro = "ro" -> string!
+const AlsoAsked.Region.Rs = "rs" -> string!
+const AlsoAsked.Region.Rw = "rw" -> string!
+const AlsoAsked.Region.Sa = "sa" -> string!
+const AlsoAsked.Region.Sb = "sb" -> string!
+const AlsoAsked.Region.Sc = "sc" -> string!
+const AlsoAsked.Region.Sd = "sd" -> string!
+const AlsoAsked.Region.Se = "se" -> string!
+const AlsoAsked.Region.Sg = "sg" -> string!
+const AlsoAsked.Region.Sh = "sh" -> string!
+const AlsoAsked.Region.Si = "si" -> string!
+const AlsoAsked.Region.Sj = "sj" -> string!
+const AlsoAsked.Region.Sk = "sk" -> string!
+const AlsoAsked.Region.Sl = "sl" -> string!
+const AlsoAsked.Region.Sm = "sm" -> string!
+const AlsoAsked.Region.Sn = "sn" -> string!
+const AlsoAsked.Region.So = "so" -> string!
+const AlsoAsked.Region.Sr = "sr" -> string!
+const AlsoAsked.Region.St = "st" -> string!
+const AlsoAsked.Region.Sv = "sv" -> string!
+const AlsoAsked.Region.Sy = "sy" -> string!
+const AlsoAsked.Region.Sz = "sz" -> string!
+const AlsoAsked.Region.Tc = "tc" -> string!
+const AlsoAsked.Region.Td = "td" -> string!
+const AlsoAsked.Region.Tf = "tf" -> string!
+const AlsoAsked.Region.Tg = "tg" -> string!
+const AlsoAsked.Region.Th = "th" -> string!
+const AlsoAsked.Region.Tj = "tj" -> string!
+const AlsoAsked.Region.Tk = "tk" -> string!
+const AlsoAsked.Region.Tl = "tl" -> string!
+const AlsoAsked.Region.Tm = "tm" -> string!
+const AlsoAsked.Region.Tn = "tn" -> string!
+const AlsoAsked.Region.To = "to" -> string!
+const AlsoAsked.Region.Tr = "tr" -> string!
+const AlsoAsked.Region.Tt = "tt" -> string!
+const AlsoAsked.Region.Tv = "tv" -> string!
+const AlsoAsked.Region.Tw = "tw" -> string!
+const AlsoAsked.Region.Tz = "tz" -> string!
+const AlsoAsked.Region.Ua = "ua" -> string!
+const AlsoAsked.Region.Ug = "ug" -> string!
+const AlsoAsked.Region.Um = "um" -> string!
+const AlsoAsked.Region.Us = "us" -> string!
+const AlsoAsked.Region.Uy = "uy" -> string!
+const AlsoAsked.Region.Uz = "uz" -> string!
+const AlsoAsked.Region.Va = "va" -> string!
+const AlsoAsked.Region.Vc = "vc" -> string!
+const AlsoAsked.Region.Ve = "ve" -> string!
+const AlsoAsked.Region.Vg = "vg" -> string!
+const AlsoAsked.Region.Vi = "vi" -> string!
+const AlsoAsked.Region.Vn = "vn" -> string!
+const AlsoAsked.Region.Vu = "vu" -> string!
+const AlsoAsked.Region.Wf = "wf" -> string!
+const AlsoAsked.Region.Ws = "ws" -> string!
+const AlsoAsked.Region.Ye = "ye" -> string!
+const AlsoAsked.Region.Yt = "yt" -> string!
+const AlsoAsked.Region.Za = "za" -> string!
+const AlsoAsked.Region.Zm = "zm" -> string!
+const AlsoAsked.Region.Zw = "zw" -> string!
+const AlsoAsked.SearchStatus.Error = "error" -> string!
+const AlsoAsked.SearchStatus.Fetching = "fetching" -> string!
+const AlsoAsked.SearchStatus.NoResults = "no_results" -> string!
+const AlsoAsked.SearchStatus.Pending = "pending" -> string!
+const AlsoAsked.SearchStatus.Queueing = "queueing" -> string!
+const AlsoAsked.SearchStatus.Running = "running" -> string!
+const AlsoAsked.SearchStatus.Success = "success" -> string!
+const AlsoAsked.WebhookEventType.SearchCreated = "search_created" -> string!
+const AlsoAsked.WebhookEventType.SearchFailed = "search_failed" -> string!
+const AlsoAsked.WebhookEventType.SearchStarted = "search_started" -> string!
+const AlsoAsked.WebhookEventType.SearchSucceeded = "search_succeeded" -> string!
+const AlsoAsked.WebhookFormat.V1 = "v1" -> string!
+const AlsoAsked.WebhookFormat.V11 = "v1.1" -> string!
+const AlsoAsked.WebhookVerificationReason.InvalidSignatureFormat = "invalid_signature_format" -> string!
+const AlsoAsked.WebhookVerificationReason.InvalidTimestamp = "invalid_timestamp" -> string!
+const AlsoAsked.WebhookVerificationReason.MissingHeader = "missing_header" -> string!
+const AlsoAsked.WebhookVerificationReason.SignatureMismatch = "signature_mismatch" -> string!
+const AlsoAsked.WebhookVerificationReason.TimestampOutsideTolerance = "timestamp_outside_tolerance" -> string!
+override AlsoAsked.Account.ToString() -> string!
+static AlsoAsked.AlsoAskedClient.FromEnvironmentVariables(AlsoAsked.AlsoAskedClientOptions? options = null) -> AlsoAsked.AlsoAskedClient!
+static AlsoAsked.Testing.WebhookSigner.SampleBody.get -> System.ReadOnlyMemory<byte>
+static AlsoAsked.Testing.WebhookSigner.SignWebhookForTesting(System.ReadOnlySpan<byte> rawBody, string! signingKey, System.DateTimeOffset timestamp) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+static AlsoAsked.Webhooks.Verify<TValues>(System.ReadOnlySpan<byte> rawBody, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, TValues>>! headers, string! signingKey) -> AlsoAsked.WebhookEvent!
+static AlsoAsked.Webhooks.VerifyAsync<TValues>(System.IO.Stream! body, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, TValues>>! headers, string! signingKey, long maxBodyBytes = 1073741824, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.WebhookEvent!>!

@@ -1,4 +1,10 @@
+bin/
+obj/
+artifacts/
+.surface/
 .vale/styles/*
 !.vale/styles/config/
 .vale/styles/config/*
 !.vale/styles/config/vocabularies/
+__pycache__/
+TestResults/

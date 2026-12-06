@@ -10,3 +10,10 @@ All notable changes to this project are documented in this file. The format is b
 
 - The conformance repo as a submodule at `conformance/`, pinned at a8d0825, with its shared mise tools, editor,
   line-ending, Vale, Biome and typos configuration.
+- The signature-only stub of the `AlsoAsked` package for `net10.0` and `netstandard2.0`: the client, options,
+  models, constants, exceptions, webhook helpers and `AlsoAsked.Testing.WebhookSigner`, every body throwing
+  `NotImplementedException`. Strong-named with the committed `AlsoAsked.snk`, `AssemblyVersion` 1.0.0.0.
+- The analyzers at `AnalysisLevel` 10.0-all with warnings as errors in CI, PublicApiAnalyzers, BannedApiAnalyzers,
+  Meziantou.Analyzer, the StyleCop documentation rules, CSharpier, package validation in strict mode, and the
+  generated locale constants.
+- Tests on xUnit v3 and Microsoft.Testing.Platform, run against both builds.

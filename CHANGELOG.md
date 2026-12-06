@@ -17,3 +17,5 @@ All notable changes to this project are documented in this file. The format is b
   Meziantou.Analyzer, the StyleCop documentation rules, CSharpier, package validation in strict mode, and the
   generated locale constants.
 - Tests on xUnit v3 and Microsoft.Testing.Platform, run against both builds.
+- The names check: `tools/Surface` lists the public surface of the built assembly, and `mise run names` compares it
+  with the conformance names table.

@@ -6,4 +6,7 @@
     <Project Path="tests/AlsoAsked.Tests/AlsoAsked.Tests.csproj" />
     <Project Path="tests/AlsoAsked.Tests.NetStandard/AlsoAsked.Tests.NetStandard.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Surface/Surface.csproj" />
+  </Folder>
 </Solution>

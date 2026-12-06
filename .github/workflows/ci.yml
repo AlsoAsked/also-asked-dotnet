@@ -1,31 +1,39 @@
 name: CI
-
 on:
   push:
     branches:
       - main
   workflow_dispatch:
-
+# BEGIN template: top
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
+# END template: top
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
 jobs:
   lint:
     name: lint
-    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    # .NET jobs use the larger label (plan section 4.1).
+    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
-    env:
-      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
     steps:
+      # BEGIN template: checkout
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: true
+      # END template: checkout
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # BEGIN template: install-mise
       - name: Install mise
         env:
           MISE_VERSION: v2026.11.14
@@ -38,19 +46,120 @@ jobs:
           echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
           chmod 0755 "$bin/mise"
           echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: install-tools
       - name: Install tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise install --locked
-      - name: Lint
+      # END template: install-tools
+      - name: Lint, analyzers and build (SDK, tests, tools and examples)
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise run lint
-
+  test:
+    name: test
+    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: install-tools
+      - name: Install tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise install --locked
+      # END template: install-tools
+      - name: Test the net10.0 and netstandard2.0 builds
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise run test
+      - name: Pack with package validation
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise run pack
+      - name: Report vulnerable packages of the test projects (advisory)
+        run: |
+          {
+            echo '### Vulnerable packages (test projects, advisory)'
+            echo '```text'
+            dotnet package list --project tests/AlsoAsked.Tests/AlsoAsked.Tests.csproj --vulnerable --include-transitive || true
+            dotnet package list --project tests/AlsoAsked.Tests.NetStandard/AlsoAsked.Tests.NetStandard.csproj --vulnerable --include-transitive || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+  names:
+    name: names
+    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: install-tools
+      - name: Install tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise install --locked
+      # END template: install-tools
+      - name: Names check against conformance/contract/names.json
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise run names
+  # BEGIN template: ci-passed
   ci-passed:
     name: ci-passed
     if: ${{ !cancelled() }}
-    needs:
-      - lint
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
     timeout-minutes: 5
     steps:
@@ -62,3 +171,8 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+  # END template: ci-passed
+    needs:
+      - lint
+      - test
+      - names

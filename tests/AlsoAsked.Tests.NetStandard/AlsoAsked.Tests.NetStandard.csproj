@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same tests as AlsoAsked.Tests, run on .NET 10 against the netstandard2.0 build (plan section 3, R3-36). -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);ALSOASKED_NETSTANDARD_BUILD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="../../src/AlsoAsked/AlsoAsked.csproj"
+      SetTargetFramework="TargetFramework=netstandard2.0"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile
+      Include="../AlsoAsked.Tests/**/*.cs"
+      Exclude="../AlsoAsked.Tests/obj/**;../AlsoAsked.Tests/bin/**"
+      LinkBase="Shared"
+    />
+  </ItemGroup>
+</Project>

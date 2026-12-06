@@ -1,0 +1,245 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AlsoAsked;
+
+/// <summary>
+/// The client for the AlsoAsked API. Create one and share it: it is immutable after construction and safe to use from
+/// many threads and tasks at once.
+/// </summary>
+/// <remarks>
+/// Every method accepts a <see cref="CancellationToken"/>. Cancelling neither stops nor refunds a search, and an
+/// idempotency key the client generated is lost on cancellation unless you read or supplied it.
+/// </remarks>
+public sealed class AlsoAskedClient : IDisposable
+{
+    /// <summary>Creates a client for an API key.</summary>
+    /// <param name="apiKey">
+    /// The API key. <c>aa-live-</c> keys use the live API and <c>aa-sandbox-</c> keys the sandbox. It never appears in
+    /// any string form, message or log line.
+    /// </param>
+    /// <param name="options">The client options, or <see langword="null"/> for the defaults.</param>
+    /// <exception cref="ConfigurationException">
+    /// The key is empty, holds whitespace or control characters, or has an unknown prefix without
+    /// <see cref="AlsoAskedClientOptions.BaseUrl"/>; or <see cref="AlsoAskedClientOptions.Environment"/> doesn't match
+    /// the key; or the base URL isn't usable.
+    /// </exception>
+    public AlsoAskedClient(string apiKey, AlsoAskedClientOptions? options = null)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Gets the environment the client talks to, <see cref="ApiEnvironment.Live"/> or
+    /// <see cref="ApiEnvironment.Sandbox"/>.
+    /// </summary>
+    public string Environment => throw new NotImplementedException();
+
+    /// <summary>
+    /// Creates a client from the <c>ALSOASKED_API_KEY</c> environment variable and, if it is set and not empty,
+    /// <c>ALSOASKED_BASE_URL</c>, which is treated exactly as <see cref="AlsoAskedClientOptions.BaseUrl"/>.
+    /// </summary>
+    /// <param name="options">
+    /// The client options, or <see langword="null"/> for the defaults. A <see cref="AlsoAskedClientOptions.BaseUrl"/>
+    /// set here wins over <c>ALSOASKED_BASE_URL</c>.
+    /// </param>
+    /// <returns>The client.</returns>
+    /// <exception cref="ConfigurationException"><c>ALSOASKED_API_KEY</c> is unset or the key isn't usable.</exception>
+    public static AlsoAskedClient FromEnvironmentVariables(AlsoAskedClientOptions? options = null)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Gets the account the API key belongs to.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The account, with the response's <see cref="Account.Meta"/>.</returns>
+    public Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Gets one page of the search history, newest first.</summary>
+    /// <param name="page">The page, from 1. When <see langword="null"/>, the server uses 1.</param>
+    /// <param name="count">
+    /// The searches per page, 1 to 100. When <see langword="null"/>, the server uses 10.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>
+    /// The page. Its <see cref="SearchPage.Meta"/> carries the rate limit, for pacing a long walk.
+    /// </returns>
+    public Task<SearchPage> ListSearchesAsync(
+        int? page = null,
+        int? count = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Gets a search by its ID, with its results.</summary>
+    /// <param name="searchId">The search ID: ASCII letters and digits.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The search. A deleted search has <see cref="Search.IsDeleted"/> set and no queries.</returns>
+    /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    public Task<Search> GetSearchAsync(
+        string searchId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Deletes a search from the search history.</summary>
+    /// <param name="searchId">The search ID: ASCII letters and digits.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The response metadata of the DELETE; you may ignore it.</returns>
+    /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    public Task<ResponseMeta> DeleteSearchAsync(
+        string searchId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Performs a search and waits until it is complete. Costs one credit per unique term without stored results at
+    /// depth 1 or 2 and four at depth 3, and <see cref="SearchOptions.Fresh"/> charges every term; on the sandbox
+    /// every term costs sandbox credits, and terms that are equal after the server's trimming count once.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The one break from the API's operation names: it sends the search and then waits. It typically takes 15 to 30
+    /// seconds and can block for up to 20 minutes; in a web request, use <see cref="StartSearchAsync"/> and a
+    /// webhook. A <see cref="CancellationToken"/> deadline can't be read, so to bound a search below about 100
+    /// seconds set <paramref name="waitTimeout"/> or <see cref="AlsoAskedClientOptions.RequestTimeout"/>, or use
+    /// <see cref="StartSearchAsync"/> and <see cref="WaitForSearchAsync"/>, and pass your own
+    /// <see cref="SearchOptions.IdempotencyKey"/>.
+    /// </para>
+    /// <para>
+    /// When no usable response arrives, the search may have been created and charged; the call throws
+    /// <see cref="SearchOutcomeUnknownException"/>. To get it without paying twice, call
+    /// <see cref="PerformSearchAsync"/> again with the same terms in the same order, the same options and
+    /// <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
+    /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="terms">
+    /// The terms, in order. Send trimmed terms: the server trims each term and merges terms that are then equal, so
+    /// there can be fewer queries than terms.
+    /// </param>
+    /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
+    /// <param name="waitTimeout">
+    /// The overall limit of the call, reading the final body included, as a <see cref="TimeSpan"/>. When
+    /// <see langword="null"/>, 20 minutes.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
+    /// <returns>The complete search, whose queries may still include errored terms.</returns>
+    /// <exception cref="SearchOutcomeUnknownException">The search may exist; resend with its key.</exception>
+    /// <exception cref="SearchWaitTimeoutException">The search is still running when the wait ends.</exception>
+    public Task<Search> PerformSearchAsync(
+        IReadOnlyList<string> terms,
+        SearchOptions? options = null,
+        TimeSpan? waitTimeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Starts a search and returns at once, before it is complete. Costs one credit per unique term without stored
+    /// results at depth 1 or 2 and four at depth 3, and <see cref="SearchOptions.Fresh"/> charges every term; on the
+    /// sandbox every term costs sandbox credits, and terms that are equal after the server's trimming count once.
+    /// </summary>
+    /// <remarks>
+    /// Get the outcome from a webhook or <see cref="WaitForSearchAsync"/>. When no usable response arrives, the
+    /// search may have been created and charged; the call throws <see cref="SearchOutcomeUnknownException"/>. To get
+    /// it without paying twice, call <see cref="StartSearchAsync"/> again with the same terms in the same order, the
+    /// same options and <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
+    /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
+    /// </remarks>
+    /// <param name="terms">The terms, in order. Send trimmed terms.</param>
+    /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
+    /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
+    /// <returns>The search as created, not yet complete.</returns>
+    /// <exception cref="SearchOutcomeUnknownException">The search may exist; resend with its key.</exception>
+    public Task<Search> StartSearchAsync(
+        IReadOnlyList<string> terms,
+        SearchOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Waits until an existing search is complete. It typically takes 15 to 30 seconds and can block for up to 20
+    /// minutes.
+    /// </summary>
+    /// <param name="searchId">The search ID: ASCII letters and digits.</param>
+    /// <param name="waitTimeout">
+    /// The overall limit of the call, reading the final body included, as a <see cref="TimeSpan"/>. When
+    /// <see langword="null"/>, 20 minutes.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the wait; it doesn't stop or refund the search.</param>
+    /// <returns>The complete search.</returns>
+    /// <exception cref="SearchWaitTimeoutException">
+    /// The search is still running; call <see cref="WaitForSearchAsync"/> again, don't perform it again.
+    /// </exception>
+    /// <exception cref="SearchDeletedException">The search was deleted.</exception>
+    /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    public Task<Search> WaitForSearchAsync(
+        string searchId,
+        TimeSpan? waitTimeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Iterates the whole search history, newest first, deleted searches included. Items carry no response metadata;
+    /// to pace a large walk, use <see cref="ListSearchesAsync"/>, whose page carries the rate limit.
+    /// </summary>
+    /// <param name="startPage">The page to start from, for resuming after a <see cref="RateLimitException"/>.</param>
+    /// <param name="count">The searches per request, 1 to 100. When <see langword="null"/>, 100.</param>
+    /// <param name="cancellationToken">Cancels the iteration.</param>
+    /// <returns>The searches.</returns>
+    /// <exception cref="RateLimitException">
+    /// A 429 asked for a wait beyond <see cref="AlsoAskedClientOptions.MaxRetryWait"/>; its
+    /// <see cref="RateLimitException.Page"/> is the page to resume from.
+    /// </exception>
+    public IAsyncEnumerable<SearchSummary> IterateSearchesAsync(
+        int? startPage = null,
+        int? count = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store
+    /// it before the call.
+    /// </summary>
+    /// <returns>The key.</returns>
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "On the client by contract in every SDK (plan section 2.1, R3 Q44)."
+    )]
+    public string NewIdempotencyKey()
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Releases the HTTP resources the client created. An injected client is left open.</summary>
+    public void Dispose()
+    {
+        // Nothing to release in the stub.
+    }
+}

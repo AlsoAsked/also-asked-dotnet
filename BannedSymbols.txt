@@ -1,0 +1,15 @@
+T:System.Console;Libraries never write to the console
+P:System.DateTime.Now;Use the internal clock seam (a TimeProvider)
+P:System.DateTime.UtcNow;Use the internal clock seam (a TimeProvider)
+P:System.DateTimeOffset.Now;Use the internal clock seam (a TimeProvider)
+P:System.DateTimeOffset.UtcNow;Use the internal clock seam (a TimeProvider)
+M:System.Threading.Tasks.Task.Wait;Never block on a task
+P:System.Threading.Tasks.Task`1.Result;Never block on a task
+M:System.Linq.Enumerable.SequenceEqual`1(System.Collections.Generic.IEnumerable{`0},System.Collections.Generic.IEnumerable{`0});Compare MACs in constant time (plan section 2.11)
+M:System.MemoryExtensions.SequenceEqual`1(System.ReadOnlySpan{`0},System.ReadOnlySpan{`0});Compare MACs in constant time (plan section 2.11)
+M:System.MemoryExtensions.SequenceEqual`1(System.Span{`0},System.ReadOnlySpan{`0});Compare MACs in constant time (plan section 2.11)
+M:System.Text.Json.JsonSerializer.Serialize``1(``0,System.Text.Json.JsonSerializerOptions);Use the source-generated JsonTypeInfo overloads (AOT-safe)
+M:System.Text.Json.JsonSerializer.Deserialize``1(System.String,System.Text.Json.JsonSerializerOptions);Use the source-generated JsonTypeInfo overloads (AOT-safe)
+M:System.Text.Json.JsonSerializer.Deserialize``1(System.ReadOnlySpan{System.Byte},System.Text.Json.JsonSerializerOptions);Use the source-generated JsonTypeInfo overloads (AOT-safe)
+M:System.Text.Json.JsonSerializer.DeserializeAsync``1(System.IO.Stream,System.Text.Json.JsonSerializerOptions,System.Threading.CancellationToken);Use the source-generated JsonTypeInfo overloads (AOT-safe)
+M:System.Net.Http.StringContent.#ctor(System.String);Set Content-Type: application/json explicitly (plan section 2.3)

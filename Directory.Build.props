@@ -1,0 +1,43 @@
+<Project>
+  <!-- Settings for every project in the repo: the SDK, its tests, examples and tools (plan section 3, .NET). -->
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Features>strict</Features>
+    <AnalysisLevel>10.0-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Ships the XML docs and turns on IDE0005; CS1591 (missing XML comment) is an error everywhere it isn't
+         turned off (tests/Directory.Build.props). -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <!-- Warnings are errors in CI; `mise run check` passes CI=true too. -->
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <Deterministic>true</Deterministic>
+    <!-- Every assembly, the SDK's tests and examples included, is signed with the committed key pair. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)AlsoAsked.snk</AssemblyOriginatorKeyFile>
+    <IsPackable>false</IsPackable>
+    <!-- Dependencies: central versions, committed lock files, locked restores in CI. -->
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <!-- The dependency audit covers every target framework (the netstandard2.0 build pulls in System.Text.Json and
+         friends) and every advisory level. Advisories are errors only in src/AlsoAsked (its csproj); elsewhere they
+         stay warnings, so a test-only or example-only advisory never blocks a release (plan section 3, R3-2). -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsNotAsErrors Condition="'$(MSBuildProjectName)' != 'AlsoAsked'"
+      >$(WarningsNotAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference
+      Include="Meziantou.Analyzer"
+      PrivateAssets="all"
+      IncludeAssets="runtime; build; native; contentfiles; analyzers"
+    />
+  </ItemGroup>
+</Project>

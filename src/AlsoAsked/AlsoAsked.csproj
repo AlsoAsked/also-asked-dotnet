@@ -1,0 +1,80 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;netstandard2.0</TargetFrameworks>
+    <RootNamespace>AlsoAsked</RootNamespace>
+    <AssemblyName>AlsoAsked</AssemblyName>
+    <!-- Versions: AssemblyVersion stays at the major for strong-named binding (plan section 3). -->
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <VersionSuffix>dev</VersionSuffix>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <!-- Package. Nothing is published from the stub (plan section 6 step 3). -->
+    <IsPackable>true</IsPackable>
+    <PackageId>AlsoAsked</PackageId>
+    <Authors>AlsoAsked</Authors>
+    <Company>Arasaka Corporation Limited</Company>
+    <Copyright>Copyright (c) 2026 Arasaka Corporation Limited</Copyright>
+    <Description>Package AlsoAsked, import AlsoAsked. The .NET client for the AlsoAsked API.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://developers.alsoasked.com</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/AlsoAsked/also-asked-dotnet</RepositoryUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>alsoasked;people-also-ask;api-client</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Package validation: both assets must expose identical APIs; the 1.0.0 baseline is added at 1.0.0. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
+    <!-- Dependency advisories fail this project's restore (plan section 3, R3-2). -->
+    <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <None
+      Include="$(MSBuildThisFileDirectory)../../README.md"
+      Pack="true"
+      PackagePath="/"
+      Visible="false"
+    />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"
+      PrivateAssets="all"
+      IncludeAssets="runtime; build; native; contentfiles; analyzers"
+    />
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.PublicApiAnalyzers"
+      PrivateAssets="all"
+      IncludeAssets="runtime; build; native; contentfiles; analyzers"
+    />
+    <PackageReference
+      Include="StyleCop.Analyzers"
+      PrivateAssets="all"
+      IncludeAssets="runtime; build; native; contentfiles; analyzers"
+    />
+    <AdditionalFiles
+      Include="$(MSBuildThisFileDirectory)../../BannedSymbols.txt"
+      Link="BannedSymbols.txt"
+    />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo
+      Include="AlsoAsked.Tests"
+      Key="0024000004800000940000000602000000240000525341310004000001000100512be45c2bfbdab38bff823226a6d75feb6671aa08660ef352a4a9157812de7d273ca81d0c8c2971215ad17fdcc3183c3ddfd80b0d17d41ea41f5b0040cbb46553fd923fab551d0073862bd170334c106df601dff3efecf5ee1ddfad4308ed40754ae683627996a10068974025d83cb9ed814ac5d22dec20c96334e72b2959b0"
+    />
+    <InternalsVisibleTo
+      Include="AlsoAsked.Tests.NetStandard"
+      Key="0024000004800000940000000602000000240000525341310004000001000100512be45c2bfbdab38bff823226a6d75feb6671aa08660ef352a4a9157812de7d273ca81d0c8c2971215ad17fdcc3183c3ddfd80b0d17d41ea41f5b0040cbb46553fd923fab551d0073862bd170334c106df601dff3efecf5ee1ddfad4308ed40754ae683627996a10068974025d83cb9ed814ac5d22dec20c96334e72b2959b0"
+    />
+  </ItemGroup>
+</Project>

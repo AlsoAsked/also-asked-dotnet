@@ -12,8 +12,22 @@ zizmor = "1.33.1"
 # END shared
 biome = "2.6.9"
 
+# The .NET SDK comes from global.json (actions/setup-dotnet in CI); CSharpier from .config/dotnet-tools.json. The
+# dotnet tasks set CI=true, so locally they build as CI does: locked restores and warnings as errors.
+
+[tasks.fmt]
+description = "Format C#, project files and JSON, and regenerate the generated files"
+run = [
+  "python3 tools/generate_locales.py --write",
+  "python3 conformance/tools/sync_shared.py --write .",
+  "dotnet tool restore",
+  "dotnet csharpier format .",
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' ':!:**/packages.lock.json' | xargs -0 -r biome format --write",
+]
+
 [tasks.lint]
-description = "The shared checks: workflows, spelling, Markdown, prose, JSON and the shared-block drift check"
+description = "Formatters in check mode, linters, the analyzers and type checks (the build), and generated-file drift"
+env = { CI = "true" }
 run = [
   'actionlint -config-file conformance/shared/actionlint.yaml -shellcheck="$(mise which shellcheck)"',
   # An empty GH_TOKEN makes zizmor try (and fail) to authenticate even offline.
@@ -22,15 +36,39 @@ run = [
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",
   "vale README.md CHANGELOG.md",
-  # biome.json (one line, as conformance/tools/sync_shared.py writes it) is left out: Biome would reformat it.
-  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' | xargs -0 -r biome ci",
+  # biome.json (one line, as conformance/tools/sync_shared.py writes it) and NuGet's generated packages.lock.json
+  # files are left out: Biome would reformat both.
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' ':!:**/packages.lock.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
+  "python3 tools/generate_locales.py --check",
+  "dotnet tool restore",
+  "dotnet csharpier check .",
+  "dotnet build AlsoAsked.slnx -c Release",
+]
+
+[tasks.test]
+description = "Unit tests on the net10.0 build and, through AlsoAsked.Tests.NetStandard, the netstandard2.0 build"
+env = { CI = "true" }
+run = "dotnet test --solution AlsoAsked.slnx -c Release"
+
+[tasks.pack]
+description = "Pack with package validation (strict mode: both assets expose identical APIs) and check the package"
+env = { CI = "true" }
+run = [
+  "rm -rf artifacts/package",
+  "dotnet pack src/AlsoAsked/AlsoAsked.csproj -c Release -o artifacts/package",
+  "python3 tools/check_package.py artifacts/package",
 ]
 
 [tasks.check]
-description = "Run every check CI runs on a push"
-depends = ["lint"]
+description = "Run every check CI runs on a push, one after another (the dotnet tasks share build output)"
+run = ["mise run lint", "mise run test", "mise run pack"]
 
 [tasks.sync-shared]
 description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattributes into this repo"
 run = "python3 conformance/tools/sync_shared.py --write ."
+
+
+
+
+

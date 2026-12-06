@@ -6,8 +6,8 @@ signature-only stub: every body throws `NotImplementedException`.
 
 - Run `mise install`, then `mise run check` (lint, analyzers, build, tests, pack with package validation, and the names
   check) before pushing; `mise run fmt` formats and regenerates. CI runs the same tasks.
-- The .NET SDK version is in `global.json`; a distro-packaged SDK without ASP.NET Core can't build the webhook
-  example, so use Microsoft's build.
+- The .NET SDK version is exact in `global.json` (the lock files depend on its patch); a distro-packaged SDK without
+  ASP.NET Core can't build the webhook example, so use Microsoft's build.
 - Every public API change shows in `src/AlsoAsked/PublicAPI.Unshipped.txt` (RS0016/RS0017) and must match
   `names.json`; propose new names to the conformance repo rather than adding them here alone.
 - Don't edit generated files: `src/AlsoAsked/Constants/Locales.cs` (run `python3 tools/generate_locales.py --write`),

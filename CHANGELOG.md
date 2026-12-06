@@ -5,3 +5,8 @@ All notable changes to this project are documented in this file. The format is b
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- The conformance repo as a submodule at `conformance/`, pinned at a8d0825, with its shared mise tools, editor,
+  line-ending, Vale, Biome and typos configuration.

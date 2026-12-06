@@ -1,0 +1,5 @@
+CSharpier
+Kestrel
+netstandard2.0
+NuGet
+[Dd]eduplicate

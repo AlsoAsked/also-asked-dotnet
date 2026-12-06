@@ -22,3 +22,5 @@ All notable changes to this project are documented in this file. The format is b
 - The quick start, error-handling and ASP.NET Core minimal API webhook examples in `examples/Examples.slnx`, and the
   README draft whose snippets are copied from them.
 - CI jobs `lint`, `test` and `names` on RunsOn, each running its mise task, and `AGENTS.md`.
+- `global.json` pins the .NET SDK to exactly 10.0.115: the AOT analyzers' implicit `Microsoft.NET.ILLink.Tasks`
+  reference follows the SDK's patch, so the lock files hold only for that SDK.

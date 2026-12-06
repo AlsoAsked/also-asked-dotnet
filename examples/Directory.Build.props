@@ -1,0 +1,16 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!-- Examples (plan section 2.17): complete programs written as an app author would, outside the main solution and
+       package validation, never packed, each referencing the SDK through a ProjectReference. Framework and job
+       libraries are pinned in examples/Directory.Packages.props, never in the SDK's. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/AlsoAsked/AlsoAsked.csproj" />
+  </ItemGroup>
+</Project>

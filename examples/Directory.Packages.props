@@ -1,0 +1,5 @@
+<Project>
+  <!-- The examples' own package versions: the SDK's, plus framework and job libraries, which never enter the SDK's
+       Directory.Packages.props or lock file (plan section 2.17). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+</Project>

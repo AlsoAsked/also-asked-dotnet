@@ -19,3 +19,5 @@ All notable changes to this project are documented in this file. The format is b
 - Tests on xUnit v3 and Microsoft.Testing.Platform, run against both builds.
 - The names check: `tools/Surface` lists the public surface of the built assembly, and `mise run names` compares it
   with the conformance names table.
+- The quick start, error-handling and ASP.NET Core minimal API webhook examples in `examples/Examples.slnx`, and the
+  README draft whose snippets are copied from them.

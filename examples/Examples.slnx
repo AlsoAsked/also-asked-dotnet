@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/core/">
+    <Project Path="core/HandleErrors/HandleErrors.csproj" />
+    <Project Path="core/Quickstart/Quickstart.csproj" />
+  </Folder>
+  <Folder Name="/webhooks/">
+    <Project Path="webhooks/aspnetcore-minimal-api/AspNetCoreMinimalApi.csproj" />
+  </Folder>
+</Solution>

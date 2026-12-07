@@ -205,7 +205,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// Iterates the whole search history, newest first, deleted searches included. Items carry no response metadata;
     /// to pace a large walk, use <see cref="ListSearchesAsync"/>, whose page carries the rate limit.
     /// </summary>
-    /// <param name="startPage">The page to start from, for resuming after a <see cref="RateLimitException"/>.</param>
+    /// <param name="page">The page to start from, for resuming after a <see cref="RateLimitException"/>.</param>
     /// <param name="count">The searches per request, 1 to 100. When <see langword="null"/>, 100.</param>
     /// <param name="cancellationToken">Cancels the iteration.</param>
     /// <returns>The searches.</returns>
@@ -214,7 +214,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see cref="RateLimitException.Page"/> is the page to resume from.
     /// </exception>
     public IAsyncEnumerable<SearchSummary> IterateSearchesAsync(
-        int? startPage = null,
+        int? page = null,
         int? count = null,
         CancellationToken cancellationToken = default
     )

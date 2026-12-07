@@ -27,7 +27,9 @@ foreach (var query in search.Queries)
 {
     Console.WriteLine(query.IsSuccess ? query.Term : $"{query.Term}: {query.Status}");
     foreach (var result in query.ResultsDepthFirst())
+    {
         Console.WriteLine($"{new string(' ', 2 * result.Position.Count)}{result.Question}");
+    }
 }
 Console.WriteLine($"Credits left: {search.Meta?.Credits}");
 ```

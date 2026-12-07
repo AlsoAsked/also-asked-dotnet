@@ -21,7 +21,10 @@ public sealed class AlsoAskedClient : IDisposable
     /// The API key. <c>aa-live-</c> keys use the live API and <c>aa-sandbox-</c> keys the sandbox. It never appears in
     /// any string form, message or log line.
     /// </param>
-    /// <param name="options">The client options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="options">
+    /// The client options, or <see langword="null"/> for the defaults. They are copied here, so later changes to the
+    /// object don't affect the client.
+    /// </param>
     /// <exception cref="ConfigurationException">
     /// The key is empty, holds whitespace or control characters, or has an unknown prefix without
     /// <see cref="AlsoAskedClientOptions.BaseUrl"/>; or <see cref="AlsoAskedClientOptions.Environment"/> doesn't match
@@ -44,7 +47,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// </summary>
     /// <param name="options">
     /// The client options, or <see langword="null"/> for the defaults. A <see cref="AlsoAskedClientOptions.BaseUrl"/>
-    /// set here wins over <c>ALSOASKED_BASE_URL</c>.
+    /// set here wins over <c>ALSOASKED_BASE_URL</c>. They are copied here, so later changes to the object don't affect
+    /// the client.
     /// </param>
     /// <returns>The client.</returns>
     /// <exception cref="ConfigurationException"><c>ALSOASKED_API_KEY</c> is unset or the key isn't usable.</exception>

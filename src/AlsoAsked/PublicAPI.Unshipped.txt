@@ -26,19 +26,19 @@ AlsoAsked.AlsoAskedClient.WaitForSearchAsync(string! searchId, System.TimeSpan? 
 AlsoAsked.AlsoAskedClientOptions
 AlsoAsked.AlsoAskedClientOptions.AlsoAskedClientOptions() -> void
 AlsoAsked.AlsoAskedClientOptions.BaseUrl.get -> System.Uri?
-AlsoAsked.AlsoAskedClientOptions.BaseUrl.init -> void
+AlsoAsked.AlsoAskedClientOptions.BaseUrl.set -> void
 AlsoAsked.AlsoAskedClientOptions.Environment.get -> string?
-AlsoAsked.AlsoAskedClientOptions.Environment.init -> void
+AlsoAsked.AlsoAskedClientOptions.Environment.set -> void
 AlsoAsked.AlsoAskedClientOptions.HttpClient.get -> System.Net.Http.HttpClient?
-AlsoAsked.AlsoAskedClientOptions.HttpClient.init -> void
+AlsoAsked.AlsoAskedClientOptions.HttpClient.set -> void
 AlsoAsked.AlsoAskedClientOptions.MaxRetries.get -> int?
-AlsoAsked.AlsoAskedClientOptions.MaxRetries.init -> void
+AlsoAsked.AlsoAskedClientOptions.MaxRetries.set -> void
 AlsoAsked.AlsoAskedClientOptions.MaxRetryWait.get -> System.TimeSpan?
-AlsoAsked.AlsoAskedClientOptions.MaxRetryWait.init -> void
+AlsoAsked.AlsoAskedClientOptions.MaxRetryWait.set -> void
 AlsoAsked.AlsoAskedClientOptions.RequestTimeout.get -> System.TimeSpan?
-AlsoAsked.AlsoAskedClientOptions.RequestTimeout.init -> void
+AlsoAsked.AlsoAskedClientOptions.RequestTimeout.set -> void
 AlsoAsked.AlsoAskedClientOptions.UserAgentSuffix.get -> string?
-AlsoAsked.AlsoAskedClientOptions.UserAgentSuffix.init -> void
+AlsoAsked.AlsoAskedClientOptions.UserAgentSuffix.set -> void
 AlsoAsked.AlsoAskedException
 AlsoAsked.AlsoAskedException.Credits.get -> long?
 AlsoAsked.AlsoAskedException.RateLimit.get -> AlsoAsked.RateLimit?
@@ -141,19 +141,19 @@ AlsoAsked.SearchInputs.Options.get -> AlsoAsked.SearchOptions!
 AlsoAsked.SearchInputs.Terms.get -> System.Collections.Generic.IReadOnlyList<string!>!
 AlsoAsked.SearchOptions
 AlsoAsked.SearchOptions.Coordinates.get -> AlsoAsked.Coordinates?
-AlsoAsked.SearchOptions.Coordinates.init -> void
+AlsoAsked.SearchOptions.Coordinates.set -> void
 AlsoAsked.SearchOptions.Depth.get -> int?
-AlsoAsked.SearchOptions.Depth.init -> void
+AlsoAsked.SearchOptions.Depth.set -> void
 AlsoAsked.SearchOptions.Fresh.get -> bool?
-AlsoAsked.SearchOptions.Fresh.init -> void
+AlsoAsked.SearchOptions.Fresh.set -> void
 AlsoAsked.SearchOptions.IdempotencyKey.get -> string?
-AlsoAsked.SearchOptions.IdempotencyKey.init -> void
+AlsoAsked.SearchOptions.IdempotencyKey.set -> void
 AlsoAsked.SearchOptions.Language.get -> string?
-AlsoAsked.SearchOptions.Language.init -> void
+AlsoAsked.SearchOptions.Language.set -> void
 AlsoAsked.SearchOptions.NotifyWebhooks.get -> bool?
-AlsoAsked.SearchOptions.NotifyWebhooks.init -> void
+AlsoAsked.SearchOptions.NotifyWebhooks.set -> void
 AlsoAsked.SearchOptions.Region.get -> string?
-AlsoAsked.SearchOptions.Region.init -> void
+AlsoAsked.SearchOptions.Region.set -> void
 AlsoAsked.SearchOptions.SearchOptions() -> void
 AlsoAsked.SearchOutcomeUnknownException
 AlsoAsked.SearchOutcomeUnknownException.Attempts.get -> int

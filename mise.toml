@@ -23,7 +23,7 @@ run = [
   "python3 conformance/tools/snippets.py write --language dotnet --target README.md --no-coverage",
   "dotnet tool restore",
   "dotnet csharpier format .",
-  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' ':!:**/packages.lock.json' | xargs -0 -r biome format --write",
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:**/packages.lock.json' | xargs -0 -r biome format --write",
 ]
 
 [tasks.lint]
@@ -37,9 +37,8 @@ run = [
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",
   "vale README.md CHANGELOG.md",
-  # biome.json (one line, as conformance/tools/sync_shared.py writes it) and NuGet's generated packages.lock.json
-  # files are left out: Biome would reformat both.
-  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' ':!:**/packages.lock.json' | xargs -0 -r biome ci",
+  # NuGet's generated packages.lock.json files are left out: Biome would reformat them.
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:**/packages.lock.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language dotnet --pre-release",

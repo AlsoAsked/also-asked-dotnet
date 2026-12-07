@@ -17,7 +17,7 @@ AlsoAsked.AlsoAskedClient.Dispose() -> void
 AlsoAsked.AlsoAskedClient.Environment.get -> string!
 AlsoAsked.AlsoAskedClient.GetAccountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Account!>!
 AlsoAsked.AlsoAskedClient.GetSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
-AlsoAsked.AlsoAskedClient.IterateSearchesAsync(int? startPage = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<AlsoAsked.SearchSummary!>!
+AlsoAsked.AlsoAskedClient.IterateSearchesAsync(int? page = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<AlsoAsked.SearchSummary!>!
 AlsoAsked.AlsoAskedClient.ListSearchesAsync(int? page = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.SearchPage!>!
 AlsoAsked.AlsoAskedClient.NewIdempotencyKey() -> string!
 AlsoAsked.AlsoAskedClient.PerformSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, System.TimeSpan? waitTimeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!

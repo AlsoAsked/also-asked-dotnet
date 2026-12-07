@@ -24,3 +24,9 @@ All notable changes to this project are documented in this file. The format is b
 - CI jobs `lint`, `test` and `names` on RunsOn, each running its mise task, and `AGENTS.md`.
 - `global.json` pins the .NET SDK to exactly 10.0.115: the AOT analyzers' implicit `Microsoft.NET.ILLink.Tasks`
   reference follows the SDK's patch, so the lock files hold only for that SDK.
+
+### Changed
+
+- The conformance submodule moves to b29858b, whose names table lists this stub's names. `IterateSearchesAsync`'s
+  `startPage` parameter is now `page` (`arg.page`), Biome checks `biome.json` again, and the quick start's inner
+  `foreach` has braces now that the README check skips a lone `{`.

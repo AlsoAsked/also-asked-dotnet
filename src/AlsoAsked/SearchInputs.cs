@@ -17,6 +17,8 @@ public sealed class SearchInputs
     /// <summary>Gets the terms as sent, in order.</summary>
     public IReadOnlyList<string> Terms { get; }
 
-    /// <summary>Gets the options as sent, with <see cref="SearchOptions.IdempotencyKey"/> set to the key used.</summary>
+    /// <summary>
+    /// Gets a copy of the options as sent, with <see cref="SearchOptions.IdempotencyKey"/> set to the key used.
+    /// </summary>
     public SearchOptions Options { get; }
 }

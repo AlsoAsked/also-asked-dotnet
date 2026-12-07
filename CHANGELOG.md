@@ -32,3 +32,7 @@ All notable changes to this project are documented in this file. The format is b
   `foreach` has braces now that the README check skips a lone `{`.
 - The conformance submodule moves to fc35551, the names table with the owner's triage answers before the contract
   freeze.
+- `AlsoAskedClientOptions` and `SearchOptions` properties have setters instead of `init` accessors, which C# 7.3
+  (the .NET Framework default) can't set (CS8370). The client copies the options at construction, and each call
+  copies its `SearchOptions`, so later changes don't affect them (triage C1). `tests/AlsoAsked.CSharp73`, a net481
+  C# 7.3 library built against the netstandard2.0 build, keeps it so.

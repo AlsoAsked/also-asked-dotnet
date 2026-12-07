@@ -37,9 +37,11 @@ public sealed class AlsoAskedClient : IDisposable
 
     /// <summary>
     /// Gets the environment the client talks to, <see cref="ApiEnvironment.Live"/> or
-    /// <see cref="ApiEnvironment.Sandbox"/>.
+    /// <see cref="ApiEnvironment.Sandbox"/>: the <see cref="AlsoAskedClientOptions.Environment"/> option when
+    /// given, otherwise the API key's prefix, even with a custom <see cref="AlsoAskedClientOptions.BaseUrl"/>.
+    /// It is <see langword="null"/> when neither gives it: a custom base URL and a key without a known prefix.
     /// </summary>
-    public string Environment => throw new NotImplementedException();
+    public string? Environment => throw new NotImplementedException();
 
     /// <summary>
     /// Creates a client from the <c>ALSOASKED_API_KEY</c> environment variable and, if it is set and not empty,

@@ -31,6 +31,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- `AlsoAskedClient.Environment` is nullable: null when neither the `Environment` option nor the key prefix gives it.
 - The conformance submodule moves to b29858b, whose names table lists this stub's names. `IterateSearchesAsync`'s
   `startPage` parameter is now `page` (`arg.page`), Biome checks `biome.json` again, and the quick start's inner
   `foreach` has braces now that the README check skips a lone `{`.

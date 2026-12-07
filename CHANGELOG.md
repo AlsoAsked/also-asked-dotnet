@@ -24,6 +24,10 @@ All notable changes to this project are documented in this file. The format is b
 - CI jobs `lint`, `test` and `names` on RunsOn, each running its mise task, and `AGENTS.md`.
 - `global.json` pins the .NET SDK to exactly 10.0.115: the AOT analyzers' implicit `Microsoft.NET.ILLink.Tasks`
   reference follows the SDK's patch, so the lock files hold only for that SDK.
+- `Webhooks.Verify` and `Webhooks.VerifyAsync` overloads that take string-valued headers
+  (`IEnumerable<KeyValuePair<string, string>>`), so a `Dictionary<string, string>` passes directly, beside the generic
+  overloads that take ASP.NET Core's request headers (triage C2). Tests and the C# 7.3 consumer check that both forms
+  bind without a cast.
 
 ### Changed
 

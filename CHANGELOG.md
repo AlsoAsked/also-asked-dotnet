@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Added
 
+- A CodeQL workflow (`actions` and `csharp`, no build) now the repo is public, and a dispatch-only `release.yml`
+  whose `exchange` job, in the `nuget` environment, trades the GitHub OIDC token for a nuget.org API key and
+  pushes nothing. It proves the trusted-publishing policy before the first package; the tag-driven release
+  jobs arrive with the .NET build.
 - The conformance repo as a submodule at `conformance/`, pinned at a8d0825, with its shared mise tools, editor,
   line-ending, Vale, Biome and typos configuration.
 - The signature-only stub of the `AlsoAsked` package for `net10.0` and `netstandard2.0`: the client, options,

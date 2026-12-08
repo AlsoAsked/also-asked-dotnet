@@ -1,0 +1,112 @@
+name: Release
+
+# Today this workflow only runs the nuget.org token exchange by hand (plan section 4.8): it proves that the
+# trusted-publishing policy accepts this repo, workflow and environment, and it pushes nothing. The tag-driven
+# build, attest and publish jobs arrive with the .NET build; `pipeline` holds the shared blocks they start from.
+on:
+  workflow_dispatch:
+
+# BEGIN template: top
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+# END template: top
+
+jobs:
+  exchange:
+    name: nuget.org token exchange (pushes nothing)
+    environment: nuget
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Exchange the GitHub OIDC token for a nuget.org API key
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$NUGET_USER" || { echo "::error::the NUGET_USER variable is empty"; exit 1; }
+          audience=$(jq -rn --arg a "https://www.nuget.org" '$a | @uri')
+          oidc=$(curl -fsS -m 30 --proto '=https' \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er .value)
+          echo "::add-mask::$oidc"
+          payload=$(jq -nc --arg user "$NUGET_USER" '{username: $user, tokenType: "ApiKey"}')
+          response=$(curl -sS -m 30 --proto '=https' -w '\n%{http_code}' -X POST \
+            https://www.nuget.org/api/v2/token \
+            -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" -d "$payload")
+          status=${response##*$'\n'}
+          body=${response%$'\n'*}
+          key=$(printf '%s' "$body" | jq -r '.apiKey // empty' 2>/dev/null || true)
+          if [ -z "$key" ] || [ "$key" = "null" ]; then
+            echo "::error::nuget.org answered HTTP $status with no apiKey"
+            printf '%s\n' "$body" | head -c 600
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          echo "nuget.org answered HTTP $status and issued an API key; nothing was pushed."
+
+  pipeline:
+    name: release pipeline (not built yet)
+    if: ${{ github.ref_type == 'tag' }}
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    steps:
+      # BEGIN template: tag-form
+      - name: Check the tag form
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "::error::$TAG isn't vX.Y.Z or vX.Y.Z-beta.N"
+            exit 1
+          fi
+      # END template: tag-form
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: ci-green
+      - name: Check that the CI push run on this commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 conformance/ci/release/ci_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+      # END template: ci-green
+      # BEGIN template: finish-notes
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 conformance/ci/release/notes.py --tag "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --changelog CHANGELOG.md --sums SHA256SUMS > "$RUNNER_TEMP/notes.md"
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 conformance/ci/release/publish_draft.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --notes "$RUNNER_TEMP/notes.md"
+      # END template: finish-notes

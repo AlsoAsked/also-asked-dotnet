@@ -41,6 +41,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 - The development history moved from `CHANGELOG.md` to this file. `CHANGELOG.md` now lists only the changes users of the SDK need to know about, starting with "Initial release".
 - The conformance submodule moves to 234d219, the commit the contract-v1.0.0 tag will name.
+- The conformance submodule moves to 8263dfc (contract-v1.1.15), whose contract says only a 409 with the
+  `idempotency_key_in_progress` status is waited out as the idempotency conflict. The SDK is still a signature-only
+  stub with no retry code, so there is no 409 handling to narrow yet. The shared `.gitattributes` and `.vale.ini`
+  are synced.
 - `AlsoAskedClient.Environment` is nullable: null when neither the `Environment` option nor the key prefix gives it.
 - The conformance submodule moves to b29858b, whose names table lists this stub's names. `IterateSearchesAsync`'s
   `startPage` parameter is now `page` (`arg.page`), Biome checks `biome.json` again, and the quick start's inner

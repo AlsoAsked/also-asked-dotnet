@@ -39,6 +39,20 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The README follows the new template of the conformance contract (v1.1.18): eleven short sections
+  led by tasks. The rate-limit, large-body, blocking-time and network sections, the webhook delivery facts, the
+  retry and queue-job notes and the .NET Framework binding-redirect notes leave it for the SDK's docs page and
+  `examples/`; the supported versions and the release verification move to SECURITY.md. Its links to the changelog,
+  the examples and SECURITY.md are absolute, because the README ships in the package without those files.
+- Every runnable README block is still an example region. New, in `examples/Examples.slnx`: `core/SearchOptions`,
+  `core/StartAndWait`, `core/CatchErrors`, `core/IdempotencyKey`, `core/Configuration` and `core/SignWebhook`. The
+  README shows `catch_errors` where it showed `handle_errors`, which stays as an example. The one block that isn't a
+  region is Configuration's IHttpClientFactory registration, a fragment; it becomes the `custom_http_client` region
+  when that example arrives.
+- The quick start matches the TypeScript SDK's: the term "how to brew coffee" with the language `en` and the region
+  `gb`, and the same printed lines (`status:` in lower case for a term that didn't succeed).
+- The conformance submodule moves from contract-v1.1.15 to the contract-v1.1.18 tag, which holds this template, its
+  README check and the mock sessions of the new examples.
 - The development history moved from `CHANGELOG.md` to this file. `CHANGELOG.md` now lists only the changes users of the SDK need to know about, starting with "Initial release".
 - The conformance submodule moves to 234d219, the commit the contract-v1.0.0 tag will name.
 - The conformance submodule moves to 8263dfc (contract-v1.1.15), whose contract says only a 409 with the

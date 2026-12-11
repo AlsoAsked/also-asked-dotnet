@@ -2,13 +2,20 @@
 using AlsoAsked;
 
 using var client = AlsoAskedClient.FromEnvironmentVariables();
-var search = await client.PerformSearchAsync(["how to make cold brew"]);
+var search = await client.PerformSearchAsync(
+    ["how to brew coffee"],
+    new SearchOptions { Language = "en", Region = "gb" }
+);
 foreach (var query in search.Queries)
 {
-    Console.WriteLine(query.IsSuccess ? query.Term : $"{query.Term}: {query.Status}");
+    Console.WriteLine(query.Term);
+    if (!query.IsSuccess)
+    {
+        Console.WriteLine($"  status: {query.Status}");
+    }
     foreach (var result in query.ResultsDepthFirst())
     {
-        Console.WriteLine($"{new string(' ', 2 * result.Position.Count)}{result.Question}");
+        Console.WriteLine($"  {result.Question}");
     }
 }
 Console.WriteLine($"Credits left: {search.Meta?.Credits}");

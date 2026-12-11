@@ -1,9 +1,10 @@
 # AlsoAsked .NET SDK
 
-Package `AlsoAsked`, import `AlsoAsked`. The .NET client for the [AlsoAsked API](https://developers.alsoasked.com).
+The official .NET client for the [AlsoAsked API](https://developers.alsoasked.com). Give it a list of terms and get back
+the People Also Ask questions for each one, as a tree of typed objects.
 
-Status: pre-release; names may change before 1.0.0. Nothing has been published to NuGet yet, and every method of
-this signature-only build throws `NotImplementedException`.
+> This is a pre-release; names may change before 1.0.0. Nothing is published to NuGet yet, and every method of this
+> signature-only build throws `NotImplementedException`.
 
 ## Install
 
@@ -11,188 +12,125 @@ this signature-only build throws `NotImplementedException`.
 dotnet add package AlsoAsked
 ```
 
-Runs on .NET 10, or on .NET Framework 4.7.2 and later through the netstandard2.0 build.
+Requires .NET 10, or .NET Framework 4.7.2 or later through the `netstandard2.0` build. On .NET 10 the package has no
+dependencies.
 
 ## Quick start
 
-Create a sandbox key at <https://alsoasked.com/developer/keys> (any plan) and set `ALSOASKED_API_KEY`:
+Create an API key at <https://alsoasked.com/developer/keys> and set it as `ALSOASKED_API_KEY`. Start with a sandbox
+key (`aa-sandbox-...`): any account can create one, and the sandbox API returns test results and uses separate sandbox
+credits. A live key (`aa-live-...`) calls the live API, which needs a Pro plan.
 
 <!-- snippet: quickstart -->
 ```csharp
 using AlsoAsked;
 
 using var client = AlsoAskedClient.FromEnvironmentVariables();
-var search = await client.PerformSearchAsync(["how to make cold brew"]);
+var search = await client.PerformSearchAsync(
+    ["how to brew coffee"],
+    new SearchOptions { Language = "en", Region = "gb" }
+);
 foreach (var query in search.Queries)
 {
-    Console.WriteLine(query.IsSuccess ? query.Term : $"{query.Term}: {query.Status}");
+    Console.WriteLine(query.Term);
+    if (!query.IsSuccess)
+    {
+        Console.WriteLine($"  status: {query.Status}");
+    }
     foreach (var result in query.ResultsDepthFirst())
     {
-        Console.WriteLine($"{new string(' ', 2 * result.Position.Count)}{result.Question}");
+        Console.WriteLine($"  {result.Question}");
     }
 }
 Console.WriteLine($"Credits left: {search.Meta?.Credits}");
 ```
 
-`PerformSearchAsync` waits until the search is complete, typically 15 to 30 seconds and at most 20 minutes. A search
-can succeed with some queries in the `error` status, so check `IsSuccess` per query.
+Three things to know before you build on this:
 
-## Configuration
+- **`PerformSearchAsync` waits for the results**, typically 15 to 30 seconds. In a web request, use `StartSearchAsync`
+  and a [webhook](#webhooks) instead.
+- **Every term has its own status.** A search with the status `success` can still hold a term with `no_results` or
+  `error`, so check `query.IsSuccess`.
+- **Results are a tree.** Each question has the questions that appeared under it:
 
-Pass an `AlsoAskedClientOptions` with init-only properties: `Environment` (an assertion that the key is live or
-sandbox), `BaseUrl` (a `System.Uri`), `RequestTimeout`, `MaxRetries`, `MaxRetryWait`, `HttpClient` and
-`UserAgentSuffix`. Durations are `TimeSpan` values. Live or sandbox is inferred from the key prefix. Create one client
-and share it; for dependency injection, register it as a singleton:
-
-```csharp
-builder.Services.AddSingleton(_ => AlsoAskedClient.FromEnvironmentVariables());
+```text
+Search          Id, Status, Depth, Language, Region, CreatedAt
+├─ Meta         RequestId, Credits, RateLimit
+└─ Queries[]    one Query per term: Term, Status
+   └─ Results[]     Result: Question, AnswerExcerpt, AnswerHref, AnswerPageTitle, AiOverview, Position
+      └─ Results[]  the child questions, down to the search's depth
 ```
 
-`FromEnvironmentVariables()` also reads `ALSOASKED_BASE_URL` when it is set.
+`ResultsDepthFirst()` on a search, query or result walks the whole tree in one loop.
 
-## Errors
+## What the client does
 
-Every exception extends `AlsoAskedException`; responses from the API extend `ApiException`. Three names clash with
-.NET types (`AuthenticationException`, `ValidationException` and `ConfigurationException`), so catch those through
-the namespace:
+| Call | What it does |
+|---|---|
+| `PerformSearchAsync(terms, options)` | Perform a search and wait until it is complete. Costs credits. |
+| `StartSearchAsync(terms, options)` | Start a search and return at once. Costs credits. |
+| `WaitForSearchAsync(searchId)` | Wait for a search you started, polling until it is complete. |
+| `GetSearchAsync(searchId)` | Get a search and its results, in whatever state it is. |
+| `ListSearchesAsync(page, count)` | Get one page of the search history, newest first. |
+| `IterateSearchesAsync()` | Loop over the whole search history with `await foreach`. |
+| `DeleteSearchAsync(searchId)` | Delete a search from the search history. |
+| `GetAccountAsync()` | Get the account, its plan and the credits left. |
+| `Webhooks.Verify(rawBody, headers, signingKey)` | Check a webhook request is from AlsoAsked and read its event. `Webhooks.VerifyAsync` takes the body as a stream. |
 
-<!-- snippet: handle_errors -->
+Every method and property has an XML doc comment, so your editor (or your coding assistant) shows the details where you
+need them.
+
+## Search options
+
+<!-- snippet: search_options -->
 ```csharp
 using AlsoAsked;
 
 using var client = AlsoAskedClient.FromEnvironmentVariables();
-try
-{
-    var search = await client.PerformSearchAsync(["how to make cold brew"]);
-    Console.WriteLine($"{search.Id}: {search.Status}");
-}
-catch (SearchOutcomeUnknownException e)
-{
-    // The search may exist and be charged: resend with the same terms, options and key.
-    Report("outcome unknown", e);
-    Console.WriteLine($"Resend with IdempotencyKey {e.IdempotencyKey} before {e.RetryBefore:u}");
-}
-catch (SearchWaitTimeoutException e)
-{
-    // Still running: wait again with WaitForSearchAsync; don't perform it again.
-    Report($"still running: {e.SearchId}", e);
-}
-catch (SearchDeletedException e)
-{
-    Report("deleted while waiting", e);
-}
-catch (AlsoAsked.ValidationException e)
-{
-    Report("validation", e);
-    foreach (var fieldError in e.FieldErrors)
-        Console.WriteLine($"  {fieldError.Field}: {fieldError.Message}");
-}
-catch (IdempotencyKeyMismatchException e)
-{
-    Report("key already used for another search", e);
-}
-catch (RateLimitException e)
-{
-    Report($"rate limited, retry after {e.RetryAfter}", e);
-}
-catch (AlsoAsked.AuthenticationException e)
-{
-    Report("check ALSOASKED_API_KEY", e);
-}
-catch (InsufficientPlanException e)
-{
-    Report("plan has no API access", e);
-}
-catch (InsufficientCreditsException e)
-{
-    Report("not enough credits", e);
-}
-catch (BadRequestException e)
-{
-    Report("bad request", e);
-}
-catch (NotFoundException e)
-{
-    Report("not in the search history", e);
-}
-catch (UnknownEndpointException e)
-{
-    Report("check the base URL includes /v1.1", e);
-}
-catch (MethodNotAllowedException e)
-{
-    Report($"method not allowed; allowed: {e.Allow}", e);
-}
-catch (ServerException e)
-{
-    Report("server error", e);
-}
-catch (ApiException e)
-{
-    Report($"HTTP {e.StatusCode} {e.ErrorType}", e);
-}
-catch (UnexpectedResponseException e)
-{
-    Report($"unexpected HTTP {e.StatusCode} {e.Location}", e);
-}
-catch (ApiTimeoutException e)
-{
-    Report("timed out", e);
-}
-catch (ApiConnectionException e)
-{
-    Report("no response", e);
-}
-catch (InvalidArgumentException e)
-{
-    Report($"invalid {e.Argument}", e);
-}
-catch (AlsoAsked.ConfigurationException e)
-{
-    Report("configuration", e);
-}
-catch (WebhookVerificationException e)
-{
-    Report($"webhook not verified: {e.Reason}", e);
-}
-catch (WebhookMalformedBodyException e)
-{
-    Report("webhook body unusable", e);
-}
-catch (WebhookBodyTooLargeException e)
-{
-    Report($"webhook body over {e.MaxBodyBytes} bytes", e);
-}
-catch (AlsoAskedException e)
-{
-    // A type added by a later SDK version.
-    Report("other", e);
-}
-
-static void Report(string what, AlsoAskedException e) =>
-    Console.WriteLine(
-        $"{what}: {e.Message} (request {e.RequestId}, ray {e.RayId}, retryable {e.Retryable})"
-    );
+var search = await client.PerformSearchAsync(
+    ["When to plant out broad beans?", "How to grow broad beans?"],
+    new SearchOptions
+    {
+        Language = Language.En,
+        Region = Region.Gb,
+        Depth = 3,
+    }
+);
+Console.WriteLine($"Search {search.Id}: {search.Status}");
 ```
 
-`Retryable` says whether sending the exact call again is safe. It is false on `SearchOutcomeUnknownException`: calling
-`PerformSearchAsync` again generates a new key and can create and charge a second search. Resend with the same terms
-in the same order, the same options and `IdempotencyKey` set to the exception's key, before its `RetryBefore`.
+| Option | API default | What it does |
+|---|---|---|
+| `Language`, `Region` | `en`, `us` | Use the `Language` and `Region` constants: the codes are the API's own and case-sensitive. |
+| `Depth` | 2 | Levels of child questions, 1 to 3. |
+| `Fresh` | `false` | Fetch new results even when the API has stored results for a term. |
+| `Coordinates` | none | A `new Coordinates(latitude, longitude)` to search from. |
+| `NotifyWebhooks` | `true` | Send webhook events for this search. |
+| `IdempotencyKey` | generated | See [Retrying without paying twice](#retrying-without-paying-twice). |
 
-## Retrying yourself
+A term costs one credit at depth 1 or 2 and four at depth 3. Terms the API already has stored results for are free,
+unless you set `Fresh = true`.
 
-Create the idempotency key outside your retry loop with `client.NewIdempotencyKey()`, and pass it in
-`SearchOptions.IdempotencyKey` on every attempt, with the same terms in the same order.
+## Start now, collect later
 
-## Queue jobs
+`StartSearchAsync` returns as soon as the search exists. Collect the results from a webhook, or wait for them yourself:
 
-Store the key with the job, and pass it on every run of the job, so a redelivery returns the search it already
-created.
+<!-- snippet: start_and_wait -->
+```csharp
+using AlsoAsked;
+
+using var client = AlsoAskedClient.FromEnvironmentVariables();
+var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
+Console.WriteLine($"Started {pending.Id}");
+
+var search = await client.WaitForSearchAsync(pending.Id, waitTimeout: TimeSpan.FromMinutes(2));
+Console.WriteLine($"{search.Id}: {search.Status}");
+```
 
 ## Webhooks
 
-The handler for ASP.NET Core minimal APIs reads the body with `Webhooks.VerifyAsync`, because ASP.NET Core forbids
-synchronous body reads, and raises Kestrel's 30,000,000-byte body limit for its endpoint:
+`Webhooks.VerifyAsync` reads the request body, verifies the signature and the timestamp, then returns the event with its
+search. In an ASP.NET Core minimal API:
 
 <!-- snippet: webhook_aspnetcore -->
 ```csharp
@@ -274,55 +212,180 @@ internal sealed class SearchesThisAppMade
 }
 ```
 
-| Framework | Handler | Body limit |
+- The signing key is `ALSOASKED_WEBHOOK_SIGNING_KEY`, read here through the app's configuration.
+- Pass the raw body (here the request's `Body` stream), verify inside the request handler, answer with a 2xx within 30
+  seconds, and do the work in a background service.
+- Events can arrive when a search is created, when it starts and when it finishes, and one can be delivered more than
+  once. Deduplicate on `webhookEvent.EventId`, and let the background service check `IsComplete` on the search it
+  fetches.
+- One signing key signs live and sandbox events, so the handler ignores the events of the other environment.
+- An event carries the whole search, so a large search is a large request: about 250 MB for 1,000 terms at depth 3.
+  Kestrel answers a body over `MaxRequestBodySize` (30,000,000 bytes by default) with a 413. The handler raises that
+  limit for its endpoint with `[RequestSizeLimit]`, to the 1 GiB that `VerifyAsync` reads by default (its
+  `maxBodyBytes`). Or set `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
+
+The handler is a complete program in
+[the examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples/webhooks/aspnetcore-minimal-api).
+
+## Errors
+
+Everything the SDK throws extends `AlsoAskedException`. Catch the cases you handle differently, then the base class:
+
+<!-- snippet: catch_errors -->
+```csharp
+using AlsoAsked;
+
+using var client = AlsoAskedClient.FromEnvironmentVariables();
+try
+{
+    var search = await client.PerformSearchAsync(["how to make cold brew"]);
+    Console.WriteLine($"Search {search.Id} is complete");
+}
+catch (InsufficientCreditsException)
+{
+    Console.WriteLine("Out of credits");
+}
+catch (RateLimitException e)
+{
+    Console.WriteLine($"Rate limited; retry after {e.RetryAfter?.TotalSeconds} seconds");
+}
+catch (AlsoAsked.ValidationException e)
+{
+    foreach (var fieldError in e.FieldErrors)
+    {
+        Console.WriteLine($"{fieldError.Field}: {fieldError.Message}");
+    }
+}
+catch (AlsoAskedException e)
+{
+    Console.WriteLine($"{e.Message} (request ID {e.RequestId ?? "none"})");
+}
+```
+
+Write `AuthenticationException`, `ValidationException` and `ConfigurationException` with the namespace, as above: .NET
+has its own types with those names.
+
+| Exception | When |
+|---|---|
+| `ApiException` | The API answered with an error; `StatusCode` has the HTTP status. Its subclasses include `AuthenticationException`, `InsufficientPlanException`, `InsufficientCreditsException`, `ValidationException`, `NotFoundException`, `RateLimitException` and `ServerException`. |
+| `ApiConnectionException`, `ApiTimeoutException` | No response arrived. |
+| `SearchOutcomeUnknownException` | A search was sent but no answer came back, so it may exist. See the next section. |
+| `SearchWaitTimeoutException` | The search is still running. Carry on with `WaitForSearchAsync(e.SearchId)`. |
+| `ConfigurationException`, `InvalidArgumentException` | The key, an option or an argument is wrong; nothing was sent. |
+
+The SDK already retries connection failures, 5xx responses and short rate-limit waits, twice by default. The rate limit
+is 200 requests per rolling 5 minutes, per API key and per IP address. Every exception has `Retryable` and, for
+support, `RequestId`.
+
+## Retrying without paying twice
+
+A search costs credits, so never send one twice by accident. Create an idempotency key, keep it with the work (the
+queue job, the database row), and pass it every time that work runs:
+
+<!-- snippet: idempotency_key -->
+```csharp
+using AlsoAsked;
+
+using var client = AlsoAskedClient.FromEnvironmentVariables();
+string[] terms = ["When to plant out broad beans?"];
+
+// Once, when you create the job. Store it with the job.
+var key = client.NewIdempotencyKey();
+
+// Each time the job runs. A repeat returns the search the key created and doesn't charge again.
+var search = await client.PerformSearchAsync(terms, new SearchOptions { IdempotencyKey = key });
+Console.WriteLine($"Search {search.Id}: {search.Status}");
+```
+
+A key works for 24 hours, and the terms (in the same order) and the options must be the same each time. If you didn't
+pass a key and get a `SearchOutcomeUnknownException`, the exception has the key the SDK generated: send the same search
+again with `e.IdempotencyKey` rather than starting a new one.
+
+## Configuration
+
+`FromEnvironmentVariables()` takes these as an `AlsoAskedClientOptions`, and so does
+`new AlsoAskedClient(apiKey, options)`. Durations are `TimeSpan` values.
+
+<!-- snippet: configuration -->
+```csharp
+using AlsoAsked;
+
+using var client = AlsoAskedClient.FromEnvironmentVariables(
+    new AlsoAskedClientOptions { Environment = ApiEnvironment.Sandbox, MaxRetries = 0 }
+);
+var account = await client.GetAccountAsync();
+Console.WriteLine($"Credits: {account.Credits}");
+```
+
+| Option | Default | What it does |
 |---|---|---|
-| ASP.NET Core minimal APIs | [`examples/webhooks/aspnetcore-minimal-api`](examples/webhooks/aspnetcore-minimal-api/Program.cs) | Kestrel's 30,000,000 bytes, raised per endpoint with `[RequestSizeLimit]` |
+| `Environment` | from the key | Insist on `ApiEnvironment.Sandbox` or `ApiEnvironment.Live`; a key for the other one throws. Use it in tests. |
+| `RequestTimeout` | 30 seconds, or 130 for `PerformSearchAsync` | How long to wait for each response. |
+| `MaxRetries` | 2 | Automatic retries. 0 turns them off. |
+| `MaxRetryWait` | 60 seconds | The longest rate-limit wait the SDK sleeps through before it throws instead. |
+| `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host. |
+| `BaseUrl` | from the key | Another server, such as a mock. `FromEnvironmentVariables()` also reads `ALSOASKED_BASE_URL`. |
+| `UserAgentSuffix` | none | Text added to the `User-Agent` header. |
 
-AlsoAsked waits 30 seconds in total for each delivery, so verify, queue the search ID and answer within that time.
-Answer with an empty or tiny body: a response body over 1 MiB fails the attempt. Redirects aren't followed, and there
-are up to 10 attempts over about 45 minutes, each with a new timestamp and signature and the same `EventId`, so
-deduplicate on `EventId`. The endpoint needs a certificate from a public CA.
+Every method that calls the API also takes a `CancellationToken`, which bounds the whole call, retries included;
+cancelling doesn't stop or refund a search. `PerformSearchAsync` and `WaitForSearchAsync` take `waitTimeout`, 20 minutes
+by default.
 
-## Rate limits
+Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
+its own redirect setting, and its `Timeout` caps each attempt, so with `IHttpClientFactory` build it like this:
 
-The API allows 200 requests per rolling 5 minutes per API key and per IP address. The client waits out a 429's
-`Retry-After` up to `MaxRetryWait` (60 seconds by default), and every response's `Meta.RateLimit` lets you pace
-yourself.
+```csharp
+builder
+    .Services.AddHttpClient("alsoasked")
+    .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        }
+    )
+    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+builder.Services.AddSingleton(services =>
+{
+    var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("alsoasked");
+    return AlsoAskedClient.FromEnvironmentVariables(
+        new AlsoAskedClientOptions { HttpClient = http }
+    );
+});
+```
 
-## Large bodies
+## Testing
 
-A 1,000-term search is about 67 MB at depth 2 and about 250 MB at depth 3. `Webhooks.VerifyAsync` reads at most 1 GiB
-unless you pass another `maxBodyBytes`. A request body over 8 MB gets an HTML 413, raised as `ApiException`.
+Use a sandbox key and `Environment = ApiEnvironment.Sandbox`, so a test can never spend live credits. To test without
+the network, pass an `HttpClient` built on your own `HttpMessageHandler` as the `HttpClient` option. To test your
+webhook handler, `WebhookSigner` in `AlsoAsked.Testing` signs a sample body the way AlsoAsked does:
 
-## Blocking times
+<!-- snippet: sign_webhook -->
+```csharp
+using AlsoAsked;
+using AlsoAsked.Testing;
 
-Under the defaults, `GetAccountAsync` blocks for at most about 2.5 minutes to the last response headers,
-`StartSearchAsync` for about 2.5 minutes plus up to 15 seconds of 409 retries, and `PerformSearchAsync` and
-`WaitForSearchAsync` for at most 20 minutes. Reading a large body adds time; a
-`CancellationToken` is the only total bound.
+var body = WebhookSigner.SampleBody;
+var headers = WebhookSigner.SignWebhookForTesting(
+    body.Span,
+    "a-test-signing-key",
+    DateTimeOffset.UtcNow
+);
 
-## Network
+var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+```
 
-SDK-owned clients share one `HttpClient` that never follows redirects. An injected `HttpClient` keeps its own
-redirect setting, and its `Timeout` caps each attempt, so build it with `AllowAutoRedirect = false` and
-`Timeout = Timeout.InfiniteTimeSpan`. Apps that load the netstandard2.0 build (.NET Framework, and .NET 8 or 9) get
-the runtime's own connection and DNS defaults. .NET Framework apps may need binding redirects for `System.Memory`,
-`System.Runtime.CompilerServices.Unsafe` and `System.Text.Json`, and an ASP.NET app needs
-`<httpRuntime targetFramework="4.7.2">` or later in web.config. Language and region codes are case-sensitive and are
-the API's own codes (`iw`, not `he`, for Hebrew), so use the `Language` and `Region` constants.
+## More
 
-## Verifying a release
+- [API documentation](https://developers.alsoasked.com): the endpoints, webhooks, rate limits and credits in full
+- [Examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples): complete programs for the calls above,
+  the webhook handler and one catch for every exception
+- [CHANGELOG.md](https://github.com/AlsoAsked/also-asked-dotnet/blob/main/CHANGELOG.md)
+- Bugs and feature requests: [open an issue](https://github.com/AlsoAsked/also-asked-dotnet/issues). Help with your
+  account: [alsoasked.com/contact](https://alsoasked.com/contact)
+- [SECURITY.md](https://github.com/AlsoAsked/also-asked-dotnet/blob/main/SECURITY.md): reporting a security problem, the
+  supported versions and verifying a release
 
-Releases will carry a build attestation that `gh attestation verify` checks; the command is added with the first
-release.
-
-## Support policy
-
-Version 1.x targets API v1.1. Only the latest major version gets fixes. Report security problems as
-[SECURITY.md](SECURITY.md) describes.
-
-## Links
-
-- [API reference](https://developers.alsoasked.com) and its [`llms.txt`](https://developers.alsoasked.com/llms.txt)
-- [Examples](examples/README.md)
-- [Changelog](CHANGELOG.md)
+This package follows semantic versioning and targets API v1.1. Only the latest major version gets fixes. MIT licence.

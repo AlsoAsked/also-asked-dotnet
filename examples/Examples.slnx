@@ -1,7 +1,13 @@
 <Solution>
   <Folder Name="/core/">
+    <Project Path="core/CatchErrors/CatchErrors.csproj" />
+    <Project Path="core/Configuration/Configuration.csproj" />
     <Project Path="core/HandleErrors/HandleErrors.csproj" />
+    <Project Path="core/IdempotencyKey/IdempotencyKey.csproj" />
     <Project Path="core/Quickstart/Quickstart.csproj" />
+    <Project Path="core/SearchOptions/SearchOptions.csproj" />
+    <Project Path="core/SignWebhook/SignWebhook.csproj" />
+    <Project Path="core/StartAndWait/StartAndWait.csproj" />
   </Folder>
   <Folder Name="/webhooks/">
     <Project Path="webhooks/aspnetcore-minimal-api/AspNetCoreMinimalApi.csproj" />

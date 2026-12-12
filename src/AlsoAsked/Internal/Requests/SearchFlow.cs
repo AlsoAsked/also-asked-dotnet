@@ -177,19 +177,7 @@ internal static class SearchFlow
             return null;
         }
 
-        return search.WithMeta(
-            state.Replayed
-                ? new ResponseMeta
-                {
-                    RequestId = outcome.Meta.RequestId,
-                    RayId = outcome.Meta.RayId,
-                    Credits = outcome.Meta.Credits,
-                    RateLimit = outcome.Meta.RateLimit,
-                    IdempotencyKey = outcome.Meta.IdempotencyKey,
-                    Replayed = true,
-                }
-                : outcome.Meta
-        );
+        return search.WithMeta(state.Replayed ? outcome.Meta.With(replayed: true) : outcome.Meta);
     }
 
     /// <summary>Builds the error of a wait that outlived its bound.</summary>

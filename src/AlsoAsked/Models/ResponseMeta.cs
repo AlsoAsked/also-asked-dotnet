@@ -22,4 +22,24 @@ public sealed class ResponseMeta
 
     /// <summary>Gets whether the server returned an existing search for the idempotency key instead of creating one.</summary>
     public bool Replayed { get; internal init; }
+
+    /// <summary>Returns a copy with the given values replacing the matching ones; an argument left out keeps its value.</summary>
+    /// <param name="rayId">The new <see cref="RayId"/>, or <see langword="null"/> to keep it.</param>
+    /// <param name="idempotencyKey">The new <see cref="IdempotencyKey"/>, or <see langword="null"/> to keep it.</param>
+    /// <param name="replayed">The new <see cref="Replayed"/>, or <see langword="null"/> to keep it.</param>
+    /// <returns>The copy.</returns>
+    internal ResponseMeta With(
+        string? rayId = null,
+        string? idempotencyKey = null,
+        bool? replayed = null
+    ) =>
+        new()
+        {
+            RequestId = RequestId,
+            RayId = rayId ?? RayId,
+            Credits = Credits,
+            RateLimit = RateLimit,
+            IdempotencyKey = idempotencyKey ?? IdempotencyKey,
+            Replayed = replayed ?? Replayed,
+        };
 }

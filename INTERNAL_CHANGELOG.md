@@ -101,3 +101,5 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The typed API errors of `contract/errors.json` are one table, `Internal/Errors/ErrorTypes.cs`: the class each wire
   type maps to, whether it proves a POST /search created nothing, and whether the type is retryable. It replaces three
   separate lists in `RequestErrors`, and a unit test compares the table with the contract file (Q15 of review 08).
+- `ResponseMeta.With` replaces the two field-by-field copies of a response's metadata, in the error builder and in the
+  search flow.

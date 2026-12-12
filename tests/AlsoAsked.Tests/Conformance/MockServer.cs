@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using AlsoAsked.Tests.Support;
 
 namespace AlsoAsked.Tests.Conformance;
 
@@ -23,10 +24,11 @@ internal sealed class MockServer : IDisposable
         directory = Path.Combine(AppContext.BaseDirectory, "mock-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var portFile = Path.Combine(directory, "port");
-        var info = new ProcessStartInfo("python3") { UseShellExecute = false };
-        foreach (
-            var argument in new[]
-            {
+        var python = ProcessLaunch.Python
+            ?? throw new InvalidOperationException("Python 3 isn't on the path.");
+        var info = ProcessLaunch.Info(
+            python,
+            [
                 "-I",
                 "-S",
                 Path.Combine(Corpus.ConformanceDir, "mock", "server.py"),
@@ -34,21 +36,14 @@ internal sealed class MockServer : IDisposable
                 "0",
                 "--port-file",
                 portFile,
-            }
-        )
-        {
-            info.ArgumentList.Add(argument);
-        }
+            ]
+        );
 
         process = Process.Start(info)
-            ?? throw new InvalidOperationException("python3 didn't start.");
+            ?? throw new InvalidOperationException("the mock server didn't start.");
         for (var attempt = 0; attempt < 750; attempt++)
         {
-            if (
-                File.Exists(portFile)
-                && (await File.ReadAllTextAsync(portFile).ConfigureAwait(false)).Trim()
-                    is { Length: > 0 } port
-            )
+            if (ReadPort(portFile) is { } port)
             {
                 BaseUrl = $"http://127.0.0.1:{port}";
                 // The proxy case reads HTTPS_PROXY, which the HTTP stack takes once, before its first use.
@@ -66,6 +61,22 @@ internal sealed class MockServer : IDisposable
 
         Dispose();
         throw new InvalidOperationException("the mock server didn't write its port");
+    }
+
+    // The server may still hold the port file open when it first appears, which Windows refuses to read.
+    private static string? ReadPort(string portFile)
+    {
+        try
+        {
+            return
+                File.Exists(portFile) && File.ReadAllText(portFile).Trim() is { Length: > 0 } port
+                ? port
+                : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private async Task<JsonNode> RequestAsync(HttpMethod method, string path, JsonNode? body = null)
@@ -120,7 +131,11 @@ internal sealed class MockServer : IDisposable
         {
             if (process is { HasExited: false })
             {
+#if ALSOASKED_NET481
+                process.Kill();
+#else
                 process.Kill(entireProcessTree: true);
+#endif
                 process.WaitForExit(5000);
             }
         }

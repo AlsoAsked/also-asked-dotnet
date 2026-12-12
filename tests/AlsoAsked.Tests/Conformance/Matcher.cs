@@ -7,10 +7,12 @@ using System.Text.RegularExpressions;
 namespace AlsoAsked.Tests.Conformance;
 
 /// <summary>Compares normalised values with expectations: the contract's partial match.</summary>
-internal static partial class Matcher
+internal static class Matcher
 {
-    [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")]
-    private static partial Regex Uuid4();
+    private static readonly Regex Uuid4 = new(
+        "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        RegexOptions.CultureInvariant
+    );
 
     private static bool IsString(JsonNode? node, out string text)
     {
@@ -29,7 +31,7 @@ internal static partial class Matcher
                 case "$absent":
                     return actual is null;
                 case "$uuid4":
-                    return actual.Str() is { } id && Uuid4().IsMatch(id);
+                    return actual.Str() is { } id && Uuid4.IsMatch(id);
                 default:
                     break;
             }

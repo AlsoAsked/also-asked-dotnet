@@ -34,7 +34,11 @@ internal sealed class StubHandler : HttpMessageHandler
         var body = request.Content is null
             ? string.Empty
             : Encoding.UTF8.GetString(
+#if ALSOASKED_NET481
+                await request.Content.ReadAsByteArrayAsync().ConfigureAwait(false)
+#else
                 await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false)
+#endif
             );
         var seen = new SeenRequest(
             request.Method,

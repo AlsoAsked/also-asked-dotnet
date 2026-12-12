@@ -56,7 +56,9 @@ internal static class JsonUtil
         }
 
         var text = value.ToJsonString();
-        return text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] == '-') ? text : null;
+        return text.Length > 0 && ((text[0] >= '0' && text[0] <= '9') || text[0] == '-')
+            ? text
+            : null;
     }
 
     /// <summary>A virtual duration object, <c>{"seconds": n}</c>, in milliseconds; null when it isn't one.</summary>

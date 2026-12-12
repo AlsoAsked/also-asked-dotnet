@@ -49,11 +49,11 @@ public sealed class ClientBehaviourTests
     {
         using var source = new CancellationTokenSource();
         using var handler = new StubHandler(
-            async (_, token) =>
+            (_, token) =>
             {
-                await source.CancelAsync();
+                source.Cancel();
                 token.ThrowIfCancellationRequested();
-                return new HttpResponseMessage();
+                return Task.FromResult(new HttpResponseMessage());
             }
         );
         using var client = TestClients.Create(handler);
@@ -142,7 +142,7 @@ public sealed class ClientBehaviourTests
     public async Task AGzipBodyWithABadTrailerIsAConnectionError()
     {
         var body = TestClients.Gzip(TestClients.SearchJson);
-        body[^6] ^= 0xFF;
+        body[body.Length - 6] ^= 0xFF;
         using var handler = new StubHandler(_ =>
             TestClients.Bytes(HttpStatusCode.OK, body, "gzip")
         );

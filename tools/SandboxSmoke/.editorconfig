@@ -1,0 +1,7 @@
+# A failed check must print what differed and exit 1, whatever the exception; Console is the tool's output.
+[*.cs]
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA1303.severity = none
+# MA0006: `==` on strings is ordinal in C#. CA2000: the HttpClient owns the counting handler and the handler its inner one.
+dotnet_diagnostic.MA0006.severity = none
+dotnet_diagnostic.CA2000.severity = none

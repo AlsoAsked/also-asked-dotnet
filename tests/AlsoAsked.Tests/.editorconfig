@@ -24,3 +24,15 @@ dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA2000.severity = none
 # MA0150: tests assert that ToString of the client, which has no override, leaves the API key out.
 dotnet_diagnostic.MA0150.severity = none
+# The tests also build for .NET Framework 4.8.1 (tests/AlsoAsked.Tests.Net481), which lacks the overloads these rules
+# point to (IndexOf with a StringComparison, CancelAsync, SHA384.HashData, Convert.ToHexStringLower, span Concat).
+dotnet_diagnostic.CA1307.severity = none
+dotnet_diagnostic.CA1849.severity = none
+dotnet_diagnostic.CA2249.severity = none
+dotnet_diagnostic.CA1872.severity = none
+dotnet_diagnostic.CA1850.severity = none
+dotnet_diagnostic.CA1845.severity = none
+
+[NetFramework.cs]
+# MA0048: the shim file holds the types the .NET Framework build lacks.
+dotnet_diagnostic.MA0048.severity = none

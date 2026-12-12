@@ -71,6 +71,7 @@ internal sealed class ScriptedBodyStream : Stream
         }
     }
 
+#if !ALSOASKED_NET481
     public override ValueTask<int> ReadAsync(
         Memory<byte> buffer,
         CancellationToken cancellationToken = default
@@ -85,6 +86,7 @@ internal sealed class ScriptedBodyStream : Stream
             return ValueTask.FromException<int>(error);
         }
     }
+#endif
 
     public override void Flush() { }
 

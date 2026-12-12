@@ -2,8 +2,8 @@ name: net481
 
 # The .NET Framework run (plan sections 3 and 4.3): the netstandard2.0 build under .NET Framework 4.8.1 on Windows, with
 # the conformance scenarios in process and through the mock server (Python from actions/setup-python). It is the only
-# job that runs the netstandard2.0 build on .NET Framework; push CI doesn't run it. The weekly run calls it from the
-# central schedule, every release's verify stage calls it, and it can be dispatched by hand.
+# job that runs the netstandard2.0 build on .NET Framework; push CI doesn't run it. Every release's verify stage calls
+# it, it can be dispatched by hand, and the central weekly run calls it by checking out this repository.
 on:
   workflow_dispatch:
   workflow_call:
@@ -20,7 +20,7 @@ jobs:
   net481:
     name: net481 (Windows)
     # The RunsOn Windows image, with the larger .NET label (plan sections 3 and 4.1).
-    runs-on: runs-on=${{ github.run_id }}/image=windows25-full-x64/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
+    runs-on: runs-on=${{ github.run_id }}/image=windows25-full-x64/cpu=4/ram=16/family=m7a+m7i+c7a+c7i/spot=false/retry=false
     timeout-minutes: 30
     defaults:
       run:
@@ -34,6 +34,8 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - name: Fetch the conformance tags
+        run: git -C conformance fetch --quiet --depth=1 origin 'refs/tags/contract-*:refs/tags/contract-*'
       - name: Check that a byte-exact fixture has no CR byte
         run: test "$(tr -cd '\r' < conformance/scenarios/bodies/search.json | wc -c)" -eq 0
       - name: Set up .NET
@@ -49,7 +51,7 @@ jobs:
       - name: Check the results file
         run: |
           results=artifacts/conformance-netstandard2.0.json
-          version="$(python -c "import json; print(json.load(open('$results'))['sdkVersion'])")"
-          contract="$(python -c "import json; print(json.load(open('$results'))['contract'])")"
+          version="$(python -c "import re; print(re.search(r'<Version>([^<]+)</Version>', open('Directory.Build.props').read()).group(1))")"
+          contract="$(git -C conformance describe --tags --exact-match)"
           python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips-net481.json \
             --sdk-version "$version" --contract "$contract" --socket-pass

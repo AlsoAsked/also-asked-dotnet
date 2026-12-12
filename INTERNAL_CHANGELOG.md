@@ -164,3 +164,30 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   Python fails the socket pass and the results check when `CI` is `true`; and the secret-forms test of every exception
   type is the theory that builds each error through the real builders with a key-bearing request, since the old one
   built them from a message without the key.
+- The release audit gates only the library (`dotnet restore src/AlsoAsked/AlsoAsked.csproj --force-evaluate`); the
+  vulnerable packages of the test projects and tools are listed in the job summary and never block a release, as plan
+  section 3 says (Q14 of review 08).
+- `ModelFieldTests` reflects over each model and its wire DTO and compares them with the fields of
+  `conformance/spec/models.json`, so a field added to one and not the other fails (Q17 of review 08).
+- The weekly health run has its five tasks (Q1 of review 08): `health:memory`, `health:smoke`, `health:audit`,
+  `health:newest` (`tools/newest.py` raises the runtime dependencies to the newest version past the 7-day cooldown in a
+  temporary copy and runs the suite without lock files) and `health:examples` (the examples and the over-limit delivery
+  on a temporary copy with regenerated lock files). `examples-overlimit.yml` is dispatch-only, and the `net481.yml`
+  header says the central run calls it by checking out this repository.
+- `ci.yml` runs the `smoke` job on a dispatch too, so a dispatched run isn't red; `release.yml`'s `build` job runs only
+  for a pushed tag, not for a dispatch with a tag selected (Q20 and Q21 of review 08).
+- `net481.yml` runs on a label without spot or retry, takes the version from `Directory.Build.props` and the contract
+  tag from the submodule, so the two `check_results.py` arguments no longer come from the file being checked (Q22 of
+  review 08). The results file takes the contract tag from `git -C conformance describe --tags --exact-match` and the
+  run fails without one, instead of falling back to a literal tag; the test jobs fetch the submodule's tags (Q27 of
+  review 08).
+- `tools/check_package.py` fails on any file outside the allow-list and the Open Packaging Conventions files (Q23 of
+  review 08).
+- Doc comments: `ApiTimeoutException` no longer names the cancellation deadline, `BodyExcerpt` says 500 Unicode code
+  points, and `Coordinates` documents its NaN and infinity rule in remarks instead of an `<exception>` it never throws
+  (Q24 of review 08).
+- Dead and fragile code (Q25 of review 08): `ClientConfig` loses an unused parameter and a wrapper, `InactivityStream`
+  loses an override that only called its base (CA1844 is suppressed with the reason), and the netstandard2.0 build
+  looks up the properties of `HttpHeaders.NonValidated`'s items once.
+- The project file's comment about the package says release.yml publishes it (Q26 of review 08).
+- `mise run check` and the CI test job run the suite once, through `coverage` (Q29 of review 08).

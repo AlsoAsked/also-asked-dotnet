@@ -64,7 +64,7 @@ env = { CI = "true" }
 run = "dotnet test --solution AlsoAsked.slnx -c Release"
 
 [tasks.coverage]
-description = "Run both test projects with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files"
+description = "Run both test projects with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files. It is the whole suite, so `check` and CI run it instead of `test`"
 env = { CI = "true" }
 run = [
   "rm -rf artifacts/coverage",
@@ -102,6 +102,26 @@ run = [
   "dotnet tools/SandboxSmoke/bin/Release/net10.0/SandboxSmoke.dll",
 ]
 
+[tasks."health:memory"]
+description = "Decode the 1,000-term depth-3 body and record peak memory and time (the weekly health run)"
+run = "mise run memory-budget"
+
+[tasks."health:smoke"]
+description = "The sandbox smoke suite against the sandbox, failing when ALSOASKED_API_KEY is missing (the weekly health run)"
+run = "mise run smoke"
+
+[tasks."health:audit"]
+description = "Audit the library's runtime dependencies for known vulnerabilities (NU1900 to NU1905 are errors there)"
+run = "dotnet restore src/AlsoAsked/AlsoAsked.csproj --force-evaluate"
+
+[tasks."health:newest"]
+description = "Test with the newest allowed versions of the runtime dependencies, restored without lock files in a temporary copy"
+run = "python3 tools/newest.py"
+
+[tasks."health:examples"]
+description = "Advisory: run the examples and the over-limit delivery on a temporary copy with regenerated lock files"
+run = '''tmp=$(mktemp -d) && cp -R . "$tmp/repo" && cd "$tmp/repo" && find examples -name packages.lock.json -delete && env -u CI python3 tools/run_examples.py && env -u CI python3 tools/run_examples.py --overlimit; status=$?; rm -rf "$tmp"; exit $status'''
+
 [tasks.names]
 description = "The SDK names check: the built surface against conformance/contract/names.json"
 env = { CI = "true" }
@@ -132,7 +152,6 @@ description = "Run every check CI runs on a push, one after another (the dotnet 
 run = [
   "mise run lint",
   "mise run docs:check",
-  "mise run test",
   "mise run coverage",
   "mise run pack",
   "mise run package-test",

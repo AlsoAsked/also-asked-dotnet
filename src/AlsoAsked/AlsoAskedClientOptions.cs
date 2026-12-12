@@ -46,6 +46,11 @@ public sealed class AlsoAskedClientOptions
     /// inside <see cref="AlsoAskedClient.PerformSearchAsync"/> and <see cref="AlsoAskedClient.WaitForSearchAsync"/>
     /// are bounded by their wait timeout instead.
     /// </summary>
+    /// <remarks>
+    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
+    /// headers arrive, over every retry; a <c>MaxRetryWait</c> of zero leaves that unchanged. Reading a large body adds
+    /// time that only the body inactivity limit bounds, per gap; only the cancellation token bounds the whole call.
+    /// </remarks>
     public TimeSpan? MaxRetryWait { get; set; }
 
     /// <summary>

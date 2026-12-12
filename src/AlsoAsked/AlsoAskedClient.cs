@@ -115,6 +115,28 @@ public sealed class AlsoAskedClient : IDisposable
     }
 
     /// <summary>Gets the account the API key belongs to.</summary>
+    /// <remarks>
+    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
+    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
+    /// per gap; only the cancellation token bounds the whole call.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var account = await client.GetAccountAsync();
+    ///
+    /// Console.WriteLine($"Plan: {account.PlanType}");
+    /// Console.WriteLine(
+    ///     $"Credits: {account.Credits} (plan {account.PlanCredits}, pay as you go {account.PayAsYouGoCredits})"
+    /// );
+    /// if (account.Meta.RateLimit is { } rateLimit)
+    /// {
+    ///     Console.WriteLine($"Rate limit: {rateLimit.Remaining} of {rateLimit.Limit} left");
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The account, with the response's <see cref="Account.Meta"/>.</returns>
     public async Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
@@ -125,6 +147,36 @@ public sealed class AlsoAskedClient : IDisposable
     }
 
     /// <summary>Gets one page of the search history, newest first.</summary>
+    /// <remarks>
+    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
+    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
+    /// per gap; only the cancellation token bounds the whole call.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var page = await client.ListSearchesAsync(page: 1, count: 4);
+    ///
+    /// foreach (var summary in page.Results)
+    /// {
+    ///     if (summary.IsDeleted)
+    ///     {
+    ///         Console.WriteLine($"{summary.Id}: deleted");
+    ///     }
+    ///     else
+    ///     {
+    ///         Console.WriteLine($"{summary.Id}: {summary.Status} {string.Join(", ", summary.Terms)}");
+    ///     }
+    /// }
+    /// Console.WriteLine($"Page {page.Page} of {page.Total} searches");
+    /// if (page.Meta.RateLimit is { } rateLimit)
+    /// {
+    ///     Console.WriteLine($"Rate limit remaining: {rateLimit.Remaining}");
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="page">The page, from 1. When <see langword="null"/>, the server uses 1.</param>
     /// <param name="count">
     /// The searches per page, 1 to 100. When <see langword="null"/>, the server uses 10.
@@ -161,6 +213,33 @@ public sealed class AlsoAskedClient : IDisposable
     }
 
     /// <summary>Gets a search by its ID, with its results.</summary>
+    /// <remarks>
+    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
+    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
+    /// per gap; only the cancellation token bounds the whole call.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
+    ///
+    /// if (search.IsDeleted)
+    /// {
+    ///     Console.WriteLine("The search was deleted");
+    /// }
+    /// if (!search.IsComplete)
+    /// {
+    ///     Console.WriteLine($"Still {search.Status}; wait for it with WaitForSearchAsync");
+    /// }
+    /// foreach (var result in search.ResultsDepthFirst())
+    /// {
+    ///     // result.ResultsDepthFirst() yields only that question's descendants.
+    ///     Console.WriteLine(result.Question);
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The search. A deleted search has <see cref="Search.IsDeleted"/> set and no queries.</returns>
@@ -181,6 +260,20 @@ public sealed class AlsoAskedClient : IDisposable
     }
 
     /// <summary>Deletes a search from the search history.</summary>
+    /// <remarks>
+    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
+    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
+    /// per gap; only the cancellation token bounds the whole call.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var meta = await client.DeleteSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
+    /// Console.WriteLine($"Deleted; request ID {meta.RequestId ?? "none"}");
+    /// </code>
+    /// </example>
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The response metadata of the DELETE; you may ignore it.</returns>
@@ -216,6 +309,12 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see cref="SearchOptions.IdempotencyKey"/>.
     /// </para>
     /// <para>
+    /// Under the defaults, the POST can block for up to 252 seconds (about 4.2 minutes) before its last response
+    /// headers arrive, over every retry, and the whole call is bounded by <paramref name="waitTimeout"/> at 1200
+    /// seconds (about 20.0 minutes). Reading a large body adds time that only the body inactivity limit bounds, per
+    /// gap; <paramref name="waitTimeout"/> and the cancellation token bound the whole call.
+    /// </para>
+    /// <para>
     /// When no usable response arrives, the search may have been created and charged; the call throws
     /// <see cref="SearchOutcomeUnknownException"/>. To get it without paying twice, call
     /// <see cref="PerformSearchAsync"/> again with the same terms in the same order, the same options and
@@ -223,6 +322,38 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
     /// </para>
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.PerformSearchAsync(
+    ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
+    ///     new SearchOptions
+    ///     {
+    ///         Language = Language.En,
+    ///         Region = Region.Gb,
+    ///         Depth = 3,
+    ///         Fresh = false,
+    ///         NotifyWebhooks = true,
+    ///         Coordinates = new Coordinates(51.5072, -0.1276),
+    ///         IdempotencyKey = client.NewIdempotencyKey(),
+    ///     }
+    /// );
+    ///
+    /// foreach (var query in search.Queries)
+    /// {
+    ///     Console.WriteLine($"{query.Term}: {query.Status}");
+    ///     if (query.IsSuccess)
+    ///     {
+    ///         foreach (var result in query.ResultsDepthFirst())
+    ///         {
+    ///             Console.WriteLine($"  {result.Question}");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="terms">
     /// The terms, in order. Send trimmed terms: the server trims each term and merges terms that are then equal, so
     /// there can be fewer queries than terms.
@@ -249,12 +380,31 @@ public sealed class AlsoAskedClient : IDisposable
     /// sandbox every term costs sandbox credits, and terms that are equal after the server's trimming count once.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Get the outcome from a webhook or <see cref="WaitForSearchAsync"/>. When no usable response arrives, the
     /// search may have been created and charged; the call throws <see cref="SearchOutcomeUnknownException"/>. To get
     /// it without paying twice, call <see cref="StartSearchAsync"/> again with the same terms in the same order, the
     /// same options and <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
     /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
+    /// </para>
+    /// <para>
+    /// Under the defaults, a call can block for up to 167 seconds (about 2.8 minutes) before the last response
+    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
+    /// per gap; only the cancellation token bounds the whole call.
+    /// </para>
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
+    /// Console.WriteLine($"Started {pending.Id}");
+    ///
+    /// var search = await client.WaitForSearchAsync(pending.Id, waitTimeout: TimeSpan.FromMinutes(2));
+    /// Console.WriteLine($"{search.Id}: {search.Status}");
+    /// </code>
+    /// </example>
     /// <param name="terms">The terms, in order. Send trimmed terms.</param>
     /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
     /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
@@ -270,6 +420,32 @@ public sealed class AlsoAskedClient : IDisposable
     /// Waits until an existing search is complete. It typically takes 15 to 30 seconds and can block for up to 20
     /// minutes.
     /// </summary>
+    /// <remarks>
+    /// Under the defaults, the whole call is bounded by <paramref name="waitTimeout"/> at 1200 seconds (about 20.0
+    /// minutes), and each poll can block for up to 152 seconds (about 2.5 minutes) before its last response headers
+    /// arrive. Reading a large body adds time that only the body inactivity limit bounds, per gap; <paramref
+    /// name="waitTimeout"/> and the cancellation token bound the whole call.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.StartSearchAsync(["When to plant out broad beans?"]);
+    ///
+    /// try
+    /// {
+    ///     // Production: leave waitTimeout at its default of 20 minutes; zero shows the timeout path here.
+    ///     search = await client.WaitForSearchAsync(search.Id, waitTimeout: TimeSpan.Zero);
+    /// }
+    /// catch (SearchWaitTimeoutException e) when (e.SearchId is not null)
+    /// {
+    ///     Console.WriteLine($"Still running: {e.SearchId}");
+    ///     search = await client.WaitForSearchAsync(e.SearchId);
+    /// }
+    /// Console.WriteLine($"Search {search.Id}: {search.Status} (complete: {search.IsComplete})");
+    /// </code>
+    /// </example>
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="waitTimeout">
     /// The overall limit of the call, reading the final body included, as a <see cref="TimeSpan"/>. When
@@ -299,6 +475,47 @@ public sealed class AlsoAskedClient : IDisposable
     /// Iterates the whole search history, newest first, deleted searches included. Items carry no response metadata;
     /// to pace a large walk, use <see cref="ListSearchesAsync"/>, whose page carries the rate limit.
     /// </summary>
+    /// <remarks>
+    /// Under the defaults, each page request can block for up to 152 seconds (about 2.5 minutes) before its last
+    /// response headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit
+    /// bounds, per gap; only the cancellation token bounds the whole iteration.
+    /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// // Production: leave MaxRetryWait at its default; zero throws at the first rate limit to show the resume below.
+    /// var clientOptions = new AlsoAskedClientOptions { MaxRetryWait = TimeSpan.Zero };
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
+    /// var seen = new HashSet&lt;string&gt;(StringComparer.Ordinal);
+    /// var page = 1;
+    /// var finished = false;
+    ///
+    /// while (!finished)
+    /// {
+    ///     try
+    ///     {
+    ///         await foreach (var summary in client.IterateSearchesAsync(page: page, count: 2))
+    ///         {
+    ///             if (seen.Add(summary.Id))
+    ///             {
+    ///                 Console.WriteLine(
+    ///                     $"{summary.Id}: {(summary.IsDeleted ? "deleted" : summary.Status)}"
+    ///                 );
+    ///             }
+    ///         }
+    ///         finished = true;
+    ///     }
+    ///     catch (RateLimitException e) when (e.Page is not null)
+    ///     {
+    ///         var wait = e.RetryAfter ?? TimeSpan.FromSeconds(1);
+    ///         Console.WriteLine($"Rate limited; retry after {wait.TotalSeconds} seconds");
+    ///         await Task.Delay(wait);
+    ///         page = e.Page.Value;
+    ///     }
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="page">The page to start from, for resuming after a <see cref="RateLimitException"/>.</param>
     /// <param name="count">The searches per request, 1 to 100. When <see langword="null"/>, 100.</param>
     /// <param name="cancellationToken">Cancels the iteration.</param>
@@ -317,6 +534,21 @@ public sealed class AlsoAskedClient : IDisposable
     /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store
     /// it before the call.
     /// </summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// string[] terms = ["When to plant out broad beans?"];
+    ///
+    /// // Once, when you create the job. Store it with the job.
+    /// var key = client.NewIdempotencyKey();
+    ///
+    /// // Each time the job runs. A repeat returns the search the key created and doesn't charge again.
+    /// var search = await client.PerformSearchAsync(terms, new SearchOptions { IdempotencyKey = key });
+    /// Console.WriteLine($"Search {search.Id}: {search.Status}");
+    /// </code>
+    /// </example>
     /// <returns>The key.</returns>
     [SuppressMessage(
         "Performance",

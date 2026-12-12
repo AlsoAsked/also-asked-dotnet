@@ -7,6 +7,22 @@ using AlsoAsked.Internal.WebhookEvents;
 namespace AlsoAsked.Testing;
 
 /// <summary>Signs webhook bodies for your own tests. Never use it to send events.</summary>
+/// <example>
+/// <code language="csharp">
+/// using AlsoAsked;
+/// using AlsoAsked.Testing;
+///
+/// var body = WebhookSigner.SampleBody;
+/// var headers = WebhookSigner.SignWebhookForTesting(
+///     body.Span,
+///     "a-test-signing-key",
+///     DateTimeOffset.UtcNow
+/// );
+///
+/// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+/// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+/// </code>
+/// </example>
 public static class WebhookSigner
 {
     /// <summary>Gets a sample v1.1 webhook body: a completed one-term search, with synthetic values.</summary>

@@ -254,3 +254,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   untyped, redirect, decode failure and the messages that carry request IDs), `BodyExcerpt`, `ContentType` and
   `Location`; the excerpt is scrubbed on a window wide enough that a key cut by its end lies after the excerpt.
   SECURITY.md says that the exception text of a caller's own handler is not scrubbed (review 11, finding 5).
+- The resend sentence of `StartSearchAsync` names `PerformSearchAsync`, as the contract's `SearchOutcomeUnknownError`
+  template and the exception's own message do, and a unit test checks both search methods' doc comments (review 11,
+  finding 6a).

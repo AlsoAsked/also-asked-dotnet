@@ -32,5 +32,6 @@
   </Folder>
   <Folder Name="/webhooks/">
     <Project Path="webhooks/aspnetcore-minimal-api/AspNetCoreMinimalApi.csproj" />
+    <Project Path="webhooks/aspnetcore-minimal-api.Tests/AspNetCoreMinimalApi.Tests.csproj" />
   </Folder>
 </Solution>

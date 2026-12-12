@@ -190,4 +190,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   loses an override that only called its base (CA1844 is suppressed with the reason), and the netstandard2.0 build
   looks up the properties of `HttpHeaders.NonValidated`'s items once.
 - The project file's comment about the package says release.yml publishes it (Q26 of review 08).
+- The README's ASP.NET Core webhook handler has tests of its own (Q28 of review 08):
+  `examples/webhooks/aspnetcore-minimal-api.Tests` builds it with `WebApplicationFactory` and sends bodies signed by
+  `WebhookSigner`: valid, tampered, stale, unsigned, other-environment and malformed. It is in `Examples.slnx`, and
+  `tools/run_examples.py` runs it before the mock deliveries.
 - `mise run check` and the CI test job run the suite once, through `coverage` (Q29 of review 08).

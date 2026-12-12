@@ -4,10 +4,11 @@ Usage: python3 tools/run_examples.py [--write] [--no-build] [--overlimit] [<name
 
 Each example runs with `dotnet run --no-build` against an `example` session of the conformance mock server, with
 ALSOASKED_BASE_URL set to the session's base URL. The check is exit code 0 plus standard output equal to
-examples/expected/<name>.txt; --write records the output as the expected files instead. The ASP.NET Core handler
+examples/expected/<name>.txt; --write records the output as the expected files instead. The handler's own tests
+(examples/webhooks/aspnetcore-minimal-api.Tests, signing with WebhookSigner) run next. The ASP.NET Core handler
 then runs on a loopback port and the mock server delivers a valid, a tampered, a stale, an empty and an
 other-environment body. --overlimit runs only the delivery of a body above Kestrel's 30,000,000 byte default
-(weekly in CI, not on every push). Needs Python 3.11 or later and the .NET SDK of global.json; standard library only.
+(weekly, through `mise run health:examples`, not on every push). Needs Python 3.11 or later and the .NET SDK of global.json; standard library only.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ SERVER = ROOT / "conformance" / "mock" / "server.py"
 SANDBOX_KEY = "aa-sandbox-conformance" + "0" * 28
 SIGNING_KEY = "0" * 96
 HANDLER = "webhooks/aspnetcore-minimal-api/AspNetCoreMinimalApi.csproj"
+HANDLER_TESTS = "examples/webhooks/aspnetcore-minimal-api.Tests"
 OVER_LIMIT_BYTES = 31_000_000
 QUEUED = re.compile(r"Queued search (\S+)")
 
@@ -169,6 +171,16 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def run_handler_tests() -> int:
+    """Run the handler's own tests, which sign events with WebhookSigner; return the number of failures."""
+    result = dotnet("test", "--project", HANDLER_TESTS, "-c", "Release", "--no-build")
+    if result.returncode != 0:
+        sys.stderr.write(f"FAIL handler tests\n{result.stdout}{result.stderr}\n")
+        return 1
+    sys.stdout.write("ok handler tests\n")
+    return 0
+
+
 def run_handler(mock: str, *, overlimit: bool) -> int:
     """Start the ASP.NET Core handler, have the mock server deliver to it, and return the number of failures."""
     port = free_port()
@@ -278,6 +290,7 @@ def main() -> int:
             failures += run_examples(mock, names, write=arguments.write)
             ran = len(names)
             if not arguments.names and not arguments.write:
+                failures += run_handler_tests()
                 failures += run_handler(mock, overlimit=False)
     finally:
         server.terminate()

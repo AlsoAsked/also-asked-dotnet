@@ -1,0 +1,3 @@
+[*.cs]
+# CA1515: xUnit needs the test class public.
+dotnet_diagnostic.CA1515.severity = none

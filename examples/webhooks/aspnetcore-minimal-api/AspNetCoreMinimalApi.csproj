@@ -1,1 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk.Web" />
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The tests of this handler build it through WebApplicationFactory, which needs the generated Program class; every
+       assembly of the repo is strong-named with the same key. -->
+  <ItemGroup>
+    <InternalsVisibleTo
+      Include="AspNetCoreMinimalApi.Tests"
+      Key="0024000004800000940000000602000000240000525341310004000001000100512be45c2bfbdab38bff823226a6d75feb6671aa08660ef352a4a9157812de7d273ca81d0c8c2971215ad17fdcc3183c3ddfd80b0d17d41ea41f5b0040cbb46553fd923fab551d0073862bd170334c106df601dff3efecf5ee1ddfad4308ed40754ae683627996a10068974025d83cb9ed814ac5d22dec20c96334e72b2959b0"
+    />
+  </ItemGroup>
+</Project>

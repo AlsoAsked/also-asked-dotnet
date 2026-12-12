@@ -12,6 +12,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -24,6 +25,10 @@ REQUIRED = [
     "README.md",
     "AlsoAsked.nuspec",
 ]
+# The files of the Open Packaging Conventions every .nupkg carries besides its own content.
+OPC = re.compile(
+    r"_rels/\.rels|\[Content_Types\]\.xml|package/services/metadata/core-properties/[0-9a-f]+\.psmdcp"
+)
 
 
 def main(argv: list[str]) -> int:
@@ -40,6 +45,11 @@ def main(argv: list[str]) -> int:
         names = set(package.namelist())
         nuspec = package.read("AlsoAsked.nuspec").decode("utf-8")
     problems = [f"{packages[0].name} lacks {name}" for name in REQUIRED if name not in names]
+    problems += [
+        f"{packages[0].name} holds {name}, which isn't in the package allow-list"
+        for name in sorted(names)
+        if name not in REQUIRED and not OPC.fullmatch(name)
+    ]
     problems += [
         f"{packages[0].name}: the nuspec lacks {text}"
         for text in ("<license type=\"expression\">MIT</license>", "<readme>README.md</readme>")

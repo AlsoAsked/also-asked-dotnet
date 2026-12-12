@@ -45,5 +45,5 @@ public sealed class SearchSummary
     public IReadOnlyList<string> Terms { get; internal init; } = [];
 
     /// <summary>Gets whether the search was deleted.</summary>
-    public bool IsDeleted => throw new NotImplementedException();
+    public bool IsDeleted => Deleted;
 }

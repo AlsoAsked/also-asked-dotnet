@@ -45,10 +45,6 @@ dotnet_diagnostic.CA1303.severity = none
 [src/**.cs]
 # CA1032: errors have only constructors that take their required data, and those are internal (plan section 3).
 dotnet_diagnostic.CA1032.severity = none
-# Stub only (plan section 6 step 3): the signature-only bodies throw NotImplementedException, which MA0025 reports
-# everywhere and CA1065 reports in property getters. Both go back on with the first real bodies.
-dotnet_diagnostic.MA0025.severity = none
-dotnet_diagnostic.CA1065.severity = none
 
 # StyleCop.Analyzers runs in src only, with only these documentation rules on, as errors; every other StyleCop rule
 # is off, so it doesn't clash with CSharpier. SA1600 stays off, because it also covers internal elements (plan
@@ -74,6 +70,28 @@ dotnet_diagnostic.RS0016.severity = error
 dotnet_diagnostic.RS0017.severity = error
 dotnet_diagnostic.RS0026.severity = error
 dotnet_diagnostic.RS0027.severity = error
+
+[src/AlsoAsked/Internal/**.cs]
+# The documentation rules guard the public API's XML docs. Internal helpers carry one-line summaries, so a summary
+# doesn't have to document every parameter and return value.
+dotnet_diagnostic.SA1611.severity = none
+dotnet_diagnostic.SA1615.severity = none
+# MA0048: the wire shapes, transport types and call types are small groups of one concern per file; splitting them
+# into a file each would scatter them.
+dotnet_diagnostic.MA0048.severity = none
+
+[src/**.cs]
+# MA0006: `==` on strings is already ordinal in C#.
+dotnet_diagnostic.MA0006.severity = none
+# CA1865, CA1307, CA2249, CA1835, CA1849: the netstandard2.0 build has no char, StringComparison-taking, Contains
+# or Memory-taking overloads of these members, and both builds share the code.
+dotnet_diagnostic.CA1865.severity = none
+dotnet_diagnostic.CA1307.severity = none
+dotnet_diagnostic.CA2249.severity = none
+dotnet_diagnostic.CA1835.severity = none
+dotnet_diagnostic.CA1849.severity = none
+# CA1064: the internal decode exception is control flow between two internal layers and never leaves the assembly.
+dotnet_diagnostic.CA1064.severity = none
 
 [src/AlsoAsked/Constants/Locales.cs]
 # MA0048: the generated file holds both locale classes, Language and Region (tools/generate_locales.py).
@@ -101,6 +119,8 @@ dotnet_diagnostic.MA0004.severity = none
 dotnet_diagnostic.MA0006.severity = none
 # CA1848: LoggerMessage delegates are a performance option, not needed in a handler example.
 dotnet_diagnostic.CA1848.severity = none
+# CA1873: the same, for the arguments of a logging call.
+dotnet_diagnostic.CA1873.severity = none
 # CA1812: types the examples register with dependency injection are created by the container.
 dotnet_diagnostic.CA1812.severity = none
 # MA0047 and MA0048: each example is one file, helper types included, so one region holds it.

@@ -9,5 +9,5 @@ public sealed class RateLimitException : ApiException
         : base(message, innerException) { }
 
     /// <summary>Gets the page to resume <see cref="AlsoAskedClient.IterateSearchesAsync"/> from, or <see langword="null"/> for other calls.</summary>
-    public int? Page { get; internal init; }
+    public int? Page { get; internal set; }
 }

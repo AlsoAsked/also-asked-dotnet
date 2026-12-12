@@ -1,8 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Internal.Errors;
+using AlsoAsked.Internal.Http;
+using AlsoAsked.Internal.Requests;
+using AlsoAsked.Internal.Validation;
 
 namespace AlsoAsked;
 
@@ -16,6 +24,13 @@ namespace AlsoAsked;
 /// </remarks>
 public sealed class AlsoAskedClient : IDisposable
 {
+    private static readonly Lazy<HttpClient> SharedClient = new(CreateSharedClient);
+
+    private readonly ClientConfig config;
+    private readonly Seams seams;
+    private readonly RequestErrors errors;
+    private readonly RetryLoop loop;
+
     /// <summary>Creates a client for an API key.</summary>
     /// <param name="apiKey">
     /// The API key. <c>aa-live-</c> keys use the live API and <c>aa-sandbox-</c> keys the sandbox. It never appears in
@@ -31,8 +46,17 @@ public sealed class AlsoAskedClient : IDisposable
     /// the key; or the base URL isn't usable.
     /// </exception>
     public AlsoAskedClient(string apiKey, AlsoAskedClientOptions? options = null)
+        : this(apiKey, options, new Seams()) { }
+
+    internal AlsoAskedClient(string apiKey, AlsoAskedClientOptions? options, Seams seams)
     {
-        throw new NotImplementedException();
+        this.seams = seams;
+        config = ClientConfig.Create(apiKey, options ?? new AlsoAskedClientOptions());
+        seams.ObserveConfig?.Invoke(config);
+        errors = new RequestErrors(() => seams.Now());
+        var transport = seams.Transport
+            ?? new HttpClientTransport(config.HttpClient ?? SharedClient.Value);
+        loop = new RetryLoop(new Attempts(config, seams, transport), errors, seams);
     }
 
     /// <summary>
@@ -41,7 +65,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// given, otherwise the API key's prefix, even with a custom <see cref="AlsoAskedClientOptions.BaseUrl"/>.
     /// It is <see langword="null"/> when neither gives it: a custom base URL and a key without a known prefix.
     /// </summary>
-    public string? Environment => throw new NotImplementedException();
+    public string? Environment => config.Environment;
 
     /// <summary>
     /// Creates a client from the <c>ALSOASKED_API_KEY</c> environment variable and, if it is set and not empty,
@@ -54,17 +78,50 @@ public sealed class AlsoAskedClient : IDisposable
     /// </param>
     /// <returns>The client.</returns>
     /// <exception cref="ConfigurationException"><c>ALSOASKED_API_KEY</c> is unset or the key isn't usable.</exception>
-    public static AlsoAskedClient FromEnvironmentVariables(AlsoAskedClientOptions? options = null)
+    public static AlsoAskedClient FromEnvironmentVariables(
+        AlsoAskedClientOptions? options = null
+    ) => FromEnvironmentVariables(options, new Seams());
+
+    internal static AlsoAskedClient FromEnvironmentVariables(
+        AlsoAskedClientOptions? options,
+        Seams seams,
+        Func<string, string?>? read = null
+    )
     {
-        throw new NotImplementedException();
+        read ??= System.Environment.GetEnvironmentVariable;
+        var key = read("ALSOASKED_API_KEY");
+        if (string.IsNullOrEmpty(key))
+        {
+            throw new ConfigurationException(
+                "The environment variable ALSOASKED_API_KEY is not set. Create a key at https://alsoasked.com/developer/keys."
+            );
+        }
+
+        var given = options ?? new AlsoAskedClientOptions();
+        var baseUrl = given.BaseUrl is null ? read("ALSOASKED_BASE_URL") : null;
+        var resolved = given;
+        if (!string.IsNullOrEmpty(baseUrl))
+        {
+            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var parsed))
+            {
+                throw new ConfigurationException("ALSOASKED_BASE_URL isn't a valid URL.");
+            }
+
+            resolved = Copy(given);
+            resolved.BaseUrl = parsed;
+        }
+
+        return new AlsoAskedClient(key!, resolved, seams);
     }
 
     /// <summary>Gets the account the API key belongs to.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The account, with the response's <see cref="Account.Meta"/>.</returns>
-    public Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
+    public async Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException();
+        var outcome = await SendAsync("GET", "/account", cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return SearchFlow.ReadAccount(errors, outcome);
     }
 
     /// <summary>Gets one page of the search history, newest first.</summary>
@@ -76,13 +133,31 @@ public sealed class AlsoAskedClient : IDisposable
     /// <returns>
     /// The page. Its <see cref="SearchPage.Meta"/> carries the rate limit, for pacing a long walk.
     /// </returns>
-    public Task<SearchPage> ListSearchesAsync(
+    public async Task<SearchPage> ListSearchesAsync(
         int? page = null,
         int? count = null,
         CancellationToken cancellationToken = default
     )
     {
-        throw new NotImplementedException();
+        var query = new List<string>();
+        if (page is { } pageValue)
+        {
+            query.Add("page=" + pageValue.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (count is { } countValue)
+        {
+            query.Add("count=" + countValue.ToString(CultureInfo.InvariantCulture));
+        }
+
+        var outcome = await SendAsync(
+                "GET",
+                "/search",
+                query: query.Count > 0 ? "?" + string.Join("&", query) : string.Empty,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
+        return SearchFlow.ReadPage(errors, outcome);
     }
 
     /// <summary>Gets a search by its ID, with its results.</summary>
@@ -90,12 +165,19 @@ public sealed class AlsoAskedClient : IDisposable
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The search. A deleted search has <see cref="Search.IsDeleted"/> set and no queries.</returns>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
-    public Task<Search> GetSearchAsync(
+    public async Task<Search> GetSearchAsync(
         string searchId,
         CancellationToken cancellationToken = default
     )
     {
-        throw new NotImplementedException();
+        var valid = Arguments.SearchId(searchId);
+        var outcome = await SendAsync(
+                "GET",
+                "/search/" + Uri.EscapeDataString(valid),
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
+        return SearchFlow.ReadSearch(errors, outcome);
     }
 
     /// <summary>Deletes a search from the search history.</summary>
@@ -103,12 +185,20 @@ public sealed class AlsoAskedClient : IDisposable
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The response metadata of the DELETE; you may ignore it.</returns>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
-    public Task<ResponseMeta> DeleteSearchAsync(
+    public async Task<ResponseMeta> DeleteSearchAsync(
         string searchId,
         CancellationToken cancellationToken = default
     )
     {
-        throw new NotImplementedException();
+        var valid = Arguments.SearchId(searchId);
+        var outcome = await SendAsync(
+                "DELETE",
+                "/search/" + Uri.EscapeDataString(valid),
+                deleteSearchId: valid,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
+        return outcome.Meta;
     }
 
     /// <summary>
@@ -151,10 +241,7 @@ public sealed class AlsoAskedClient : IDisposable
         SearchOptions? options = null,
         TimeSpan? waitTimeout = null,
         CancellationToken cancellationToken = default
-    )
-    {
-        throw new NotImplementedException();
-    }
+    ) => PerformOrStartAsync(terms, options, waitTimeout, wait: true, cancellationToken);
 
     /// <summary>
     /// Starts a search and returns at once, before it is complete. Costs one credit per unique term without stored
@@ -177,10 +264,7 @@ public sealed class AlsoAskedClient : IDisposable
         IReadOnlyList<string> terms,
         SearchOptions? options = null,
         CancellationToken cancellationToken = default
-    )
-    {
-        throw new NotImplementedException();
-    }
+    ) => PerformOrStartAsync(terms, options, null, wait: false, cancellationToken);
 
     /// <summary>
     /// Waits until an existing search is complete. It typically takes 15 to 30 seconds and can block for up to 20
@@ -204,7 +288,11 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken = default
     )
     {
-        throw new NotImplementedException();
+        var valid = Arguments.SearchId(searchId);
+        var limit = Arguments.WaitTimeout(waitTimeout);
+        var state = SearchState.Resume(valid, seams.Now());
+        var bound = new Bound(limit ?? Defaults.WaitTimeout, seams.Monotonic);
+        return WaitAsync(valid, state, bound, pollFirstAtOnce: true, cancellationToken);
     }
 
     /// <summary>
@@ -223,10 +311,7 @@ public sealed class AlsoAskedClient : IDisposable
         int? page = null,
         int? count = null,
         CancellationToken cancellationToken = default
-    )
-    {
-        throw new NotImplementedException();
-    }
+    ) => WalkSearchesAsync(page ?? 1, count ?? Defaults.IterateSearchesCount, cancellationToken);
 
     /// <summary>
     /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store
@@ -238,14 +323,239 @@ public sealed class AlsoAskedClient : IDisposable
         "CA1822:Mark members as static",
         Justification = "On the client by contract in every SDK (plan section 2.1, R3 Q44)."
     )]
-    public string NewIdempotencyKey()
-    {
-        throw new NotImplementedException();
-    }
+    public string NewIdempotencyKey() => Arguments.IdempotencyKey(seams.NewKey());
 
     /// <summary>Releases the HTTP resources the client created. An injected client is left open.</summary>
     public void Dispose()
     {
-        // Nothing to release in the stub.
+        // The shared client outlives every client; an injected one belongs to the caller. Nothing to release.
+    }
+
+    private static AlsoAskedClientOptions Copy(AlsoAskedClientOptions source) =>
+        new()
+        {
+            Environment = source.Environment,
+            BaseUrl = source.BaseUrl,
+            RequestTimeout = source.RequestTimeout,
+            MaxRetries = source.MaxRetries,
+            MaxRetryWait = source.MaxRetryWait,
+            HttpClient = source.HttpClient,
+            UserAgentSuffix = source.UserAgentSuffix,
+        };
+
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "The shared client lives for the whole process, and its handler with it."
+    )]
+    private static HttpClient CreateSharedClient()
+    {
+#if NET6_0_OR_GREATER
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        };
+        handler.SslOptions.CertificateRevocationCheckMode = System
+            .Security
+            .Cryptography
+            .X509Certificates
+            .X509RevocationMode
+            .Online;
+#else
+        var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            CheckCertificateRevocationList = true,
+        };
+#endif
+        return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    private async Task<Outcome> SendAsync(
+        string method,
+        string path,
+        string query = "",
+        string? deleteSearchId = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await loop.RequestAsync(
+                new RequestSpec
+                {
+                    Method = method,
+                    Path = path,
+                    Query = query,
+                    DeleteSearchId = deleteSearchId,
+                    RequestTimeout = config.RequestTimeout ?? Defaults.RequestTimeoutOther,
+                    TimeoutIsDefault = config.RequestTimeout is null,
+                    MaxRetries = config.MaxRetries,
+                    MaxRetryWait = config.MaxRetryWait,
+                    CancellationToken = cancellationToken,
+                }
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async Task<Search> PerformOrStartAsync(
+        IReadOnlyList<string> terms,
+        SearchOptions? options,
+        TimeSpan? waitTimeout,
+        bool wait,
+        CancellationToken cancellationToken
+    )
+    {
+        var values = Arguments.Terms(terms);
+        var given = options ?? new SearchOptions();
+        var key = given.IdempotencyKey is null
+            ? NewIdempotencyKey()
+            : Arguments.IdempotencyKey(given.IdempotencyKey);
+        var coordinates = Arguments.Coordinates(given.Coordinates);
+        var waitLimit = wait ? Arguments.WaitTimeout(waitTimeout) : null;
+        var copy = new SearchOptions
+        {
+            Language = given.Language,
+            Region = given.Region,
+            Depth = given.Depth,
+            Fresh = given.Fresh,
+            NotifyWebhooks = given.NotifyWebhooks,
+            Coordinates = coordinates,
+        };
+        var state = SearchState.Start(
+            key,
+            SearchFlow.InputsOf(values, copy),
+            seams.Now(),
+            !wait || values.Count > 1
+        );
+        var bound = new Bound(waitLimit ?? Defaults.WaitTimeout, seams.Monotonic);
+        var outcome = await loop.RequestAsync(
+                new RequestSpec
+                {
+                    Method = "POST",
+                    Path = "/search",
+                    Body = asynchronous => SearchFlow.WriteBody(values, copy, asynchronous),
+                    IdempotencyKey = key,
+                    Search = SearchCall.Post(
+                        state,
+                        SearchFlow.AsyncDecider(bound),
+                        wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Monotonic)
+                    ),
+                    WaitBound = bound,
+                    CancellationToken = cancellationToken,
+                    RequestTimeout = config.RequestTimeout
+                        ?? (
+                            wait && values.Count == 1
+                                ? Defaults.RequestTimeoutSyncPost
+                                : Defaults.RequestTimeoutOther
+                        ),
+                    TimeoutIsDefault = config.RequestTimeout is null,
+                    MaxRetries = config.MaxRetries,
+                    MaxRetryWait = config.MaxRetryWait,
+                }
+            )
+            .ConfigureAwait(false);
+        var (search, finished) = SearchFlow.StartedSearch(errors, outcome, state, wait);
+        if (finished)
+        {
+            return search;
+        }
+
+        return await WaitAsync(search.Id, state, bound, pollFirstAtOnce: false, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<Search> WaitAsync(
+        string searchId,
+        SearchState state,
+        Bound bound,
+        bool pollFirstAtOnce,
+        CancellationToken cancellationToken
+    )
+    {
+        var pollIndex = 0;
+        var first = pollFirstAtOnce;
+        while (true)
+        {
+            double gap = 0;
+            if (first)
+            {
+                first = false;
+            }
+            else
+            {
+                gap =
+                    pollIndex < Defaults.PollGaps.Count
+                        ? Defaults.PollGaps[pollIndex]
+                        : Defaults.PollInterval;
+                pollIndex++;
+            }
+
+            var (sleep, cut) = Policy.BoundedDelay(gap, [bound]);
+            await seams.Sleep(sleep, cancellationToken).ConfigureAwait(false);
+            if (cut)
+            {
+                throw SearchFlow.WaitTimedOut(errors, state, searchId);
+            }
+
+            var configured = config.RequestTimeout ?? Defaults.RequestTimeoutOther;
+            var outcome = await loop.RequestAsync(
+                    new RequestSpec
+                    {
+                        Method = "GET",
+                        Path = "/search/" + Uri.EscapeDataString(searchId),
+                        RequestTimeout = Math.Min(configured, bound.Remaining()),
+                        TimeoutIsDefault = false,
+                        MaxRetries = config.MaxRetries,
+                        MaxRetryWait = config.MaxRetryWait,
+                        Search = SearchCall.PollOf(state),
+                        IdempotencyKey = state.IdempotencyKey,
+                        WaitBound = bound,
+                        CancellationToken = cancellationToken,
+                    }
+                )
+                .ConfigureAwait(false);
+            var completed = SearchFlow.PolledSearch(errors, outcome, state);
+            if (completed is not null)
+            {
+                return completed;
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<SearchSummary> WalkSearchesAsync(
+        int firstPage,
+        int count,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var page = firstPage;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var more = true;
+        while (more)
+        {
+            SearchPage result;
+            try
+            {
+                result = await ListSearchesAsync(page, count, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (RateLimitException error) when (error.Page is null)
+            {
+                error.Page = page;
+                throw;
+            }
+
+            foreach (var item in result.Results)
+            {
+                if (seen.Add(item.Id))
+                {
+                    yield return item;
+                }
+            }
+
+            more = result.Results.Count > 0 && result.Results.Count >= count;
+            page++;
+        }
     }
 }

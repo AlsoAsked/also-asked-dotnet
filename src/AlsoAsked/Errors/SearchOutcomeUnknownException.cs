@@ -10,23 +10,23 @@ public sealed class SearchOutcomeUnknownException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets the idempotency key the search was sent with; resend with it.</summary>
-    public string IdempotencyKey { get; internal init; } = string.Empty;
+    public string IdempotencyKey { get; internal set; } = string.Empty;
 
     /// <summary>Gets the terms and options as sent, for the safe resend.</summary>
-    public SearchInputs SearchInputs { get; internal init; } = null!;
+    public SearchInputs SearchInputs { get; internal set; } = null!;
 
     /// <summary>Gets when the first attempt was sent.</summary>
-    public DateTimeOffset FirstSentAt { get; internal init; }
+    public DateTimeOffset FirstSentAt { get; internal set; }
 
     /// <summary>Gets the time until which a resend with <see cref="IdempotencyKey"/> returns the same search: 24 hours after the first attempt.</summary>
-    public DateTimeOffset RetryBefore { get; internal init; }
+    public DateTimeOffset RetryBefore { get; internal set; }
 
     /// <summary>Gets the number of attempts sent.</summary>
-    public int Attempts { get; internal init; }
+    public int Attempts { get; internal set; }
 
     /// <summary>Gets every request ID seen, in order.</summary>
-    public IReadOnlyList<string> RequestIds { get; internal init; } = [];
+    public IReadOnlyList<string> RequestIds { get; internal set; } = [];
 
     /// <summary>Gets every Ray ID seen, in order.</summary>
-    public IReadOnlyList<string> RayIds { get; internal init; } = [];
+    public IReadOnlyList<string> RayIds { get; internal set; } = [];
 }

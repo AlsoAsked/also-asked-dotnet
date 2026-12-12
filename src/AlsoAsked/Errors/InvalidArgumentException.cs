@@ -9,5 +9,5 @@ public sealed class InvalidArgumentException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets the name of the parameter that failed, as this SDK spells it.</summary>
-    public string Argument { get; internal init; } = string.Empty;
+    public string Argument { get; internal set; } = string.Empty;
 }

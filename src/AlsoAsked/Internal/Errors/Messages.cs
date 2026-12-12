@@ -1,0 +1,173 @@
+using System;
+using System.Globalization;
+using System.Text;
+using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Internal.Requests;
+
+namespace AlsoAsked.Internal.Errors;
+
+/// <summary>The text of every error message the SDK builds (CONTRACT.md: Errors, message templates).</summary>
+internal static class Messages
+{
+    private const double MillisecondsPerMinute = 60_000;
+    private const double MillisecondsPerHour = 3_600_000;
+
+    /// <summary>Formats a time as RFC 3339 in UTC, to the second.</summary>
+    internal static string Rfc3339(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>Returns the safe-resend call, written the way this SDK is called.</summary>
+    internal static string PerformWithKey(string key) =>
+        $"PerformSearchAsync(terms, new SearchOptions {{ IdempotencyKey = \"{key}\" }})";
+
+    /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement.</summary>
+    internal static string BodyExcerpt(byte[] body)
+    {
+        var text = Encoding.UTF8.GetString(body);
+        if (text.Length <= Defaults.BodyExcerptLimit * 2)
+        {
+            return TakeCodePoints(text, Defaults.BodyExcerptLimit);
+        }
+
+        return TakeCodePoints(
+            text.Substring(0, Defaults.BodyExcerptLimit * 2),
+            Defaults.BodyExcerptLimit
+        );
+    }
+
+    /// <summary>Returns the request-identifying sentence appended to an error message, beginning with a space.</summary>
+    internal static string RequestSuffix(RequestIdentity identity, DateTimeOffset now)
+    {
+        var where = $"{identity.Method} {identity.Path}";
+        if (identity.RequestIds.Count > 0)
+        {
+            return $" Request IDs: {string.Join(", ", identity.RequestIds)}.";
+        }
+
+        if (identity.RayIds.Count > 0)
+        {
+            var when = Rfc3339(identity.LastResponseAt ?? identity.LastAttemptAt ?? now);
+            return $" No request ID; Ray ID {identity.RayIds[identity.RayIds.Count - 1]}, last response at {when}, {where}.";
+        }
+
+        if (identity.LastResponseAt is { } responseAt)
+        {
+            return $" No request ID; last response at {Rfc3339(responseAt)}, {where}.";
+        }
+
+        return $" No response; last attempt sent at {Rfc3339(identity.LastAttemptAt ?? now)}, {where}.";
+    }
+
+    /// <summary>Builds the outcome-unknown message with the safe-resend instruction.</summary>
+    internal static string OutcomeUnknown(
+        string key,
+        DateTimeOffset firstSentAt,
+        bool conflict,
+        int attempts,
+        RequestIdentity identity,
+        DateTimeOffset now
+    )
+    {
+        var retryBefore = Rfc3339(firstSentAt.AddMilliseconds(Defaults.IdempotencyKeyRetention));
+        var lead = $"No usable response from POST /search after {AttemptsPhrase(attempts)}";
+        var minutes = (Defaults.IdempotencyKeyClaimTimeout / MillisecondsPerMinute).ToString(
+            CultureInfo.InvariantCulture
+        );
+        var detail = conflict
+            ? $": another request is still using the idempotency key. The search may have been created and charged. The key becomes usable again within {minutes} minutes."
+            : ". The search may have been created and charged.";
+        var ask = conflict
+            ? "To get the search without paying twice, call"
+            : "To get it without paying twice, call";
+        var resend =
+            $"{PerformWithKey(key)} again before {retryBefore}, with the same terms in the same order and the same options.";
+        return $"{lead}{detail} {ask} {resend}{RequestSuffix(identity, now)}";
+    }
+
+    /// <summary>Builds the message of a call whose time limit passed before a response arrived.</summary>
+    internal static string Deadline(RequestIdentity identity, DateTimeOffset now) =>
+        $"The call's time limit passed before a response arrived.{RequestSuffix(identity, now)}";
+
+    /// <summary>Builds the message of an attempt that got no whole response.</summary>
+    internal static string Connection(
+        bool timedOut,
+        RequestIdentity identity,
+        DateTimeOffset now
+    ) =>
+        (timedOut ? "The request timed out." : "No response from the AlsoAsked API.")
+        + RequestSuffix(identity, now);
+
+    /// <summary>Builds the message of a 3xx response, which the SDK never follows.</summary>
+    internal static string Redirect(
+        string? location,
+        RequestIdentity identity,
+        DateTimeOffset now
+    ) =>
+        (
+            location is null
+                ? "The API redirected without a Location header; redirects are never followed."
+                : $"The API redirected to {location}; redirects are never followed."
+        ) + RequestSuffix(identity, now);
+
+    /// <summary>Builds the message of a wait that outlived its bound.</summary>
+    internal static string WaitTimeout(
+        string searchId,
+        RequestIdentity? identity,
+        DateTimeOffset now
+    ) =>
+        $"Search {searchId} is still running. Call WaitForSearchAsync(\"{searchId}\") to keep waiting; don't perform it again."
+        + (identity is null ? string.Empty : RequestSuffix(identity, now));
+
+    /// <summary>Builds the message of a search that is deleted.</summary>
+    internal static string Deleted(
+        string searchId,
+        RequestIdentity identity,
+        bool whileWaiting,
+        DateTimeOffset now
+    )
+    {
+        var text = whileWaiting
+            ? $"Search {searchId} was deleted while waiting for it. Perform a new search to get results."
+            : $"Search {searchId} was deleted. Perform a new search with a new IdempotencyKey.";
+        return text + RequestSuffix(identity, now);
+    }
+
+    /// <summary>Builds the message of a response whose body doesn't decode.</summary>
+    internal static string DecodeFailure(
+        int status,
+        RequestIdentity identity,
+        string? resendKey,
+        DateTimeOffset now
+    )
+    {
+        var code = status.ToString(CultureInfo.InvariantCulture);
+        if (resendKey is not null)
+        {
+            var hours = (Defaults.IdempotencyKeyRetention / MillisecondsPerHour).ToString(
+                CultureInfo.InvariantCulture
+            );
+            return $"POST /search returned {code} with a body that doesn't decode, after an attempt whose outcome was unknown. The search may have been created and charged. To get it without paying twice, call {PerformWithKey(resendKey)} again within {hours} hours of the first attempt, with the same terms in the same order and the same options.{RequestSuffix(identity, now)}";
+        }
+
+        return $"The AlsoAsked API returned HTTP {code} with a body that doesn't decode.{RequestSuffix(identity, now)}";
+    }
+
+    private static string AttemptsPhrase(int attempts) =>
+        attempts == 1 ? "1 attempt" : $"{attempts.ToString(CultureInfo.InvariantCulture)} attempts";
+
+    private static string TakeCodePoints(string text, int count)
+    {
+        var builder = new StringBuilder();
+        var taken = 0;
+        var index = 0;
+        while (index < text.Length && taken < count)
+        {
+            var width = char.IsHighSurrogate(text[index]) && index + 1 < text.Length ? 2 : 1;
+            builder.Append(text, index, width);
+            index += width;
+            taken++;
+        }
+
+        return builder.ToString();
+    }
+}

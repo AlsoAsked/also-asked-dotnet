@@ -10,5 +10,5 @@ public sealed class ValidationException : ApiException
         : base(message, innerException) { }
 
     /// <summary>Gets the body's field errors, with wire field names; empty when the body had none.</summary>
-    public IReadOnlyList<FieldError> FieldErrors { get; internal init; } = [];
+    public IReadOnlyList<FieldError> FieldErrors { get; internal set; } = [];
 }

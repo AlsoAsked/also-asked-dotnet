@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Internal.Decoding;
+using AlsoAsked.Internal.Validation;
+using AlsoAsked.Internal.WebhookEvents;
 
 namespace AlsoAsked;
 
@@ -44,7 +49,7 @@ public static class Webhooks
     )
         where TValues : IEnumerable<string?>
     {
-        throw new NotImplementedException();
+        return VerifyCore(rawBody, HeaderLookup(headers), signingKey, DefaultNow);
     }
 
     /// <summary>Verifies a webhook request's raw body and headers, then parses the event.</summary>
@@ -71,7 +76,7 @@ public static class Webhooks
         string signingKey
     )
     {
-        throw new NotImplementedException();
+        return VerifyCore(rawBody, HeaderLookup(headers), signingKey, DefaultNow);
     }
 
     /// <summary>
@@ -116,7 +121,14 @@ public static class Webhooks
     )
         where TValues : IEnumerable<string?>
     {
-        throw new NotImplementedException();
+        return VerifyStreamAsync(
+            body,
+            HeaderLookup(headers),
+            signingKey,
+            maxBodyBytes,
+            DefaultNow,
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -159,6 +171,246 @@ public static class Webhooks
         CancellationToken cancellationToken = default
     )
     {
-        throw new NotImplementedException();
+        return VerifyStreamAsync(
+            body,
+            HeaderLookup(headers),
+            signingKey,
+            maxBodyBytes,
+            DefaultNow,
+            cancellationToken
+        );
+    }
+
+    [SuppressMessage(
+        "ApiDesign",
+        "RS0030:Do not use banned APIs",
+        Justification = "This is the real implementation of the webhook clock seam."
+    )]
+    private static double DefaultNow() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+
+    internal static Func<string, string?> HeaderLookup<TValues>(
+        IEnumerable<KeyValuePair<string, TValues>> headers
+    )
+        where TValues : IEnumerable<string?>
+    {
+        if (headers is null)
+        {
+            throw Arguments.Invalid(nameof(headers), "headers must be the request headers.");
+        }
+
+        return name =>
+        {
+            foreach (var pair in headers)
+            {
+                if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (pair.Value is null)
+                    {
+                        return null;
+                    }
+
+                    foreach (var value in pair.Value)
+                    {
+                        return value is null ? null : FirstElement(value);
+                    }
+
+                    return null;
+                }
+            }
+
+            return null;
+        };
+    }
+
+    internal static Func<string, string?> HeaderLookup(
+        IEnumerable<KeyValuePair<string, string>> headers
+    )
+    {
+        if (headers is null)
+        {
+            throw Arguments.Invalid(nameof(headers), "headers must be the request headers.");
+        }
+
+        return name =>
+        {
+            foreach (var pair in headers)
+            {
+                if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return pair.Value is null ? null : FirstElement(pair.Value);
+                }
+            }
+
+            return null;
+        };
+    }
+
+    private static string FirstElement(string value)
+    {
+        var comma = value.IndexOf(',');
+        var first = comma < 0 ? value : value.Substring(0, comma);
+        return first.Trim(' ', '\t');
+    }
+
+    private static WebhookVerificationException Reject(string reason, string message) =>
+        new(message) { Reason = reason };
+
+    // Verifies and parses a body; now reads the clock in seconds since the epoch.
+    internal static WebhookEvent VerifyCore(
+        ReadOnlySpan<byte> rawBody,
+        Func<string, string?> header,
+        string signingKey,
+        Func<double> now
+    )
+    {
+        Signing.ValidateSigningKey(signingKey);
+        var timestamp = header(Signing.TimestampHeader);
+        var signature = header(Signing.SignatureHeader);
+        if (timestamp is null || signature is null)
+        {
+            throw Reject(
+                WebhookVerificationReason.MissingHeader,
+                "The webhook signature or timestamp header is missing."
+            );
+        }
+
+        if (!IsTimestamp(timestamp))
+        {
+            throw Reject(
+                WebhookVerificationReason.InvalidTimestamp,
+                "The webhook timestamp header isn't 1 to 12 ASCII digits."
+            );
+        }
+
+        if (!IsHex96(signature))
+        {
+            throw Reject(
+                WebhookVerificationReason.InvalidSignatureFormat,
+                "The webhook signature header isn't 96 hexadecimal characters."
+            );
+        }
+
+        if (!Signing.Matches(rawBody, signingKey, timestamp, signature))
+        {
+            throw Reject(
+                WebhookVerificationReason.SignatureMismatch,
+                IsHex96(signingKey)
+                    ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
+                    : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook signing key (96 hex characters); this looks like an API key."
+            );
+        }
+
+        var age = Math.Abs(
+            now() - double.Parse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture)
+        );
+        if (age > Defaults.WebhookToleranceSeconds)
+        {
+            throw Reject(
+                WebhookVerificationReason.TimestampOutsideTolerance,
+                "The webhook is authentic but its timestamp is more than 300 seconds old or ahead."
+            );
+        }
+
+        try
+        {
+            return WebhookDecode.Decode(rawBody.ToArray());
+        }
+        catch (DecodeException error)
+        {
+            throw new WebhookMalformedBodyException(
+                "The webhook body is authentic but empty, not a JSON object or can't be decoded.",
+                error
+            );
+        }
+    }
+
+    internal static async Task<WebhookEvent> VerifyStreamAsync(
+        Stream body,
+        Func<string, string?> header,
+        string signingKey,
+        long maxBodyBytes,
+        Func<double> now,
+        CancellationToken cancellationToken
+    )
+    {
+        if (body is null)
+        {
+            throw Arguments.Invalid(nameof(body), "body must be the request body stream.");
+        }
+
+        Signing.ValidateSigningKey(signingKey);
+        if (maxBodyBytes < 0)
+        {
+            throw Arguments.Invalid(nameof(maxBodyBytes), "maxBodyBytes must be zero or more.");
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81_920];
+        long total = 0;
+        while (true)
+        {
+            var read = await body.ReadAsync(chunk, 0, chunk.Length, cancellationToken)
+                .ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            total += read;
+            if (total > maxBodyBytes)
+            {
+                throw new WebhookBodyTooLargeException(
+                    $"The webhook body is larger than {maxBodyBytes.ToString(CultureInfo.InvariantCulture)} bytes."
+                )
+                {
+                    MaxBodyBytes = maxBodyBytes,
+                };
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return VerifyCore(
+            buffer.GetBuffer().AsSpan(0, (int)buffer.Length),
+            header,
+            signingKey,
+            now
+        );
+    }
+
+    private static bool IsTimestamp(string value)
+    {
+        if (value.Length is 0 or > 12)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            if (character is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsHex96(string value)
+    {
+        if (value.Length != 96)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            if (!(character is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

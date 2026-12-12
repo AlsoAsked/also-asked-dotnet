@@ -1,8 +1,12 @@
 # Agent instructions
 
 The AlsoAsked .NET SDK (NuGet `AlsoAsked`, namespace `AlsoAsked`), built to the shared contract in
-`conformance/CONTRACT.md`, whose `contract/names.json` is the source of truth for every public name. This build is a
-signature-only stub: every body throws `NotImplementedException`.
+`conformance/CONTRACT.md`, whose `contract/names.json` is the source of truth for every public name. The code layout:
+the public surface is in `src/AlsoAsked/` (client, options, models, errors, `Webhooks`, `Testing/`); everything else is
+under `src/AlsoAsked/Internal/` by concern (`Configuration` for defaults, seams and the resolved config, `Http` for
+transport and replies, `Requests` for the retry loop and search flow, `Errors` for messages and error building,
+`Decoding` for the wire shapes and mappers, `Validation`, `WebhookEvents`). Tests run the conformance scenarios in
+process on a virtual clock and through the mock server (`tests/AlsoAsked.Tests/Conformance/`).
 
 - Run `mise install`, then `mise run check` (lint, analyzers, build, tests, pack with package validation, and the names
   check) before pushing; `mise run fmt` formats and regenerates. CI runs the same tasks.

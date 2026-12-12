@@ -8,6 +8,21 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
+- The implementation behind the stub's signatures: the client with its eight methods, retries, waiting, the history
+  iterator, errors and messages from the contract's templates, source-generated System.Text.Json wire shapes with
+  mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and
+  `WebhookSigner`. Internals sit in `src/AlsoAsked/Internal/` by concern, behind seams (clock, sleep, randomness, key,
+  transport) that only tests replace. The shared client uses `SocketsHttpHandler` with a 2-minute connection
+  lifetime on net10.0 and `HttpClientHandler` on netstandard2.0, with certificate revocation checks on.
+- The conformance runner in `tests/AlsoAsked.Tests/Conformance/`: every scenario in process on a virtual clock and
+  through the mock server, the webhook vectors and the results check, plus unit tests for what scenarios can't see
+  (gzip in four client configurations, an injected client's `Timeout`, secrets in string forms). One scenario case,
+  `requests/secrets-redaction#injected`, is skipped for a reason in `conformance-skips.json`: the .NET default
+  `HttpClient` follows the scripted 302 to an unresolvable host.
+- Coverage: `mise run coverage` and `tools/check_coverage.py`, with the 90 % floor and 100 % on the webhook, retry and
+  error files.
+- The rest of the example set, a runner that runs every example against mock sessions (`tools/run_examples.py`,
+  `mise run examples`), the `examples` CI job and a weekly over-limit webhook delivery.
 - A CodeQL workflow (`actions` and `csharp`, no build) now the repo is public, and a dispatch-only `release.yml`
   whose `exchange` job, in the `nuget` environment, trades the GitHub OIDC token for a nuget.org API key and
   pushes nothing. It proves the trusted-publishing policy before the first package; the tag-driven release
@@ -38,6 +53,13 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   bind without a cast.
 
 ### Changed
+
+- The conformance submodule moves to the contract-v1.1.19 tag.
+- `System.Text.Json` and `Microsoft.Bcl.AsyncInterfaces` move from 10.0.15 to 10.0.16, released 2026-12-08, inside the
+  7-day cooldown: 10.0.15 and older carry two high-severity advisories (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89)
+  that the dependency audit fails on, and 10.0.16 is the first fixed version.
+- The package version is `<Version>` in `Directory.Build.props`, where `conformance/ci/release/languages.json` reads it.
+  Error properties have `internal set` accessors, so the error builders can fill them after construction.
 
 - The README follows the new template of the conformance contract (v1.1.18): eleven short sections
   led by tasks. The rate-limit, large-body, blocking-time and network sections, the webhook delivery facts, the

@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace AlsoAsked.Internal.Http;
+
+/// <summary>What an error body says: its string <c>status</c>, its message and the other fields errors use.</summary>
+internal sealed class TypedBody
+{
+    internal static readonly TypedBody None = new();
+
+    /// <summary>Gets the string <c>status</c>, or null when the body isn't an object with one.</summary>
+    internal string? Type { get; init; }
+
+    /// <summary>Gets a value indicating whether the body is a JSON object.</summary>
+    internal bool IsObject { get; init; }
+
+    /// <summary>Gets a value indicating whether <c>status</c> is a number (RFC 9457 from Cloudflare).</summary>
+    internal bool StatusIsNumber { get; init; }
+
+    /// <summary>Gets the string <c>message</c>, or null.</summary>
+    internal string? Message { get; init; }
+
+    /// <summary>Gets <c>error_code</c> as text when it is a number or a string, else null.</summary>
+    internal string? ErrorCode { get; init; }
+
+    /// <summary>Gets the string <c>ray_id</c>, or null.</summary>
+    internal string? RayId { get; init; }
+
+    /// <summary>Gets a value indicating whether <c>deleted</c> is the boolean true.</summary>
+    internal bool Deleted { get; init; }
+
+    /// <summary>Gets the body's <c>errors</c> list.</summary>
+    internal IReadOnlyList<FieldError> Errors { get; init; } = [];
+
+    /// <summary>Parses a body leniently, as any JSON value.</summary>
+    internal static TypedBody Parse(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return None;
+            }
+
+            var status = Property(root, "status");
+            return new TypedBody
+            {
+                Type = Text(status),
+                IsObject = true,
+                StatusIsNumber = status.ValueKind == JsonValueKind.Number,
+                Message = Text(Property(root, "message")),
+                ErrorCode = ErrorCodeText(Property(root, "error_code")),
+                RayId = Text(Property(root, "ray_id")),
+                Deleted = Property(root, "deleted").ValueKind == JsonValueKind.True,
+                Errors = ReadFieldErrors(Property(root, "errors")),
+            };
+        }
+        catch (JsonException)
+        {
+            return None;
+        }
+    }
+
+    private static JsonElement Property(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) ? value : default;
+
+    private static string? Text(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? ErrorCodeText(JsonElement value) =>
+        value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null,
+        };
+
+    private static List<FieldError> ReadFieldErrors(JsonElement value)
+    {
+        var errors = new List<FieldError>();
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            return errors;
+        }
+
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            string? field = null;
+            var text = string.Empty;
+            foreach (var property in item.EnumerateObject())
+            {
+                if (property.Name == "field" && property.Value.ValueKind == JsonValueKind.String)
+                {
+                    field = property.Value.GetString();
+                }
+                else if (
+                    property.Name == "message"
+                    && property.Value.ValueKind == JsonValueKind.String
+                )
+                {
+                    text = property.Value.GetString() ?? string.Empty;
+                }
+            }
+
+            errors.Add(new FieldError { Field = field, Message = text });
+        }
+
+        return errors;
+    }
+}
+
+/// <summary>One HTTP response, with its body read.</summary>
+internal sealed class Reply
+{
+    private TypedBody? typed;
+
+    internal Reply(
+        int status,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        byte[] body,
+        DateTimeOffset arrivedAt
+    )
+    {
+        Status = status;
+        Headers = headers;
+        Body = body;
+        ArrivedAt = arrivedAt;
+    }
+
+    internal int Status { get; }
+
+    internal IReadOnlyList<KeyValuePair<string, string>> Headers { get; }
+
+    internal byte[] Body { get; }
+
+    internal DateTimeOffset ArrivedAt { get; }
+
+    /// <summary>Gets the body as an error body, parsed once.</summary>
+    internal TypedBody Typed => typed ??= TypedBody.Parse(Body);
+
+    /// <summary>Gets a value indicating whether the status is a 3xx, which the SDK never follows.</summary>
+    internal bool IsRedirect => Status is >= 300 and < 400;
+
+    /// <summary>Returns the first value of a header, matched case-insensitively, or null.</summary>
+    internal string? Header(string name)
+    {
+        foreach (var pair in Headers)
+        {
+            if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return pair.Value;
+            }
+        }
+
+        return null;
+    }
+}
+
+/// <summary>Reads the metadata the headers carry.</summary>
+internal static class ReplyReader
+{
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
+    private static readonly Regex Digits = new(
+        "^[0-9]+\\z",
+        RegexOptions.CultureInvariant,
+        RegexTimeout
+    );
+    private static readonly Regex Integer = new(
+        "^-?[0-9]+\\z",
+        RegexOptions.CultureInvariant,
+        RegexTimeout
+    );
+    private static readonly Regex HttpDate = new(
+        "^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT\\z",
+        RegexOptions.CultureInvariant,
+        RegexTimeout
+    );
+
+    /// <summary>
+    /// Parses <c>Retry-After</c> as seconds or an HTTP date relative to the response's <c>Date</c>. Returns the wait
+    /// in milliseconds, or null when the header is missing or unusable.
+    /// </summary>
+    internal static double? ParseRetryAfter(Reply reply, DateTimeOffset now)
+    {
+        var value = reply.Header("Retry-After");
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (Digits.IsMatch(value))
+        {
+            return double.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) * 1000;
+        }
+
+        var dateHeader = reply.Header("Date");
+        DateTimeOffset? date = dateHeader is null ? null : ParseHttpDate(dateHeader);
+        if (dateHeader is not null && date is null)
+        {
+            return null;
+        }
+
+        if (!HttpDate.IsMatch(value))
+        {
+            return null;
+        }
+
+        var retryAt = ParseHttpDate(value);
+        if (retryAt is null)
+        {
+            return null;
+        }
+
+        return Math.Max(0, (retryAt.Value - (date ?? now)).TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// Builds the response metadata from the headers; unlike the body's fields, a missing header is left out of the
+    /// metadata, never zero-filled.
+    /// </summary>
+    internal static ResponseMeta BuildMeta(Reply reply, string? idempotencyKey, bool replayed)
+    {
+        var requestId = reply.Header("X-Request-Id");
+        var rayId = reply.Header("CF-Ray");
+        long? credits =
+            long.TryParse(
+                reply.Header("X-AlsoAsked-Credits"),
+                NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture,
+                out var creditsValue
+            ) && Integer.IsMatch(reply.Header("X-AlsoAsked-Credits") ?? string.Empty)
+                ? creditsValue
+                : null;
+        var limit = DigitsHeader(reply, "X-RateLimit-Limit");
+        var remaining = DigitsHeader(reply, "X-RateLimit-Remaining");
+        var reset = DigitsHeader(reply, "X-RateLimit-Reset");
+        RateLimit? rateLimit = null;
+        if (limit is not null && remaining is not null && reset is not null)
+        {
+            rateLimit = new RateLimit
+            {
+                Limit = limit.Value,
+                Remaining = remaining.Value,
+                ResetAt = DateTimeOffset.FromUnixTimeSeconds(
+                    Math.Min(reset.Value, 253_402_300_799)
+                ),
+            };
+        }
+
+        return new ResponseMeta
+        {
+            RequestId = string.IsNullOrEmpty(requestId) ? null : requestId,
+            RayId = string.IsNullOrEmpty(rayId) ? null : rayId,
+            Credits = credits,
+            RateLimit = rateLimit,
+            IdempotencyKey = idempotencyKey,
+            Replayed = replayed,
+        };
+    }
+
+    private static long? DigitsHeader(Reply reply, string name)
+    {
+        var value = reply.Header(name);
+        return
+            value is not null
+            && Digits.IsMatch(value)
+            && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static DateTimeOffset? ParseHttpDate(string value) =>
+        DateTimeOffset.TryParseExact(
+            value,
+            "r",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out var parsed
+        )
+            ? parsed
+            : null;
+}

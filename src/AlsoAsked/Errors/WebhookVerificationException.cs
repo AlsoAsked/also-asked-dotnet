@@ -9,5 +9,5 @@ public sealed class WebhookVerificationException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets why verification failed, a <see cref="WebhookVerificationReason"/> value.</summary>
-    public string Reason { get; internal init; } = string.Empty;
+    public string Reason { get; internal set; } = string.Empty;
 }

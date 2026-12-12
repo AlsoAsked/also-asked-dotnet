@@ -1,6 +1,9 @@
 <Project>
   <!-- Settings for every project in the repo: the SDK, its tests, examples and tools (plan section 3, .NET). -->
   <PropertyGroup>
+    <!-- The package version, read by the release task (conformance/ci/release/languages.json): it equals the tag at a
+         release and 1.0.0-dev between releases. -->
+    <Version>1.0.0-dev</Version>
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>

@@ -9,5 +9,5 @@ public sealed class MethodNotAllowedException : ApiException
         : base(message, innerException) { }
 
     /// <summary>Gets the response's <c>Allow</c> header, or <see langword="null"/>.</summary>
-    public string? Allow { get; internal init; }
+    public string? Allow { get; internal set; }
 }

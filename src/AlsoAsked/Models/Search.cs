@@ -48,12 +48,48 @@ public sealed class Search
     public ResponseMeta? Meta { get; internal init; }
 
     /// <summary>Gets whether the search is complete: its status is success, no results or error, or, for a status this version doesn't know, the server sent its queries.</summary>
-    public bool IsComplete => throw new NotImplementedException();
+    public bool IsComplete =>
+        Status switch
+        {
+            SearchStatus.Success or SearchStatus.NoResults or SearchStatus.Error => true,
+            _ => QueriesPresent,
+        };
 
     /// <summary>Gets whether the search was deleted.</summary>
-    public bool IsDeleted => throw new NotImplementedException();
+    public bool IsDeleted => Deleted;
 
     /// <summary>Returns every result of every query, depth first in pre-order, so one loop prints every question.</summary>
     /// <returns>The results.</returns>
-    public IEnumerable<Result> ResultsDepthFirst() => throw new NotImplementedException();
+    public IEnumerable<Result> ResultsDepthFirst()
+    {
+        foreach (var query in Queries)
+        {
+            foreach (var result in query.ResultsDepthFirst())
+            {
+                yield return result;
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the wire <c>queries</c> was non-null, which <see cref="IsComplete"/> reads for an unknown status.</summary>
+    internal bool QueriesPresent { get; init; }
+
+    internal Search WithMeta(ResponseMeta? meta) =>
+        new()
+        {
+            Id = Id,
+            Language = Language,
+            Region = Region,
+            Coordinates = Coordinates,
+            Status = Status,
+            Deleted = Deleted,
+            Depth = Depth,
+            Cached = Cached,
+            CreatedAt = CreatedAt,
+            UpdatedAt = UpdatedAt,
+            CachedAt = CachedAt,
+            Queries = Queries,
+            QueriesPresent = QueriesPresent,
+            Meta = meta,
+        };
 }

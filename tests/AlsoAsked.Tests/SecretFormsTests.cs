@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
+using AlsoAsked.Testing;
 using AlsoAsked.Tests.Support;
 using Xunit;
 
@@ -27,6 +29,16 @@ public sealed class SecretFormsTests
             "configuration-key",
             "configuration-url",
             "wait-timeout",
+            "insufficient-plan",
+            "insufficient-credits",
+            "bad-request",
+            "unknown-endpoint",
+            "method-not-allowed",
+            "key-mismatch",
+            "search-deleted",
+            "webhook-verification",
+            "webhook-malformed",
+            "webhook-too-large",
         ];
 
     private static HttpResponseMessage Status(HttpStatusCode status, string body) =>
@@ -47,6 +59,35 @@ public sealed class SecretFormsTests
                         new AlsoAskedClientOptions { BaseUrl = new Uri("http://example.test/v1.1") }
                     )
                 );
+            case "webhook-verification":
+                return Assert.Throws<WebhookVerificationException>(() =>
+                    Webhooks.Verify(
+                        WebhookSigner.SampleBody.Span,
+                        new Dictionary<string, string>(),
+                        new string('a', 96)
+                    )
+                );
+            case "webhook-malformed":
+                return Assert.Throws<WebhookMalformedBodyException>(() =>
+                    Webhooks.Verify(
+                        "[]"u8,
+                        WebhookSigner.SignWebhookForTesting(
+                            "[]"u8,
+                            new string('a', 96),
+                            DateTimeOffset.UtcNow
+                        ),
+                        new string('a', 96)
+                    )
+                );
+            case "webhook-too-large":
+                return await Assert.ThrowsAsync<WebhookBodyTooLargeException>(() =>
+                    Webhooks.VerifyAsync(
+                        new MemoryStream(new byte[16]),
+                        new Dictionary<string, string>(),
+                        new string('a', 96),
+                        maxBodyBytes: 8
+                    )
+                );
             default:
                 break;
         }
@@ -59,6 +100,52 @@ public sealed class SecretFormsTests
                         Status(
                             HttpStatusCode.Forbidden,
                             """{"status":"invalid_api_key","message":"The API key provided is invalid."}"""
+                        )
+                    ),
+                    "insufficient-plan" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.Forbidden,
+                            """{"status":"insufficient_plan","message":"Upgrade."}"""
+                        )
+                    ),
+                    "insufficient-credits" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.PaymentRequired,
+                            """{"status":"insufficient_credits","message":"No credits."}"""
+                        )
+                    ),
+                    "bad-request" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.BadRequest,
+                            """{"status":"invalid_body","message":"Bad body."}"""
+                        )
+                    ),
+                    "unknown-endpoint" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.NotFound,
+                            """{"status":"unknown_endpoint","message":"No such endpoint."}"""
+                        )
+                    ),
+                    "method-not-allowed" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.MethodNotAllowed,
+                            """{"status":"method_not_allowed","message":"Not allowed."}"""
+                        )
+                    ),
+                    "key-mismatch" => Task.FromResult(
+                        Status(
+                            (HttpStatusCode)422,
+                            """{"status":"idempotency_key_mismatch","message":"Different search."}"""
+                        )
+                    ),
+                    "search-deleted" => Task.FromResult(
+                        Status(
+                            HttpStatusCode.OK,
+                            TestClients.RunningSearchJson.Replace(
+                                "\"deleted\":false",
+                                "\"deleted\":true",
+                                StringComparison.Ordinal
+                            )
                         )
                     ),
                     "not-found" => Task.FromResult(
@@ -116,6 +203,8 @@ public sealed class SecretFormsTests
             {
                 "outcome-unknown" => () =>
                     client.PerformSearchAsync(["beans"], cancellationToken: token),
+                "search-deleted" => () =>
+                    client.WaitForSearchAsync("k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg", null, token),
                 "wait-timeout" => () =>
                     client.WaitForSearchAsync(
                         "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg",

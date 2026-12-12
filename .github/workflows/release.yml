@@ -1,9 +1,11 @@
 name: Release
 
-# Today this workflow only runs the nuget.org token exchange by hand (plan section 4.8): it proves that the
-# trusted-publishing policy accepts this repo, workflow and environment, and it pushes nothing. The tag-driven
-# build, attest and publish jobs arrive with the .NET build; `pipeline` holds the shared blocks they start from.
 on:
+  push:
+    tags:
+      - "v*"
+  # The nuget.org token exchange by hand: it proves that the trusted-publishing policy accepts this repo, workflow
+  # and environment, and pushes nothing (plan section 4.8).
   workflow_dispatch:
 
 # BEGIN template: top
@@ -14,9 +16,17 @@ concurrency:
   cancel-in-progress: false
 # END template: top
 
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+# The NuGet release: build -> verify (and the net481 job) -> attest -> publish (the nuget environment, the registry
+# client only, no checkout) -> finish (same bytes on nuget.org, then the draft release) -> post-publish.
 jobs:
   exchange:
     name: nuget.org token exchange (pushes nothing)
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     environment: nuget
     # BEGIN template: release-runner
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
@@ -52,13 +62,17 @@ jobs:
           echo "::add-mask::$key"
           echo "nuget.org answered HTTP $status and issued an API key; nothing was pushed."
 
-  pipeline:
-    name: release pipeline (not built yet)
+  build:
+    name: build
     if: ${{ github.ref_type == 'tag' }}
     # BEGIN template: release-runner
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
     timeout-minutes: 15
     # END template: release-runner
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
     steps:
       # BEGIN template: tag-form
       - name: Check the tag form
@@ -75,6 +89,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.11.18
       # BEGIN template: install-mise
       - name: Install mise
         env:
@@ -89,12 +111,303 @@ jobs:
           chmod 0755 "$bin/mise"
           echo "$bin" >> "$GITHUB_PATH"
       # END template: install-mise
+      - name: Install tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise install --locked
+      - name: Build and pack once
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          rm -rf dist
+          dotnet pack src/AlsoAsked/AlsoAsked.csproj -c Release -o dist
+          python3 tools/check_package.py dist --version "$version"
+      # BEGIN template: write-sums
+      - name: Write SHA256SUMS
+        id: sums
+        run: |
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          {
+            echo 'sums<<SUMS'
+            cat ../SHA256SUMS
+            echo 'SUMS'
+          } >> "$GITHUB_OUTPUT"
+      # END template: write-sums
+      # BEGIN template: upload-dist
+      - name: Upload the built files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      # END template: upload-dist
+
+  verify:
+    name: verify
+    needs: [build]
+    environment: sandbox
+    # The memory budget runs here, so the job gets 30 minutes, not the template's 15.
+    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 30
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.11.18
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      - name: Install tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise install --locked
       # BEGIN template: ci-green
       - name: Check that the CI push run on this commit passed
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 conformance/ci/release/ci_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
       # END template: ci-green
+      # BEGIN template: download-dist
+      - name: Download the built files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Check the files against the build job's SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "$SUMS" > SHA256SUMS
+          (cd dist && sha256sum -c ../SHA256SUMS)
+      # END template: download-dist
+      - name: Check the package contents and version of the built package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/check_package.py dist --version "${TAG#v}"
+      - name: Packaging test with the built package
+        run: python3 tools/packaging_test.py dist
+      - name: Dependency audit
+        run: |
+          dotnet restore AlsoAsked.slnx --force-evaluate
+          dotnet list AlsoAsked.slnx package --vulnerable --include-transitive | tee audit.txt
+          if grep -q '^ *>' audit.txt; then
+            echo "::error::a package has a known vulnerability"
+            exit 1
+          fi
+      - name: The examples, the README handler against mock deliveries, and the over-limit delivery
+        run: |
+          python3 tools/run_examples.py
+          python3 tools/run_examples.py --overlimit
+      - name: Sandbox smoke against the sandbox
+        env:
+          ALSOASKED_API_KEY: ${{ secrets.ALSOASKED_API_KEY }}
+        run: mise run smoke
+      - name: Memory budget
+        run: mise run memory-budget
+
+  # The .NET Framework run: the netstandard2.0 build on net481 with the wire cases (plan sections 3 and 4.3).
+  net481:
+    name: net481
+    needs: [build]
+    uses: ./.github/workflows/net481.yml # zizmor: ignore[self-repository] actionlint rejects the $/ form
+
+  # BEGIN template: attest-job
+  attest:
+    name: attest
+    needs: [build, verify]
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Download the built files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Check the files against the build job's SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "$SUMS" > SHA256SUMS
+          (cd dist && sha256sum -c ../SHA256SUMS)
+      - name: Attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release for $TAG already exists."
+          else
+            gh release create "$TAG" dist/* SHA256SUMS --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "$TAG" --notes "Draft: the finish job writes the notes."
+          fi
+  # END template: attest-job
+
+  publish:
+    name: publish (nuget.org)
+    needs: [build, verify, net481, attest]
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/AlsoAsked
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # BEGIN template: download-dist
+      - name: Download the built files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Check the files against the build job's SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "$SUMS" > SHA256SUMS
+          (cd dist && sha256sum -c ../SHA256SUMS)
+      # END template: download-dist
+      # BEGIN template: install-gh
+      - name: Install gh
+        env:
+          GH_URL: https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz
+          GH_SHA256: a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033
+        run: |
+          bin="$RUNNER_TEMP/gh-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$RUNNER_TEMP/gh.tar.gz" "$GH_URL"
+          echo "${GH_SHA256}  $RUNNER_TEMP/gh.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP" --strip-components=2 --wildcards '*/bin/gh'
+          mv "$RUNNER_TEMP/gh" "$bin/gh"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/gh" --version
+      # END template: install-gh
+      # BEGIN template: verify-attestation
+      - name: Check each file's attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh --version
+          for file in dist/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG"
+          done
+      # END template: verify-attestation
+      - name: Push to nuget.org with a short-lived key from the OIDC exchange
+        env:
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "$NUGET_USER" || { echo "::error::the NUGET_USER variable is empty"; exit 1; }
+          audience=$(jq -rn --arg a "https://www.nuget.org" '$a | @uri')
+          oidc=$(curl -fsS -m 30 --proto '=https' \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience" | jq -er .value)
+          echo "::add-mask::$oidc"
+          payload=$(jq -nc --arg user "$NUGET_USER" '{username: $user, tokenType: "ApiKey"}')
+          response=$(curl -sS -m 30 --proto '=https' -w '\n%{http_code}' -X POST \
+            https://www.nuget.org/api/v2/token \
+            -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" -d "$payload")
+          status=${response##*$'\n'}
+          body=${response%$'\n'*}
+          key=$(printf '%s' "$body" | jq -r '.apiKey // empty' 2>/dev/null || true)
+          if [ -z "$key" ] || [ "$key" = "null" ]; then
+            echo "::error::nuget.org answered HTTP $status with no apiKey"
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          # --skip-duplicate makes a re-run safe; finish compares the bytes nuget.org serves with the build's.
+          dotnet nuget push "dist/AlsoAsked.${TAG#v}.nupkg" --source https://api.nuget.org/v3/index.json \
+            --api-key "$key" --skip-duplicate
+
+  finish:
+    name: finish (nuget.org)
+    needs: [build, verify, attest, publish]
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.11.18
+      # BEGIN template: download-dist
+      - name: Download the built files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Check the files against the build job's SHA256SUMS
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "$SUMS" > SHA256SUMS
+          (cd dist && sha256sum -c ../SHA256SUMS)
+      # END template: download-dist
+      - name: Check that nuget.org serves the same bytes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          python3 conformance/ci/release/same_bytes.py nuget --package AlsoAsked \
+            --version "$version" --nupkg "dist/AlsoAsked.$version.nupkg"
       # BEGIN template: finish-notes
       - name: Write the release notes
         env:
@@ -110,3 +423,31 @@ jobs:
           python3 conformance/ci/release/publish_draft.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" \
             --notes "$RUNNER_TEMP/notes.md"
       # END template: finish-notes
+
+  post-publish:
+    name: post-publish
+    needs: [finish]
+    if: ${{ needs.finish.result == 'success' }}
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    continue-on-error: true
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.11.18
+      - name: Install from nuget.org and run the quick start against a mock session
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/packaging_test.py --from-registry "${TAG#v}"

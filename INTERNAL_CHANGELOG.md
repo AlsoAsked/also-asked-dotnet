@@ -285,3 +285,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   the tests' pipeline recycles connections as the README's does, and a test fails when the example's file lacks any
   step the test's pipeline builds (fix check R5). Running the example itself isn't possible in the test projects,
   which build for .NET Framework too and can't start another program from the repo.
+- The publish job fetches the .NET SDK 10.0.115 itself (`dotnet-sdk-10.0.115-linux-x64.tar.gz` from Microsoft's download
+  host) and checks it against a committed SHA-256, as it does `gh`, instead of `actions/setup-dotnet`, whose installer
+  checks no hash; the hash is that of the file at the URL, and the file's SHA-512 equals the one in Microsoft's
+  `releases.json` for 10.0 (fix check 11-3). A comment says why the key stays on the `dotnet nuget push` command line:
+  the command takes it no other way short of storing it on disk, and the runner is ephemeral, the key short-lived and
+  masked.

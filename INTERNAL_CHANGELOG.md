@@ -114,3 +114,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   the header no longer depends on the HTTP method (Q16 of review 08).
 - The test hooks of `Seams` are one `ITestProbe? Probe` that stays null in production, replacing `ObserveConfig`; the
   unused `OnAttempt` and the dead `WebhookNow` are deleted (Q18 of review 08).
+
+### Fixed
+
+- The README no longer says every method throws `NotImplementedException`, a sentence left from the signature-only
+  build that the package page would have shown (Q2 of review 08).

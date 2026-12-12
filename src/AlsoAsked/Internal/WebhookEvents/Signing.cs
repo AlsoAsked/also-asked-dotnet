@@ -2,6 +2,7 @@ using System;
 using System.Security.Cryptography;
 using System.Text;
 #if !NET6_0_OR_GREATER
+using System.Buffers;
 using System.Runtime.CompilerServices;
 #endif
 
@@ -12,6 +13,10 @@ internal static class Signing
 {
     internal const string SignatureHeader = "X-AlsoAsked-Signature";
     internal const string TimestampHeader = "X-AlsoAsked-Timestamp";
+
+#if !NET6_0_OR_GREATER
+    private const int MacChunkLength = 81_920;
+#endif
 
     /// <summary>Rejects a signing key that is empty or has leading or trailing whitespace.</summary>
     internal static void ValidateSigningKey(string? signingKey)
@@ -65,7 +70,21 @@ internal static class Signing
         hash.AppendData(body);
         hash.AppendData("."u8);
 #else
-        hash.AppendData(body.ToArray());
+        var chunk = ArrayPool<byte>.Shared.Rent(MacChunkLength);
+        try
+        {
+            for (var offset = 0; offset < body.Length; offset += MacChunkLength)
+            {
+                var length = Math.Min(MacChunkLength, body.Length - offset);
+                body.Slice(offset, length).CopyTo(chunk);
+                hash.AppendData(chunk, 0, length);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+
         hash.AppendData(new[] { (byte)'.' });
 #endif
         hash.AppendData(Encoding.ASCII.GetBytes(timestamp));

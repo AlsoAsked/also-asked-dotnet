@@ -11,31 +11,18 @@ namespace AlsoAsked.Internal.WebhookEvents;
 internal static class WebhookDecode
 {
     /// <summary>Decodes the body; a v1 body (no <c>event_id</c>) is normalised best-effort first.</summary>
-    internal static WebhookEvent Decode(byte[] raw)
+    internal static WebhookEvent Decode(ReadOnlySpan<byte> raw)
     {
-        JsonObject body;
-        try
+        var envelope = Scan(raw);
+        if (!envelope.HasEventId)
         {
-            body =
-                JsonNode.Parse(raw) as JsonObject
-                ?? throw new DecodeException("The body is not a JSON object.");
-        }
-        catch (Exception error)
-            when (error is JsonException or ArgumentException or InvalidOperationException)
-        {
-            throw new DecodeException("The body is not JSON.", error);
-        }
-
-        var isV1 = !body.ContainsKey("event_id");
-        if (isV1)
-        {
-            body = NormaliseV1(body);
+            return DecodeV1(raw);
         }
 
         SearchDto dto;
         try
         {
-            dto = body.Deserialize(WireContext.Default.SearchDto)
+            dto = JsonSerializer.Deserialize(raw, WireContext.Default.SearchDto)
                 ?? throw new DecodeException("The body is not a JSON object.");
         }
         catch (JsonException error)
@@ -45,13 +32,93 @@ internal static class WebhookDecode
 
         return new WebhookEvent
         {
-            EventId = isV1 ? null : AsText(body["event_id"]),
-            Format = isV1 ? WebhookFormat.V1 : WebhookFormat.V11,
-            Type = isV1 ? null : AsText(body["event_type"]),
-            Environment = isV1 ? null : AsText(body["environment"]),
+            EventId = envelope.EventId,
+            Format = WebhookFormat.V11,
+            Type = envelope.EventType,
+            Environment = envelope.Environment,
             Search = Mapper.ToSearch(dto, null),
         };
     }
+
+    // Scan has already shown the body is a JSON object.
+    private static WebhookEvent DecodeV1(ReadOnlySpan<byte> raw)
+    {
+        var body = (JsonObject)JsonNode.Parse(raw)!;
+        SearchDto dto;
+        try
+        {
+            dto = NormaliseV1(body).Deserialize(WireContext.Default.SearchDto)!;
+        }
+        catch (JsonException error)
+        {
+            throw new DecodeException("The body doesn't decode.", error);
+        }
+
+        return new WebhookEvent
+        {
+            EventId = null,
+            Format = WebhookFormat.V1,
+            Type = null,
+            Environment = null,
+            Search = Mapper.ToSearch(dto, null),
+        };
+    }
+
+    // Reads the whole body once, without building a tree: it must be a JSON object, and the three envelope fields
+    // of a v1.1 event sit at its top level.
+    private static Envelope Scan(ReadOnlySpan<byte> raw)
+    {
+        var hasEventId = false;
+        string? eventId = null;
+        string? eventType = null;
+        string? environment = null;
+        try
+        {
+            var reader = new Utf8JsonReader(raw);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            {
+                throw new DecodeException("The body is not a JSON object.");
+            }
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = reader.GetString();
+                reader.Read();
+                var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                switch (name)
+                {
+                    case "event_id":
+                        hasEventId = true;
+                        eventId = text;
+                        break;
+                    case "event_type":
+                        eventType = text;
+                        break;
+                    case "environment":
+                        environment = text;
+                        break;
+                }
+
+                reader.Skip();
+            }
+
+            while (reader.Read()) { }
+        }
+        catch (Exception error)
+            when (error is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new DecodeException("The body is not JSON.", error);
+        }
+
+        return new Envelope(hasEventId, eventId, eventType, environment);
+    }
+
+    private sealed record Envelope(
+        bool HasEventId,
+        string? EventId,
+        string? EventType,
+        string? Environment
+    );
 
     private static string? AsText(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

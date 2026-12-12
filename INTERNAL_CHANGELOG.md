@@ -126,3 +126,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   holds no request metadata or idempotency key (Q4 of review 08).
 - `SearchInputs.Options` returns a new copy on each get, as its documentation says, so editing it for a resend can't
   change the exception's recorded inputs; the safe-resend example sets the key on that copy (Q5 of review 08).
+- Large bodies are copied less (Q7 of review 08): on .NET Framework the webhook MAC is fed in 80 KB chunks instead of
+  one copy of the body; a verified webhook body is scanned once with `Utf8JsonReader` for its `event_id`, and a v1.1
+  event is deserialised straight from the bytes (the `JsonNode` tree stays for v1 only); a gzip response is decoded
+  from the receive buffer without a copy of the compressed bytes; and an error's body excerpt decodes at most 2,004
+  bytes. `mise run memory-budget` for the 233.1 MB body: webhook (`Webhooks.VerifyAsync`, stream form) peak working set
+  1785.8 MB in 1.61 s before and 783.2 MB in 1.29 s after; `GetSearchAsync` 925.2 MB in 0.88 s before and 937 to
+  1030 MB in 0.85 s after (its path was not changed, and its peak moves between runs).

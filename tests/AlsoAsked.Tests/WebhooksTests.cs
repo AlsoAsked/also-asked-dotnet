@@ -382,6 +382,7 @@ public sealed class WebhooksTests
     [Theory]
     [InlineData("{not json")]
     [InlineData("""{"event_id":"e","id":{"x":1}}""")]
+    [InlineData("""{"id":{"x":1}}""")]
     [InlineData("""{"id":"s","queries":5}""")]
     [InlineData("""{"id":"s","queries":[5]}""")]
     [InlineData("""{"id":"s","queries":[{"term":"a","results":"x"}]}""")]

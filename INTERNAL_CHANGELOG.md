@@ -234,3 +234,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The secret-forms theory covers every exception kind that exists (fix check R7): the 14 kinds it had, plus the plan,
   credits, bad-request, unknown-endpoint, method-not-allowed, key-mismatch and deleted-search errors through the real
   builders, and the three webhook exceptions, so the Q12 entry's claim about every exception type is true.
+- Every `op.*` and `helper.*` row of `names.json` with a .NET member has an `<example>` on the member itself (review
+  11, finding 1): the 13 members that had none (both `Verify` and `VerifyAsync` overloads, `IsComplete`, the two
+  `IsDeleted`, `IsSuccess`, the three `ResultsDepthFirst`, `SignWebhookForTesting` and `SampleBody`) carry a region of
+  an existing example that lists their concept, and the type-level examples of `Webhooks` and `WebhookSigner` are
+  gone. `DocCommentTests` derives its member list from `names.json`, so a helper without an example, or one whose
+  example isn't a region listing its concept, fails.

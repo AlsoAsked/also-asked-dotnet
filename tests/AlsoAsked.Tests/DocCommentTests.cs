@@ -16,21 +16,6 @@ public sealed class DocCommentTests
 {
     private const string Client = "M:AlsoAsked.AlsoAskedClient.";
 
-    private static readonly (string Member, string Example)[] Examples =
-    [
-        (Client + "GetAccountAsync(", "GetAccount"),
-        (Client + "ListSearchesAsync(", "ListSearches"),
-        (Client + "GetSearchAsync(", "GetSearch"),
-        (Client + "DeleteSearchAsync(", "DeleteSearch"),
-        (Client + "PerformSearchAsync(", "PerformSearch"),
-        (Client + "StartSearchAsync(", "StartAndWait"),
-        (Client + "WaitForSearchAsync(", "WaitTimeout"),
-        (Client + "IterateSearchesAsync(", "IterateSearches"),
-        (Client + "NewIdempotencyKey", "IdempotencyKey"),
-        ("T:AlsoAsked.Webhooks", "VerifyWebhook"),
-        ("T:AlsoAsked.Testing.WebhookSigner", "SignWebhook"),
-    ];
-
     [Fact]
     public void EveryMethodStatesItsWorstCaseBlockingTimeUnderTheDefaults()
     {
@@ -82,14 +67,132 @@ public sealed class DocCommentTests
     }
 
     [Fact]
-    public void TheExamplesInTheDocCommentsAreTheExamplesRegions()
+    public void EveryOperationAndHelperOfTheNamesTableHasItsOwnExampleFromARegion()
     {
-        foreach (var (member, example) in Examples)
-        {
-            var code = Doc(member).Descendants("code").Single().Value;
+        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        var rows = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "contract", "names.json"))
+        )!["rows"]!
+            .AsArray()
+            .Select(row => row!)
+            .ToList();
+        var regions = Regions();
+        var checkedRows = 0;
 
-            Assert.Equal(Region(example), Lines(code));
+        foreach (var row in rows)
+        {
+            var id = (string)row["id"]!;
+            var symbol = (string?)row["cells"]?["dotnet"]?["symbol"];
+            if (
+                !(
+                    id.StartsWith("op.", StringComparison.Ordinal)
+                    || id.StartsWith("helper.", StringComparison.Ordinal)
+                ) || symbol is null
+            )
+            {
+                continue;
+            }
+
+            var owner = OwnerOf(rows, row, id);
+            var members = DocMembers(owner, symbol);
+
+            Assert.True(members.Count > 0, $"{id}: no documented member {owner}.{symbol}.");
+            Assert.True(regions.ContainsKey(id), $"{id}: no example region lists the concept.");
+            foreach (var member in members)
+            {
+                var code = member.Descendants("example").Descendants("code").SingleOrDefault();
+                Assert.True(
+                    code is not null,
+                    $"{id}: {member.Attribute("name")} has no <example>."
+                );
+                var lines = Lines(code!.Value);
+                Assert.True(
+                    regions[id].Any(region => region.SequenceEqual(lines)),
+                    $"{id}: the example of {member.Attribute("name")} is none of the regions that list it."
+                );
+            }
+
+            checkedRows++;
         }
+
+        Assert.True(checkedRows >= 19, $"Only {checkedRows} rows of the names table were checked.");
+    }
+
+    // The type that declares a row's member: its own `owner`, the type in `helper.<Type>.<name>`, or the client.
+    private static string OwnerOf(List<JsonNode> rows, JsonNode row, string id)
+    {
+        if ((string?)row["cells"]?["dotnet"]?["owner"] is { } owner)
+        {
+            return (string)
+                rows.Single(candidate => (string)candidate["id"]! == owner)["cells"]!["dotnet"]![
+                    "symbol"
+                ]!;
+        }
+
+        var parts = id.Split('.');
+        return parts.Length == 3 && id.StartsWith("helper.", StringComparison.Ordinal)
+            ? "AlsoAsked." + parts[1]
+            : "AlsoAsked.AlsoAskedClient";
+    }
+
+    // Every documented method or property of the owner with the symbol's name, overloads included.
+    private static List<XElement> DocMembers(string owner, string symbol)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "AlsoAsked.xml");
+        Assert.SkipUnless(
+            File.Exists(path),
+            "The library's XML documentation isn't next to the tests."
+        );
+        var name = new Regex(
+            "^[MP]:" + Regex.Escape(owner + "." + symbol) + @"(\(|``|$)",
+            RegexOptions.CultureInvariant
+        );
+        return XDocument
+            .Load(path)
+            .Descendants("member")
+            .Where(member => name.IsMatch((string?)member.Attribute("name") ?? ""))
+            .ToList();
+    }
+
+    // The regions of every example program, by the concepts their snippet:start line lists.
+    private static Dictionary<string, List<List<string>>> Regions()
+    {
+        var regions = new Dictionary<string, List<List<string>>>(StringComparer.Ordinal);
+        var directory = Path.Combine(Corpus.Root, "examples");
+        Assert.SkipUnless(Directory.Exists(directory), "The examples aren't checked out.");
+        foreach (
+            var path in Directory.EnumerateFiles(
+                directory,
+                "Program.cs",
+                SearchOption.AllDirectories
+            )
+        )
+        {
+            var all = File.ReadAllText(path)
+                .Split('\n')
+                .Select(line => line.TrimEnd('\r'))
+                .ToList();
+            if (all.Count == 0 || !all[0].StartsWith("// snippet:start", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var end = all.FindIndex(line =>
+                line.StartsWith("// snippet:end", StringComparison.Ordinal)
+            );
+            var lines = Lines(string.Join("\n", all.Skip(1).Take(end - 1)));
+            foreach (var concept in all[0].Split(' ').Skip(2))
+            {
+                if (!regions.TryGetValue(concept, out var list))
+                {
+                    regions[concept] = list = [];
+                }
+
+                list.Add(lines);
+            }
+        }
+
+        return regions;
     }
 
     private static string Phrase(double seconds) =>
@@ -141,20 +244,6 @@ public sealed class DocCommentTests
             .DefaultIfEmpty(0)
             .Min();
         return lines.Select(line => line.Length == 0 ? line : line.Substring(indent)).ToList();
-    }
-
-    private static List<string> Region(string example)
-    {
-        var path = Path.Combine(Corpus.Root, "examples", "core", example, "Program.cs");
-        Assert.SkipUnless(File.Exists(path), "The examples aren't checked out.");
-        var all = File.ReadAllText(path).Split('\n').Select(line => line.TrimEnd('\r')).ToList();
-        var start = all.FindIndex(line =>
-            line.StartsWith("// snippet:start", StringComparison.Ordinal)
-        );
-        var end = all.FindIndex(line =>
-            line.StartsWith("// snippet:end", StringComparison.Ordinal)
-        );
-        return Lines(string.Join("\n", all.Skip(start + 1).Take(end - start - 1)));
     }
 
     // The same computation as conformance/tools/contract.py's blocking_times.

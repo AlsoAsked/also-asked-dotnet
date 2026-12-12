@@ -3,8 +3,7 @@
 The official .NET client for the [AlsoAsked API](https://developers.alsoasked.com). Give it a list of terms and get back
 the People Also Ask questions for each one, as a tree of typed objects.
 
-> This is a pre-release; names may change before 1.0.0. Nothing is published to NuGet yet, and every method of this
-> signature-only build throws `NotImplementedException`.
+> This is a pre-release; names may change before 1.0.0. Nothing is published to NuGet yet.
 
 ## Install
 

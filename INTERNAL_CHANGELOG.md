@@ -206,3 +206,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - An injected `HttpClient` that followed a redirect gets the contract's `UnexpectedResponseError.injectedRedirect`
   message, naming both hosts and that the key went to the other one; a plain 3xx the client returned keeps "redirects
   are never followed" (Q19 of review 08).
+- A response with no content, which a handler returns on .NET Framework for `new HttpResponseMessage(...)`, is read as
+  an empty body instead of failing with a `NullReferenceException` in the transport (found by the net481 run); two unit
+  tests build such responses on every target.

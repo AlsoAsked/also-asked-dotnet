@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
@@ -54,13 +55,22 @@ internal sealed class HttpClientTransport : IAttemptTransport
 
         try
         {
+            // A handler on .NET Framework may return a response with no content, which is an empty body.
+            Stream stream;
+            if (response.Content is null)
+            {
+                stream = Stream.Null;
+            }
+            else
+            {
 #if NET5_0_OR_GREATER
-            var stream = await response
-                .Content.ReadAsStreamAsync(cancellationToken)
-                .ConfigureAwait(false);
+                stream = await response
+                    .Content.ReadAsStreamAsync(cancellationToken)
+                    .ConfigureAwait(false);
 #else
-            var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
 #endif
+            }
             var sent = request.Uri;
             var final = response.RequestMessage?.RequestUri;
             var redirected = final is not null && !final.Equals(sent);

@@ -231,3 +231,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   rejects a repeated top-level property (the `event_id` family included), the wire options reject a repeated known
   property deeper down in a v1.1 body, and the v1 tree's `ArgumentException` for a repeated one is caught and surfaced
   the same way (it escaped before); the v1 comment no longer claims more than the scan shows (fix check R6).
+- The secret-forms theory covers every exception kind that exists (fix check R7): the 14 kinds it had, plus the plan,
+  credits, bad-request, unknown-endpoint, method-not-allowed, key-mismatch and deleted-search errors through the real
+  builders, and the three webhook exceptions, so the Q12 entry's claim about every exception type is true.

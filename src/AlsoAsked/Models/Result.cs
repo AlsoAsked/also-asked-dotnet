@@ -35,6 +35,28 @@ public sealed class Result
     public IReadOnlyList<Result> Results { get; internal init; } = [];
 
     /// <summary>Returns this result and every result below it, depth first in pre-order, so one loop prints every question.</summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
+    ///
+    /// if (search.IsDeleted)
+    /// {
+    ///     Console.WriteLine("The search was deleted");
+    /// }
+    /// if (!search.IsComplete)
+    /// {
+    ///     Console.WriteLine($"Still {search.Status}; wait for it with WaitForSearchAsync");
+    /// }
+    /// foreach (var result in search.ResultsDepthFirst())
+    /// {
+    ///     // result.ResultsDepthFirst() yields only that question's descendants.
+    ///     Console.WriteLine(result.Question);
+    /// }
+    /// </code>
+    /// </example>
     /// <returns>The results.</returns>
     public IEnumerable<Result> ResultsDepthFirst() => Flatten(Results);
 

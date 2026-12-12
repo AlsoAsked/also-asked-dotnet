@@ -7,31 +7,47 @@ using AlsoAsked.Internal.WebhookEvents;
 namespace AlsoAsked.Testing;
 
 /// <summary>Signs webhook bodies for your own tests. Never use it to send events.</summary>
-/// <example>
-/// <code language="csharp">
-/// using AlsoAsked;
-/// using AlsoAsked.Testing;
-///
-/// var body = WebhookSigner.SampleBody;
-/// var headers = WebhookSigner.SignWebhookForTesting(
-///     body.Span,
-///     "a-test-signing-key",
-///     DateTimeOffset.UtcNow
-/// );
-///
-/// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
-/// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
-/// </code>
-/// </example>
 public static class WebhookSigner
 {
     /// <summary>Gets a sample v1.1 webhook body: a completed one-term search, with synthetic values.</summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    /// using AlsoAsked.Testing;
+    ///
+    /// var body = WebhookSigner.SampleBody;
+    /// var headers = WebhookSigner.SignWebhookForTesting(
+    ///     body.Span,
+    ///     "a-test-signing-key",
+    ///     DateTimeOffset.UtcNow
+    /// );
+    ///
+    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// </code>
+    /// </example>
     public static ReadOnlyMemory<byte> SampleBody => Encoding.UTF8.GetBytes(Sample);
 
     /// <summary>
     /// Returns the <c>X-AlsoAsked-Timestamp</c> and <c>X-AlsoAsked-Signature</c> headers for a body, as
     /// AlsoAsked signs it, ready for <see cref="Webhooks.Verify"/>.
     /// </summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    /// using AlsoAsked.Testing;
+    ///
+    /// var body = WebhookSigner.SampleBody;
+    /// var headers = WebhookSigner.SignWebhookForTesting(
+    ///     body.Span,
+    ///     "a-test-signing-key",
+    ///     DateTimeOffset.UtcNow
+    /// );
+    ///
+    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// </code>
+    /// </example>
     /// <param name="rawBody">The body to sign.</param>
     /// <param name="signingKey">The signing key the handler under test reads.</param>
     /// <param name="timestamp">The signing time; an old one makes a stale event.</param>

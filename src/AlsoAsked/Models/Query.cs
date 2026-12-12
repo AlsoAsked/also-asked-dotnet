@@ -24,9 +24,73 @@ public sealed class Query
     public IReadOnlyList<Result> Results { get; internal init; } = [];
 
     /// <summary>Gets whether <see cref="Status"/> is <see cref="QueryStatus.Success"/>. It doesn't mean there is at least one result.</summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.PerformSearchAsync(
+    ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
+    ///     new SearchOptions
+    ///     {
+    ///         Language = Language.En,
+    ///         Region = Region.Gb,
+    ///         Depth = 3,
+    ///         Fresh = false,
+    ///         NotifyWebhooks = true,
+    ///         Coordinates = new Coordinates(51.5072, -0.1276),
+    ///         IdempotencyKey = client.NewIdempotencyKey(),
+    ///     }
+    /// );
+    ///
+    /// foreach (var query in search.Queries)
+    /// {
+    ///     Console.WriteLine($"{query.Term}: {query.Status}");
+    ///     if (query.IsSuccess)
+    ///     {
+    ///         foreach (var result in query.ResultsDepthFirst())
+    ///         {
+    ///             Console.WriteLine($"  {result.Question}");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// </example>
     public bool IsSuccess => string.Equals(Status, QueryStatus.Success, StringComparison.Ordinal);
 
     /// <summary>Returns every result of this query, depth first in pre-order, so one loop prints every question.</summary>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    ///
+    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var search = await client.PerformSearchAsync(
+    ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
+    ///     new SearchOptions
+    ///     {
+    ///         Language = Language.En,
+    ///         Region = Region.Gb,
+    ///         Depth = 3,
+    ///         Fresh = false,
+    ///         NotifyWebhooks = true,
+    ///         Coordinates = new Coordinates(51.5072, -0.1276),
+    ///         IdempotencyKey = client.NewIdempotencyKey(),
+    ///     }
+    /// );
+    ///
+    /// foreach (var query in search.Queries)
+    /// {
+    ///     Console.WriteLine($"{query.Term}: {query.Status}");
+    ///     if (query.IsSuccess)
+    ///     {
+    ///         foreach (var result in query.ResultsDepthFirst())
+    ///         {
+    ///             Console.WriteLine($"  {result.Question}");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// </example>
     /// <returns>The results.</returns>
     public IEnumerable<Result> ResultsDepthFirst() => Result.Flatten(Results);
 }

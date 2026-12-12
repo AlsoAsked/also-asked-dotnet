@@ -20,65 +20,6 @@ namespace AlsoAsked;
 /// <see cref="WebhookBodyTooLargeException"/> with 413. One signing key signs live and sandbox events, so compare
 /// <see cref="WebhookEvent.Environment"/> with the environment your app is set up for.
 /// </remarks>
-/// <example>
-/// <code language="csharp">
-/// using AlsoAsked;
-/// using AlsoAsked.Testing;
-///
-/// var signingKey = Environment.GetEnvironmentVariable("ALSOASKED_WEBHOOK_SIGNING_KEY") ?? "";
-///
-/// // Returns the HTTP status to answer a delivery with.
-/// int Handle(
-///     ReadOnlyMemory&lt;byte&gt; rawBody,
-///     IReadOnlyDictionary&lt;string, IReadOnlyList&lt;string&gt;&gt; headers,
-///     string appEnvironment
-/// )
-/// {
-///     try
-///     {
-///         var webhookEvent = Webhooks.Verify(rawBody.Span, headers, signingKey);
-///         if (webhookEvent.Environment != appEnvironment)
-///         {
-///             Console.WriteLine(
-///                 $"Ignored an event from {webhookEvent.Environment ?? "an unknown environment"}"
-///             );
-///             return 200;
-///         }
-///         Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
-///         return 200;
-///     }
-///     catch (WebhookVerificationException e)
-///     {
-///         Console.WriteLine($"Rejected: {e.Reason}");
-///         return 401;
-///     }
-///     catch (WebhookMalformedBodyException)
-///     {
-///         Console.WriteLine("Malformed body; log it and answer 2xx so it is not redelivered");
-///         return 200;
-///     }
-/// }
-///
-/// var body = WebhookSigner.SampleBody;
-/// var signed = WebhookSigner.SignWebhookForTesting(body.Span, signingKey, DateTimeOffset.UtcNow);
-///
-/// // A delivery without the signature headers is rejected.
-/// Handle(
-///     body,
-///     new Dictionary&lt;string, IReadOnlyList&lt;string&gt;&gt;(StringComparer.OrdinalIgnoreCase)
-///     {
-///         ["content-type"] = ["application/json"],
-///     },
-///     ApiEnvironment.Live
-/// );
-///
-/// // A signed delivery from another environment is acknowledged and ignored.
-/// Handle(body, signed, ApiEnvironment.Sandbox);
-///
-/// // A signed delivery from this app's environment is accepted.
-/// Handle(body, signed, ApiEnvironment.Live);
-/// </code>
-/// </example>
 public static class Webhooks
 {
     /// <summary>Verifies a webhook request's raw body and headers, then parses the event.</summary>
@@ -87,6 +28,22 @@ public static class Webhooks
     /// Headers with one string value each, such as a <see cref="Dictionary{TKey, TValue}"/> of <see cref="string"/>,
     /// use <see cref="Verify(ReadOnlySpan{byte}, IEnumerable{KeyValuePair{string, string}}, string)"/>.
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    /// using AlsoAsked.Testing;
+    ///
+    /// var body = WebhookSigner.SampleBody;
+    /// var headers = WebhookSigner.SignWebhookForTesting(
+    ///     body.Span,
+    ///     "a-test-signing-key",
+    ///     DateTimeOffset.UtcNow
+    /// );
+    ///
+    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// </code>
+    /// </example>
     /// <typeparam name="TValues">
     /// The type of each header's values, such as <c>StringValues</c> in ASP.NET Core or
     /// <see cref="IEnumerable{T}"/> of <see cref="string"/> in <c>HttpHeaders</c>. A header with several values uses
@@ -118,6 +75,22 @@ public static class Webhooks
     /// <see cref="Verify{TValues}(ReadOnlySpan{byte}, IEnumerable{KeyValuePair{string, TValues}}, string)"/> given the
     /// same headers with one value each.
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using AlsoAsked;
+    /// using AlsoAsked.Testing;
+    ///
+    /// var body = WebhookSigner.SampleBody;
+    /// var headers = WebhookSigner.SignWebhookForTesting(
+    ///     body.Span,
+    ///     "a-test-signing-key",
+    ///     DateTimeOffset.UtcNow
+    /// );
+    ///
+    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
+    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// </code>
+    /// </example>
     /// <param name="rawBody">The body exactly as received, never parsed and re-serialised.</param>
     /// <param name="headers">
     /// The request headers, one value each; names are matched case-insensitively.
@@ -147,6 +120,87 @@ public static class Webhooks
     /// Headers with one string value each, such as a <see cref="Dictionary{TKey, TValue}"/> of <see cref="string"/>,
     /// use <see cref="VerifyAsync(Stream, IEnumerable{KeyValuePair{string, string}}, string, long, CancellationToken)"/>.
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using System.Collections.Concurrent;
+    /// using System.Threading.Channels;
+    /// using AlsoAsked;
+    /// using Microsoft.AspNetCore.Mvc;
+    ///
+    /// var builder = WebApplication.CreateBuilder(args);
+    /// builder.Services.AddSingleton(_ =&gt; AlsoAskedClient.FromEnvironmentVariables());
+    /// builder.Services.AddSingleton(Channel.CreateUnbounded&lt;string&gt;());
+    /// builder.Services.AddSingleton&lt;SearchesThisAppMade&gt;();
+    /// var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
+    ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
+    /// var app = builder.Build();
+    ///
+    /// // Kestrel stops reading a body at 30,000,000 bytes; [RequestSizeLimit] raises it for this endpoint only.
+    /// app.MapPost(
+    ///     "/webhooks/alsoasked",
+    ///     [RequestSizeLimit(1_073_741_824)]
+    ///     async (
+    ///         HttpContext context,
+    ///         AlsoAskedClient client,
+    ///         Channel&lt;string&gt; searchIds,
+    ///         SearchesThisAppMade searches,
+    ///         ILogger&lt;Program&gt; logger
+    ///     ) =&gt;
+    ///     {
+    ///         try
+    ///         {
+    ///             var webhookEvent = await Webhooks.VerifyAsync(
+    ///                 context.Request.Body,
+    ///                 context.Request.Headers,
+    ///                 signingKey,
+    ///                 cancellationToken: context.RequestAborted
+    ///             );
+    ///
+    ///             // One key signs live and sandbox events: ignore the other environment's. A v1 body has
+    ///             // no environment; accept it only for a search this app made.
+    ///             var ours = webhookEvent.Environment is null
+    ///                 ? searches.Contains(webhookEvent.Search.Id)
+    ///                 : webhookEvent.Environment == client.Environment;
+    ///             if (!ours)
+    ///                 return Results.NoContent();
+    ///
+    ///             // Queue the search ID, never the raw request, and answer within 30 seconds.
+    ///             await searchIds.Writer.WriteAsync(webhookEvent.Search.Id, context.RequestAborted);
+    ///             logger.LogInformation("Queued search {SearchId}", webhookEvent.Search.Id);
+    ///             return Results.NoContent();
+    ///         }
+    ///         catch (WebhookVerificationException e)
+    ///         {
+    ///             logger.LogWarning("Webhook not verified: {Reason}", e.Reason);
+    ///             return Results.Unauthorized();
+    ///         }
+    ///         catch (WebhookMalformedBodyException e)
+    ///         {
+    ///             // A retry rebuilds the same body, so answer 2xx.
+    ///             logger.LogError(e, "Webhook body unusable");
+    ///             return Results.NoContent();
+    ///         }
+    ///         catch (WebhookBodyTooLargeException e)
+    ///         {
+    ///             logger.LogError(e, "Webhook body over {MaxBodyBytes} bytes", e.MaxBodyBytes);
+    ///             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    ///         }
+    ///     }
+    /// );
+    ///
+    /// app.Run();
+    ///
+    /// // Stands in for the app's own record of the searches it started.
+    /// internal sealed class SearchesThisAppMade
+    /// {
+    ///     private readonly ConcurrentDictionary&lt;string, bool&gt; _ids = new(StringComparer.Ordinal);
+    ///
+    ///     public void Add(string searchId) =&gt; _ids[searchId] = true;
+    ///
+    ///     public bool Contains(string searchId) =&gt; _ids.ContainsKey(searchId);
+    /// }
+    /// </code>
+    /// </example>
     /// <typeparam name="TValues">
     /// The type of each header's values, such as <c>StringValues</c> in ASP.NET Core. A header with several values
     /// uses its first.
@@ -200,6 +254,87 @@ public static class Webhooks
     /// <see cref="VerifyAsync{TValues}(Stream, IEnumerable{KeyValuePair{string, TValues}}, string, long, CancellationToken)"/>
     /// given the same headers with one value each.
     /// </remarks>
+    /// <example>
+    /// <code language="csharp">
+    /// using System.Collections.Concurrent;
+    /// using System.Threading.Channels;
+    /// using AlsoAsked;
+    /// using Microsoft.AspNetCore.Mvc;
+    ///
+    /// var builder = WebApplication.CreateBuilder(args);
+    /// builder.Services.AddSingleton(_ =&gt; AlsoAskedClient.FromEnvironmentVariables());
+    /// builder.Services.AddSingleton(Channel.CreateUnbounded&lt;string&gt;());
+    /// builder.Services.AddSingleton&lt;SearchesThisAppMade&gt;();
+    /// var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
+    ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
+    /// var app = builder.Build();
+    ///
+    /// // Kestrel stops reading a body at 30,000,000 bytes; [RequestSizeLimit] raises it for this endpoint only.
+    /// app.MapPost(
+    ///     "/webhooks/alsoasked",
+    ///     [RequestSizeLimit(1_073_741_824)]
+    ///     async (
+    ///         HttpContext context,
+    ///         AlsoAskedClient client,
+    ///         Channel&lt;string&gt; searchIds,
+    ///         SearchesThisAppMade searches,
+    ///         ILogger&lt;Program&gt; logger
+    ///     ) =&gt;
+    ///     {
+    ///         try
+    ///         {
+    ///             var webhookEvent = await Webhooks.VerifyAsync(
+    ///                 context.Request.Body,
+    ///                 context.Request.Headers,
+    ///                 signingKey,
+    ///                 cancellationToken: context.RequestAborted
+    ///             );
+    ///
+    ///             // One key signs live and sandbox events: ignore the other environment's. A v1 body has
+    ///             // no environment; accept it only for a search this app made.
+    ///             var ours = webhookEvent.Environment is null
+    ///                 ? searches.Contains(webhookEvent.Search.Id)
+    ///                 : webhookEvent.Environment == client.Environment;
+    ///             if (!ours)
+    ///                 return Results.NoContent();
+    ///
+    ///             // Queue the search ID, never the raw request, and answer within 30 seconds.
+    ///             await searchIds.Writer.WriteAsync(webhookEvent.Search.Id, context.RequestAborted);
+    ///             logger.LogInformation("Queued search {SearchId}", webhookEvent.Search.Id);
+    ///             return Results.NoContent();
+    ///         }
+    ///         catch (WebhookVerificationException e)
+    ///         {
+    ///             logger.LogWarning("Webhook not verified: {Reason}", e.Reason);
+    ///             return Results.Unauthorized();
+    ///         }
+    ///         catch (WebhookMalformedBodyException e)
+    ///         {
+    ///             // A retry rebuilds the same body, so answer 2xx.
+    ///             logger.LogError(e, "Webhook body unusable");
+    ///             return Results.NoContent();
+    ///         }
+    ///         catch (WebhookBodyTooLargeException e)
+    ///         {
+    ///             logger.LogError(e, "Webhook body over {MaxBodyBytes} bytes", e.MaxBodyBytes);
+    ///             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+    ///         }
+    ///     }
+    /// );
+    ///
+    /// app.Run();
+    ///
+    /// // Stands in for the app's own record of the searches it started.
+    /// internal sealed class SearchesThisAppMade
+    /// {
+    ///     private readonly ConcurrentDictionary&lt;string, bool&gt; _ids = new(StringComparer.Ordinal);
+    ///
+    ///     public void Add(string searchId) =&gt; _ids[searchId] = true;
+    ///
+    ///     public bool Contains(string searchId) =&gt; _ids.ContainsKey(searchId);
+    /// }
+    /// </code>
+    /// </example>
     /// <param name="body">The request body. It is read to the end, not closed.</param>
     /// <param name="headers">
     /// The request headers, one value each; names are matched case-insensitively.

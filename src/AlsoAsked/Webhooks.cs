@@ -36,15 +36,58 @@ public static class Webhooks
     /// using AlsoAsked;
     /// using AlsoAsked.Testing;
     ///
+    /// var signingKey = Environment.GetEnvironmentVariable("ALSOASKED_WEBHOOK_SIGNING_KEY") ?? "";
+    ///
+    /// // Returns the HTTP status to answer a delivery with.
+    /// int Handle(
+    ///     ReadOnlyMemory&lt;byte&gt; rawBody,
+    ///     IReadOnlyDictionary&lt;string, IReadOnlyList&lt;string&gt;&gt; headers,
+    ///     string appEnvironment
+    /// )
+    /// {
+    ///     try
+    ///     {
+    ///         var webhookEvent = Webhooks.Verify(rawBody.Span, headers, signingKey);
+    ///         if (webhookEvent.Environment != appEnvironment)
+    ///         {
+    ///             Console.WriteLine(
+    ///                 $"Ignored an event from {webhookEvent.Environment ?? "an unknown environment"}"
+    ///             );
+    ///             return 200;
+    ///         }
+    ///         Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    ///         return 200;
+    ///     }
+    ///     catch (WebhookVerificationException e)
+    ///     {
+    ///         Console.WriteLine($"Rejected: {e.Reason}");
+    ///         return 401;
+    ///     }
+    ///     catch (WebhookMalformedBodyException)
+    ///     {
+    ///         Console.WriteLine("Malformed body; log it and answer 2xx so it is not redelivered");
+    ///         return 200;
+    ///     }
+    /// }
+    ///
     /// var body = WebhookSigner.SampleBody;
-    /// var headers = WebhookSigner.SignWebhookForTesting(
-    ///     body.Span,
-    ///     "a-test-signing-key",
-    ///     DateTimeOffset.UtcNow
+    /// var signed = WebhookSigner.SignWebhookForTesting(body.Span, signingKey, DateTimeOffset.UtcNow);
+    ///
+    /// // A delivery without the signature headers is rejected.
+    /// Handle(
+    ///     body,
+    ///     new Dictionary&lt;string, IReadOnlyList&lt;string&gt;&gt;(StringComparer.OrdinalIgnoreCase)
+    ///     {
+    ///         ["content-type"] = ["application/json"],
+    ///     },
+    ///     ApiEnvironment.Live
     /// );
     ///
-    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
-    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// // A signed delivery from another environment is acknowledged and ignored.
+    /// Handle(body, signed, ApiEnvironment.Sandbox);
+    ///
+    /// // A signed delivery from this app's environment is accepted.
+    /// Handle(body, signed, ApiEnvironment.Live);
     /// </code>
     /// </example>
     /// <typeparam name="TValues">
@@ -83,15 +126,58 @@ public static class Webhooks
     /// using AlsoAsked;
     /// using AlsoAsked.Testing;
     ///
+    /// var signingKey = Environment.GetEnvironmentVariable("ALSOASKED_WEBHOOK_SIGNING_KEY") ?? "";
+    ///
+    /// // Returns the HTTP status to answer a delivery with.
+    /// int Handle(
+    ///     ReadOnlyMemory&lt;byte&gt; rawBody,
+    ///     IReadOnlyDictionary&lt;string, IReadOnlyList&lt;string&gt;&gt; headers,
+    ///     string appEnvironment
+    /// )
+    /// {
+    ///     try
+    ///     {
+    ///         var webhookEvent = Webhooks.Verify(rawBody.Span, headers, signingKey);
+    ///         if (webhookEvent.Environment != appEnvironment)
+    ///         {
+    ///             Console.WriteLine(
+    ///                 $"Ignored an event from {webhookEvent.Environment ?? "an unknown environment"}"
+    ///             );
+    ///             return 200;
+    ///         }
+    ///         Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    ///         return 200;
+    ///     }
+    ///     catch (WebhookVerificationException e)
+    ///     {
+    ///         Console.WriteLine($"Rejected: {e.Reason}");
+    ///         return 401;
+    ///     }
+    ///     catch (WebhookMalformedBodyException)
+    ///     {
+    ///         Console.WriteLine("Malformed body; log it and answer 2xx so it is not redelivered");
+    ///         return 200;
+    ///     }
+    /// }
+    ///
     /// var body = WebhookSigner.SampleBody;
-    /// var headers = WebhookSigner.SignWebhookForTesting(
-    ///     body.Span,
-    ///     "a-test-signing-key",
-    ///     DateTimeOffset.UtcNow
+    /// var signed = WebhookSigner.SignWebhookForTesting(body.Span, signingKey, DateTimeOffset.UtcNow);
+    ///
+    /// // A delivery without the signature headers is rejected.
+    /// Handle(
+    ///     body,
+    ///     new Dictionary&lt;string, IReadOnlyList&lt;string&gt;&gt;(StringComparer.OrdinalIgnoreCase)
+    ///     {
+    ///         ["content-type"] = ["application/json"],
+    ///     },
+    ///     ApiEnvironment.Live
     /// );
     ///
-    /// var webhookEvent = Webhooks.Verify(body.Span, headers, "a-test-signing-key");
-    /// Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
+    /// // A signed delivery from another environment is acknowledged and ignored.
+    /// Handle(body, signed, ApiEnvironment.Sandbox);
+    ///
+    /// // A signed delivery from this app's environment is accepted.
+    /// Handle(body, signed, ApiEnvironment.Live);
     /// </code>
     /// </example>
     /// <param name="rawBody">The body exactly as received, never parsed and re-serialised.</param>

@@ -129,6 +129,7 @@ internal sealed class Attempts
         {
             new("Location", final.AbsoluteUri),
         };
+        var otherHost = !string.Equals(sent.Host, final.Host, StringComparison.OrdinalIgnoreCase);
         return new Sent
         {
             Kind = SentKind.Whole,
@@ -136,8 +137,9 @@ internal sealed class Attempts
             Timeout = timeout,
             Reply = new Reply(302, redirect, [], seams.Now())
             {
-                FollowedFrom = sent.Host,
-                FollowedTo = final.Host,
+                // Another path or port on the same host sent the key nowhere new, so it isn't the other-host case.
+                FollowedFrom = otherHost ? sent.Host : null,
+                FollowedTo = otherHost ? final.Host : null,
             },
         };
     }

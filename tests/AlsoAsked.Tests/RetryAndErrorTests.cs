@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using AlsoAsked.Tests.Conformance;
 using AlsoAsked.Tests.Support;
 using Xunit;
 using static AlsoAsked.Tests.Support.ScriptedClient;
@@ -239,6 +240,60 @@ public sealed class RetryAndErrorTests
         );
 
         Assert.Contains("redirects are never followed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARedirectWithinTheSameHostIsNotTheOtherHostMessage()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            RequestMessage = new HttpRequestMessage(
+                HttpMethod.Get,
+                "https://api.example.test:8443/v1.1/elsewhere"
+            ),
+        });
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.StartsWith(
+            "The API redirected to https://api.example.test:8443/v1.1/elsewhere; redirects are never followed.",
+            error.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task TheOtherHostMessageIsTheContractsTemplate()
+    {
+        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        var template = JsonUtil
+            .ReadFile(System.IO.Path.Combine(Corpus.ConformanceDir, "contract", "errors.json"))
+            .At("templates")
+            .At("UnexpectedResponseError.injectedRedirect")
+            .At("text")
+            .Str()!;
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://elsewhere.example/x"),
+        });
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.StartsWith(
+            template
+                .Replace("{sentHost}", "api.example.test", StringComparison.Ordinal)
+                .Replace("{finalHost}", "elsewhere.example", StringComparison.Ordinal),
+            error.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]

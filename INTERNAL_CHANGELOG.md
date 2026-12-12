@@ -216,3 +216,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   looks the item properties up once per type and returns false, adding nothing, when an item type lacks `Key` or
   `Value`, so the caller falls through to the parsed values as the comment says; `HeaderReflectionTests` covers the
   fallback (fix check Q25).
+- The "followed a redirect from {sentHost} to {finalHost}" message is used only when the two hosts differ; a redirect
+  to another path or port of the same host keeps "redirects are never followed" with the final URL. A unit test renders
+  the template from `contract/errors.json` and compares it with the message (fix check R3).

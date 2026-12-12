@@ -186,7 +186,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   review 08).
 - Doc comments: `ApiTimeoutException` no longer names the cancellation deadline, `BodyExcerpt` says 500 Unicode code
   points, and `Coordinates` documents its NaN and infinity rule in remarks instead of an `<exception>` it never throws
-  (Q24 of review 08).
+  (Q24 of review 08). `UnexpectedResponseException.BodyExcerpt` no longer says "null for a typed error", which this
+  exception never is (fix check Q24). The `net481.yml` header says the central weekly run mirrors its steps instead of
+  calling it (fix check R1).
 - Dead and fragile code (Q25 of review 08): `ClientConfig` loses an unused parameter and a wrapper, `InactivityStream`
   loses an override that only called its base (CA1844 is suppressed with the reason), and the netstandard2.0 build
   looks up the properties of `HttpHeaders.NonValidated`'s items once.

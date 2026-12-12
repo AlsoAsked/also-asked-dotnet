@@ -3,7 +3,8 @@ name: net481
 # The .NET Framework run (plan sections 3 and 4.3): the netstandard2.0 build under .NET Framework 4.8.1 on Windows, with
 # the conformance scenarios in process and through the mock server (Python from actions/setup-python). It is the only
 # job that runs the netstandard2.0 build on .NET Framework; push CI doesn't run it. Every release's verify stage calls
-# it, it can be dispatched by hand, and the central weekly run calls it by checking out this repository.
+# it, it can be dispatched by hand, and the central weekly run mirrors its steps (it does not call this workflow), so
+# a change to the steps here changes sdk-health.yml too.
 on:
   workflow_dispatch:
   workflow_call:

@@ -167,7 +167,13 @@ public sealed class ConformanceTests
         RequireFixtures();
         if (!ConformanceFixture.PythonAvailable())
         {
-            Assert.Skip("python3 isn't available, and the mock server needs it.");
+            const string NoPython = "python3 isn't available, and the mock server needs it.";
+            if (Corpus.InCi)
+            {
+                Assert.Fail(NoPython);
+            }
+
+            Assert.Skip(NoPython);
         }
 
         await RunScenarioAsync(key, socket: true);
@@ -220,7 +226,7 @@ public sealed class ConformanceTests
         if (Skips.Value.TryGetValue(key, out var skipped))
         {
             ConformanceResults.Record(key, new RunResult("skipped", [], skipped));
-            return;
+            Assert.Skip(skipped);
         }
 
         if (caseEntry?.Requires is { } requirement && !Corpus.RuntimeMeets(requirement))
@@ -337,9 +343,14 @@ public sealed class ConformanceTests
         var check = await ConformanceResults.CheckAsync(path, socketPass);
         if (check is null)
         {
-            Assert.Skip(
-                $"python3 isn't available to run check_results.py; the results are in {path}."
-            );
+            var missing =
+                $"python3 isn't available to run check_results.py; the results are in {path}.";
+            if (Corpus.InCi)
+            {
+                Assert.Fail(missing);
+            }
+
+            Assert.Skip(missing);
         }
 
         Assert.True(

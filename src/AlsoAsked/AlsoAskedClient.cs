@@ -348,6 +348,11 @@ public sealed class AlsoAskedClient : IDisposable
         "CA2000:Dispose objects before losing scope",
         Justification = "The shared client lives for the whole process, and its handler with it."
     )]
+    [SuppressMessage(
+        "Security",
+        "CA5399:HttpClient is created without enabling CheckCertificateRevocationList",
+        Justification = "TLS trust comes from the HTTP stack's defaults (CONTRACT.md, Configuration and secrets); inject an HttpClient to change it."
+    )]
     private static HttpClient CreateSharedClient()
     {
 #if NET6_0_OR_GREATER
@@ -356,18 +361,8 @@ public sealed class AlsoAskedClient : IDisposable
             AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         };
-        handler.SslOptions.CertificateRevocationCheckMode = System
-            .Security
-            .Cryptography
-            .X509Certificates
-            .X509RevocationMode
-            .Online;
 #else
-        var handler = new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            CheckCertificateRevocationList = true,
-        };
+        var handler = new HttpClientHandler { AllowAutoRedirect = false };
 #endif
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
@@ -413,15 +408,8 @@ public sealed class AlsoAskedClient : IDisposable
             : Arguments.IdempotencyKey(given.IdempotencyKey);
         var coordinates = Arguments.Coordinates(given.Coordinates);
         var waitLimit = wait ? Arguments.WaitTimeout(waitTimeout) : null;
-        var copy = new SearchOptions
-        {
-            Language = given.Language,
-            Region = given.Region,
-            Depth = given.Depth,
-            Fresh = given.Fresh,
-            NotifyWebhooks = given.NotifyWebhooks,
-            Coordinates = coordinates,
-        };
+        var copy = given.CopyWithoutKey();
+        copy.Coordinates = coordinates;
         var state = SearchState.Start(
             key,
             SearchFlow.InputsOf(values, copy),

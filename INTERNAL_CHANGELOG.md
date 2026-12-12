@@ -295,3 +295,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   endpoint and `VerifyAsync`'s 1 GiB cap stays, or valid events get a 413; the README snippet and the doc examples of
   `VerifyAsync` carry the same line (the eval's `large-body` finding: models wrote their own cap just under Kestrel's
   default).
+- The `maxBodyBytes` parameter documentation and the remarks of both `Webhooks.VerifyAsync` overloads say that
+  deliveries reach 250 MB, that a cap below the largest body fails valid events with `WebhookBodyTooLargeException` and
+  a 413 which AlsoAsked retries for about 45 minutes, so the default of 1 GiB should stay, and that in ASP.NET Core
+  Kestrel's 30,000,000-byte limit must be raised first (`[RequestSizeLimit]`, `DisableRequestSizeLimit` or
+  `IHttpMaxRequestBodySizeFeature`). Documentation only.

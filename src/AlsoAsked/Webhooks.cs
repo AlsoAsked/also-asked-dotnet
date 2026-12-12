@@ -205,9 +205,19 @@ public static class Webhooks
     /// event. The body is never read synchronously, as ASP.NET Core requires.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This overload takes headers with several values each, such as ASP.NET Core's <c>HttpRequest.Headers</c>.
     /// Headers with one string value each, such as a <see cref="Dictionary{TKey, TValue}"/> of <see cref="string"/>,
     /// use <see cref="VerifyAsync(Stream, IEnumerable{KeyValuePair{string, string}}, string, long, CancellationToken)"/>.
+    /// </para>
+    /// <para>
+    /// Deliveries reach 250 MB (about 1,000 terms at depth 3). A cap below your largest body fails valid events with
+    /// <see cref="WebhookBodyTooLargeException"/>, which your handler answers with a 413, and AlsoAsked then retries the
+    /// delivery for about 45 minutes, so leave <c>maxBodyBytes</c> at its default of 1 GiB unless you have a reason. In
+    /// ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this method reads anything: raise it for
+    /// the endpoint first, with <c>[RequestSizeLimit]</c>, <c>DisableRequestSizeLimit</c> or
+    /// <c>IHttpMaxRequestBodySizeFeature</c>.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -300,8 +310,10 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default. The body
-    /// is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
+    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default, so leave it
+    /// unless you have a reason: a cap below your largest body makes valid events fail with
+    /// <see cref="WebhookBodyTooLargeException"/> and a 413, and AlsoAsked then retries them for about 45 minutes. The
+    /// body is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
     /// <see cref="InvalidArgumentException"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -341,10 +353,20 @@ public static class Webhooks
     /// event. The body is never read synchronously.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This overload takes headers with one string value each, so a <see cref="Dictionary{TKey, TValue}"/> of
     /// <see cref="string"/> passes directly. It behaves exactly as
     /// <see cref="VerifyAsync{TValues}(Stream, IEnumerable{KeyValuePair{string, TValues}}, string, long, CancellationToken)"/>
     /// given the same headers with one value each.
+    /// </para>
+    /// <para>
+    /// Deliveries reach 250 MB (about 1,000 terms at depth 3). A cap below your largest body fails valid events with
+    /// <see cref="WebhookBodyTooLargeException"/>, which your handler answers with a 413, and AlsoAsked then retries the
+    /// delivery for about 45 minutes, so leave <c>maxBodyBytes</c> at its default of 1 GiB unless you have a reason. In
+    /// ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this method reads anything: raise it for
+    /// the endpoint first, with <c>[RequestSizeLimit]</c>, <c>DisableRequestSizeLimit</c> or
+    /// <c>IHttpMaxRequestBodySizeFeature</c>.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -435,8 +457,10 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default. The body
-    /// is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
+    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default, so leave it
+    /// unless you have a reason: a cap below your largest body makes valid events fail with
+    /// <see cref="WebhookBodyTooLargeException"/> and a 413, and AlsoAsked then retries them for about 45 minutes. The
+    /// body is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
     /// <see cref="InvalidArgumentException"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>

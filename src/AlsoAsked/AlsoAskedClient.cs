@@ -391,7 +391,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <para>
     /// Get the outcome from a webhook or <see cref="WaitForSearchAsync"/>. When no usable response arrives, the
     /// search may have been created and charged; the call throws <see cref="SearchOutcomeUnknownException"/>. To get
-    /// it without paying twice, call <see cref="StartSearchAsync"/> again with the same terms in the same order, the
+    /// it without paying twice, call <see cref="PerformSearchAsync"/> again with the same terms in the same order, the
     /// same options and <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
     /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
     /// </para>

@@ -42,6 +42,25 @@ public sealed class DocCommentTests
     }
 
     [Fact]
+    public void TheResendSentenceOfTheSearchMethodsNamesPerformSearchAsTheContractsMessageDoes()
+    {
+        foreach (var member in new[] { "PerformSearchAsync(", "StartSearchAsync(" })
+        {
+            var text = Regex.Replace(
+                Doc(Client + member).ToString(),
+                "<see cref=\"[^\"]*PerformSearchAsync[^\"]*\"\\s*/>",
+                "PerformSearchAsync"
+            );
+
+            Assert.Contains(
+                "call PerformSearchAsync again with the same terms in the same order",
+                Regex.Replace(text, @"\s+", " "),
+                StringComparison.Ordinal
+            );
+        }
+    }
+
+    [Fact]
     public void EveryMethodWithABlockingTimeSaysALargeBodyAddsTime()
     {
         foreach (

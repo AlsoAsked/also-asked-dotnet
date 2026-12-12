@@ -34,6 +34,11 @@ internal static class ConformanceResults
 
     internal static bool AnySocket => Results.Values.Any(result => result.Pass.Contains("socket"));
 
+    /// <summary>Reports whether a scenario or case has its result for a pass: ran that pass, or was skipped or not applicable.</summary>
+    internal static bool Has(string key, string pass) =>
+        Results.TryGetValue(key, out var result)
+        && (result.Pass.Contains(pass) || result.Status is "skipped" or "not-applicable");
+
     internal static string SdkVersion()
     {
         var informational = typeof(AlsoAskedClient)

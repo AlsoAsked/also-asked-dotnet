@@ -173,6 +173,42 @@ public sealed class ConformanceTests
         await RunScenarioAsync(key, socket: true);
     }
 
+    /// <summary>
+    /// Runs every scenario and case of the passes this run covers that has no result yet. The scenario tests record
+    /// theirs, but nothing about test scheduling (cores, parallelism, order) may let the contract check see a partial
+    /// set, so the check test fills any gap itself first; a scenario that fails here fails the check, not this step.
+    /// </summary>
+    private static async Task RecordMissingResultsAsync()
+    {
+        var passes = new List<(bool Socket, string Name, bool Wanted)>
+        {
+            (false, "in-process", ConformanceFixture.InProcessWanted),
+            (
+                true,
+                "socket",
+                ConformanceFixture.SocketWanted && ConformanceFixture.PythonAvailable()
+            ),
+        };
+        foreach (var (socket, name, wanted) in passes.Where(pass => pass.Wanted))
+        {
+            foreach (var row in Keys(socket))
+            {
+                var key = row.Data;
+                if (!ConformanceResults.Has(key, name))
+                {
+                    try
+                    {
+                        await RunScenarioAsync(key, socket);
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException)
+                    {
+                        // The result is recorded before the assertion that failed; the check reports it.
+                    }
+                }
+            }
+        }
+    }
+
     private static async Task RunScenarioAsync(string key, bool socket)
     {
         RequireFixtures();
@@ -290,6 +326,7 @@ public sealed class ConformanceTests
     public async Task ResultsFileSatisfiesTheContractCheck()
     {
         RequireFixtures();
+        await RecordMissingResultsAsync();
         if (ConformanceResults.Count == 0)
         {
             Assert.Skip("No scenario ran, so there are no results to write.");

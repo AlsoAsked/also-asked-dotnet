@@ -229,15 +229,11 @@ public sealed class ConformanceTests
             Assert.Skip(skipped);
         }
 
-        if (caseEntry?.Requires is { } requirement && !Corpus.RuntimeMeets(requirement))
+        if (Corpus.UnmetRequirement(entry, caseEntry) is { } requirement)
         {
             ConformanceResults.Record(
                 key,
-                new RunResult(
-                    "not-applicable",
-                    [],
-                    $"{requirement} is not available on this runtime"
-                )
+                new RunResult("not-applicable", [], $"{requirement}: doesn't hold on this runtime")
             );
             return;
         }

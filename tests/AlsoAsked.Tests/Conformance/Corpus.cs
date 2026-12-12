@@ -29,15 +29,15 @@ internal static class Corpus
     internal static string ManifestPath { get; } =
         Path.Combine(ConformanceDir, "scenarios", "manifest.json");
 
-    /// <summary>
-    /// Gets the committed skips file of this build: .NET Framework has its own, because of what HttpWebRequest and
-    /// HttpClient do there (conformance-skips-net481.json).
-    /// </summary>
-    internal static string SkipsPath { get; } =
+    /// <summary>Gets the committed skips file; the contract allows none from 1.0.0, so it is an empty list.</summary>
+    internal static string SkipsPath { get; } = Path.Combine(Root, "conformance-skips.json");
+
+    /// <summary>Gets a value indicating whether this build runs on .NET Framework, whose HTTP stack differs.</summary>
+    internal static bool IsNet481 =>
 #if ALSOASKED_NET481
-        Path.Combine(Root, "conformance-skips-net481.json");
+        true;
 #else
-        Path.Combine(Root, "conformance-skips.json");
+        false;
 #endif
 
     /// <summary>Gets a value indicating whether the conformance submodule is checked out.</summary>
@@ -93,6 +93,7 @@ internal static class Corpus
                     item.At("file").Str()!,
                     item.At("tags").Strings().ToList(),
                     item.Has("onlyFor") ? item.At("onlyFor").Strings().ToList() : null,
+                    item.At("requires").Str(),
                     cases
                 )
             );
@@ -129,11 +130,45 @@ internal static class Corpus
     internal static bool AppliesToLanguage(IReadOnlyList<string>? onlyFor) =>
         onlyFor is null || onlyFor.Contains(Language);
 
-    /// <summary>Reports whether the runtime meets a case's <c>requires</c> condition.</summary>
-    internal static bool RuntimeMeets(string requirement) =>
-        !(
+    /// <summary>Reports whether this runtime meets a <c>requires</c> condition of CONTRACT "Runners".</summary>
+    internal static bool RuntimeMeets(string requirement) => RuntimeMeets(requirement, IsNet481);
+
+    /// <summary>Reports whether a runtime meets a <c>requires</c> condition, on .NET Framework or not.</summary>
+    internal static bool RuntimeMeets(string requirement, bool netFramework)
+    {
+        if (
             requirement.Contains("zstd", StringComparison.OrdinalIgnoreCase)
             || requirement.Contains("brotli", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        // HttpWebRequest under .NET Framework's HttpClientHandler resends a request after a reset and hands over a
+        // re-formatted Retry-After.
+        if (
+            requirement.Contains("doesn't resend a request", StringComparison.Ordinal)
+            || requirement.Contains("gives the raw Retry-After", StringComparison.Ordinal)
+        )
+        {
+            return !netFramework;
+        }
+
+        // The default HttpClient follows redirects on every .NET runtime.
+        return !requirement.Contains(
+            "default HTTP client doesn't follow a redirect",
+            StringComparison.Ordinal
+        );
+    }
+
+    /// <summary>Returns the first <c>requires</c> of a scenario or case that doesn't hold here, or null.</summary>
+    internal static string? UnmetRequirement(
+        ManifestEntry entry,
+        ManifestCase? caseEntry,
+        bool? netFramework = null
+    ) =>
+        new[] { entry.Requires, caseEntry?.Requires }.FirstOrDefault(requirement =>
+            requirement is not null && !RuntimeMeets(requirement, netFramework ?? IsNet481)
         );
 
     private static readonly Regex Placeholder = new(

@@ -53,5 +53,5 @@ jobs:
           results=artifacts/conformance-netstandard2.0.json
           version="$(python -c "import re; print(re.search(r'<Version>([^<]+)</Version>', open('Directory.Build.props').read()).group(1))")"
           contract="$(git -C conformance describe --tags --exact-match)"
-          python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips-net481.json \
+          python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips.json \
             --sdk-version "$version" --contract "$contract" --socket-pass

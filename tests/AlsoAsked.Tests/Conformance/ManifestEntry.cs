@@ -8,5 +8,6 @@ internal sealed record ManifestEntry(
     string File,
     IReadOnlyList<string> Tags,
     IReadOnlyList<string>? OnlyFor,
+    string? Requires,
     IReadOnlyList<ManifestCase> Cases
 );

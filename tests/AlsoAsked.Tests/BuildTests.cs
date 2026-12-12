@@ -1,11 +1,10 @@
-using System;
 using System.Reflection;
 using System.Runtime.Versioning;
 using Xunit;
 
 namespace AlsoAsked.Tests;
 
-public sealed class StubTests
+public sealed class BuildTests
 {
     [Fact]
     public void LocaleConstantsHoldTheWireCodes()
@@ -25,11 +24,5 @@ public sealed class StubTests
 #else
         Assert.Equal(".NETCoreApp,Version=v10.0", framework);
 #endif
-    }
-
-    [Fact]
-    public void ClientIsAStub()
-    {
-        Assert.Throws<NotImplementedException>(() => new AlsoAskedClient("aa-sandbox-example"));
     }
 }

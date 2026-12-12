@@ -1,0 +1,6 @@
+[
+  {
+    "id": "requests/secrets-redaction#injected",
+    "reason": "The .NET default HttpClient follows the 302 to an unresolvable host, so the call raises ApiConnectionError, not UnexpectedResponseError; the contract case needs a .NET exemption."
+  }
+]

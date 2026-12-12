@@ -40,16 +40,18 @@ internal static class WebhookDecode
         };
     }
 
-    // Scan has already shown the body is a JSON object.
+    // Scan has shown the body is a JSON object with no repeated top-level property; a repeated one deeper down makes
+    // the tree throw ArgumentException, which is as undecodable as it is in a v1.1 body.
     private static WebhookEvent DecodeV1(ReadOnlySpan<byte> raw)
     {
-        var body = (JsonObject)JsonNode.Parse(raw)!;
         SearchDto dto;
         try
         {
+            var body = (JsonObject)JsonNode.Parse(raw)!;
             dto = NormaliseV1(body).Deserialize(WireContext.Default.SearchDto)!;
         }
-        catch (JsonException error)
+        catch (Exception error)
+            when (error is JsonException or ArgumentException or InvalidOperationException)
         {
             throw new DecodeException("The body doesn't decode.", error);
         }
@@ -80,9 +82,15 @@ internal static class WebhookDecode
                 throw new DecodeException("The body is not a JSON object.");
             }
 
+            var names = new HashSet<string>(StringComparer.Ordinal);
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
-                var name = reader.GetString();
+                var name = reader.GetString()!;
+                if (!names.Add(name))
+                {
+                    throw new DecodeException($"The body repeats the property {name}.");
+                }
+
                 reader.Read();
                 var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
                 switch (name)

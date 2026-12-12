@@ -89,7 +89,7 @@ internal sealed class Attempts
             var headers = response.Headers;
             if (response.FinalUri is { } final)
             {
-                return RedirectedTo(final, headers, sentAt, timeout);
+                return RedirectedTo(request.Uri, final, headers, sentAt, timeout);
             }
 
             try
@@ -118,6 +118,7 @@ internal sealed class Attempts
     // An injected client followed a redirect: the answer came from another host, so it counts as the redirect it was
     // (a 302 with the final URL as its Location), never as the API's own response.
     private Sent RedirectedTo(
+        Uri sent,
         Uri final,
         IReadOnlyList<KeyValuePair<string, string>> headers,
         DateTimeOffset sentAt,
@@ -128,7 +129,17 @@ internal sealed class Attempts
         {
             new("Location", final.AbsoluteUri),
         };
-        return Whole(302, redirect, [], sentAt, timeout);
+        return new Sent
+        {
+            Kind = SentKind.Whole,
+            SentAt = sentAt,
+            Timeout = timeout,
+            Reply = new Reply(302, redirect, [], seams.Now())
+            {
+                FollowedFrom = sent.Host,
+                FollowedTo = final.Host,
+            },
+        };
     }
 
     private static Sent Failure(

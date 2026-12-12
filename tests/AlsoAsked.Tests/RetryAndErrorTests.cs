@@ -195,6 +195,39 @@ public sealed class RetryAndErrorTests
 
         Assert.Single(handler.Requests);
         Assert.Contains("elsewhere.example", error.Location, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "An injected HttpClient followed a redirect from api.example.test to elsewhere.example; its API key was sent to the other host. Set AllowAutoRedirect = false on its handler.",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APlainRedirectTheClientReturnedKeepsTheNeverFollowedMessage()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Found);
+            response.Headers.TryAddWithoutValidation(
+                "Location",
+                "https://elsewhere.example/landing"
+            );
+            return response;
+        });
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.StartsWith(
+            "The API redirected to https://elsewhere.example/landing; redirects are never followed.",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain("injected", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
     }
 
     private sealed class FailingContent : HttpContent

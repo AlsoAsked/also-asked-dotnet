@@ -145,6 +145,12 @@ internal sealed class Reply
 
     internal DateTimeOffset ArrivedAt { get; }
 
+    /// <summary>Gets the host the request was sent to when an injected client followed a redirect, or null.</summary>
+    internal string? FollowedFrom { get; init; }
+
+    /// <summary>Gets the host the response came from after an injected client followed a redirect, or null.</summary>
+    internal string? FollowedTo { get; init; }
+
     /// <summary>Gets the body as an error body, parsed once.</summary>
     internal TypedBody Typed => typed ??= TypedBody.Parse(Body);
 

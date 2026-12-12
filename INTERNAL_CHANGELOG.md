@@ -276,3 +276,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   headers can't put the key in a log through the exception. A key under eight characters is left alone, because it
   would mangle the SDK's own text. The server-text scrub also covers the `Allow` header, the field errors and the
   `ErrorType` string. `PublicAPI.Unshipped.txt` gains the `ToString` override.
+- Both `Webhooks.Verify` overloads carry the `verify_webhook` region as their example (401 for a rejected delivery, a
+  2xx for a malformed body, the environment check), not the `sign_webhook` region (fix check R4). The example of
+  `Result.ResultsDepthFirst` stays the `get_search` region, the only one that lists its concept; it shows the call in
+  a comment, and changing the region would change the README, the expected output and the docs pages for one line.

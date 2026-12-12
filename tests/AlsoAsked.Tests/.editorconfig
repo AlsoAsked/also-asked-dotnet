@@ -34,6 +34,10 @@ dotnet_diagnostic.CA1850.severity = none
 # CA1844: the test streams implement only the array-based read the code under test calls.
 dotnet_diagnostic.CA1844.severity = none
 dotnet_diagnostic.CA1845.severity = none
+# CA1835: the Memory overloads of stream reads and writes don't exist on .NET Framework, which builds these tests.
+dotnet_diagnostic.CA1835.severity = none
+# CA2213: a TcpListener is stopped, which closes it; .NET Framework's isn't even IDisposable.
+dotnet_diagnostic.CA2213.severity = none
 
 [NetFramework.cs]
 # MA0048: the shim file holds the types the .NET Framework build lacks.

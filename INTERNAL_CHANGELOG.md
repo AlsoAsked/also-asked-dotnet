@@ -13,7 +13,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and
   `WebhookSigner`. Internals sit in `src/AlsoAsked/Internal/` by concern, behind seams (clock, sleep, randomness, key,
   transport) that only tests replace. The shared client uses `SocketsHttpHandler` with a 2-minute connection
-  lifetime on net10.0 and `HttpClientHandler` on netstandard2.0, with certificate revocation checks on.
+  lifetime on net10.0 and `HttpClientHandler` on netstandard2.0, both on the HTTP stack's TLS defaults.
 - The conformance runner in `tests/AlsoAsked.Tests/Conformance/`: every scenario in process on a virtual clock and
   through the mock server, the webhook vectors and the results check, plus unit tests for what scenarios can't see
   (gzip in four client configurations, an injected client's `Timeout`, secrets in string forms). One scenario case,
@@ -119,3 +119,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 - The README no longer says every method throws `NotImplementedException`, a sentence left from the signature-only
   build that the package page would have shown (Q2 of review 08).
+- A response an injected `HttpClient` got after following a redirect is judged by its final URL before its body is
+  read, so a body that fails on the other host raises `UnexpectedResponseException` after one request instead of
+  being retried as a connection failure with the key sent again (Q3 of review 08). Two unit tests cover it.
+- `Meta` of `Search`, `Account` and `SearchPage` is excluded from their JSON, as the contract says, so a stored model
+  holds no request metadata or idempotency key (Q4 of review 08).
+- `SearchInputs.Options` returns a new copy on each get, as its documentation says, so editing it for a resend can't
+  change the exception's recorded inputs; the safe-resend example sets the key on that copy (Q5 of review 08).

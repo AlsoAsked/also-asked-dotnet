@@ -86,12 +86,15 @@ internal sealed class Attempts
         using (response)
         {
             var headers = response.Headers;
+            if (response.FinalUri is { } final)
+            {
+                return RedirectedTo(final, headers, sentAt, timeout);
+            }
+
             try
             {
                 var bytes = await ReadBodyAsync(exchange, response).ConfigureAwait(false);
-                return response.FinalUri is { } final
-                    ? RedirectedTo(final, headers, sentAt, timeout)
-                    : Whole(response.Status, headers, bytes, sentAt, timeout);
+                return Whole(response.Status, headers, bytes, sentAt, timeout);
             }
             catch (Exception error)
                 when (error is not OperationCanceledException

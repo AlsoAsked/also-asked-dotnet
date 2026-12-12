@@ -339,11 +339,26 @@ jobs:
               --source-ref "refs/tags/$TAG"
           done
       # END template: verify-attestation
-      # The pushing tool is the pinned SDK, not whichever dotnet the runner image ships: it holds the NuGet key.
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 10.0.115
+      # The tool that pushes is the pinned SDK fetched by a committed SHA-256, as gh is above, not whichever dotnet the
+      # runner image ships: it holds the NuGet key. The hash is the one of the file at that URL, checked against the
+      # SHA-512 that Microsoft publishes in releases.json for 10.0.115.
+      - name: Install the .NET SDK
+        env:
+          DOTNET_URL: https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.115/dotnet-sdk-10.0.115-linux-x64.tar.gz
+          DOTNET_SHA256: a2c56c69422f28995196290c068d0e670206f7f873cd0079500774bae8ce3ea4
+        run: |
+          root="$RUNNER_TEMP/dotnet"
+          mkdir -p "$root"
+          curl -fsSL --proto '=https' -m 300 -o "$RUNNER_TEMP/dotnet.tar.gz" "$DOTNET_URL"
+          echo "${DOTNET_SHA256}  $RUNNER_TEMP/dotnet.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/dotnet.tar.gz" -C "$root"
+          {
+            echo "DOTNET_ROOT=$root"
+            echo "DOTNET_CLI_TELEMETRY_OPTOUT=1"
+            echo "DOTNET_NOLOGO=1"
+          } >> "$GITHUB_ENV"
+          echo "$root" >> "$GITHUB_PATH"
+          "$root/dotnet" --version
       - name: Push to nuget.org with a short-lived key from the OIDC exchange
         env:
           NUGET_USER: ${{ vars.NUGET_USER }}
@@ -368,7 +383,9 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$key"
-          # --skip-duplicate makes a re-run safe; finish compares the bytes nuget.org serves with the build's.
+          # --skip-duplicate makes a re-run safe; finish compares the bytes nuget.org serves with the build's. The key
+          # is on the command line because `dotnet nuget push` takes it no other way (no environment variable, no
+          # standard input); the runner is ephemeral and single-job, the key is short-lived and masked in the logs.
           dotnet nuget push "dist/AlsoAsked.${TAG#v}.nupkg" --source https://api.nuget.org/v3/index.json \
             --api-key "$key" --skip-duplicate
 

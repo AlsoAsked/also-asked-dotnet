@@ -1,0 +1,164 @@
+using System;
+using System.Threading.Tasks;
+using AlsoAsked.Tests.Support;
+using Xunit;
+using static AlsoAsked.Tests.Support.ScriptedClient;
+
+namespace AlsoAsked.Tests;
+
+/// <summary>Retry, deadline and error-building paths the scenarios leave out, on virtual time.</summary>
+public sealed class RetryAndErrorTests
+{
+    private const string SearchId = "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg";
+    private const string Key = "5f7c1d62-3a58-4e31-9c0b-1f6a2d8e4b70";
+
+    private static string Path => "/search/" + SearchId;
+
+    [Fact]
+    public async Task ABodyRayIdFillsInForAMissingHeaderOnTheFirstAndOnALaterAttempt()
+    {
+        var body =
+            """{"status":"internal_server","message":"oops","ray_id":"8f00000000000009-LHR"}""";
+        using (
+            var first = Create(List(Exchange("GET", Path, 500, body)), options =>
+                options.MaxRetries = 0
+            )
+        )
+        {
+            var error = await Assert.ThrowsAsync<ServerException>(() =>
+                first.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            );
+            Assert.Equal("8f00000000000009-LHR", error.RayId);
+            Assert.Contains("8f00000000000009-LHR", error.Message, StringComparison.Ordinal);
+        }
+
+        using var later = Create(
+            List(
+                Exchange("GET", Path, 500, body, headers: ",[\"CF-Ray\",\"8f00000000000001-LHR\"]"),
+                Exchange("GET", Path, 500, body)
+            ),
+            options => options.MaxRetries = 1
+        );
+        var second = await Assert.ThrowsAsync<ServerException>(() =>
+            later.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+        Assert.Equal(2, second.Attempts);
+        Assert.Equal("8f00000000000009-LHR", second.RayId);
+    }
+
+    [Fact]
+    public async Task ABackoffCutByTheWaitTimeoutAfterANonAmbiguousServerErrorIsATimeout()
+    {
+        var failure = """{"status":"internal_server","message":"oops"}""";
+        using var scripted = Create(List(Exchange("POST", "/search", 500, failure)));
+
+        var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TimeSpan.FromMilliseconds(100),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.True(error.Retryable);
+        Assert.Equal(1, error.Attempts);
+        Assert.Equal(Key, error.IdempotencyKey);
+        Assert.Contains("time limit passed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AWaitTimeoutOfZeroEndsTheCallBeforeAnyRequest()
+    {
+        using var scripted = Create("[]");
+
+        var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                waitTimeout: TimeSpan.Zero,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(0, error.Attempts);
+        Assert.Empty(scripted.Transport.Log);
+    }
+
+    [Fact]
+    public async Task AConflictWaitCutByTheWaitTimeoutIsOutcomeUnknownWithTheKey()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TimeSpan.FromMilliseconds(100),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(Key, error.IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task ARateLimitWaitCutByTheWaitTimeoutIsTheRateLimitError()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]"))
+        );
+
+        var error = await Assert.ThrowsAsync<RateLimitException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                waitTimeout: TimeSpan.FromSeconds(1),
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(TimeSpan.FromSeconds(30), error.RetryAfter);
+    }
+
+    [Fact]
+    public async Task ARetriedConnectionFailureCutByTheWaitTimeoutKeepsWhatTheCallKnew()
+    {
+        using var post = Create(List(Exchange("POST", "/search", 200, fault: "reset-after-write")));
+        await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            post.Client.PerformSearchAsync(
+                ["broad beans"],
+                waitTimeout: TimeSpan.FromMilliseconds(100),
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        using var wait = Create(List(Exchange("GET", Path, 200, fault: "reset-before-write")));
+        await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
+            wait.Client.WaitForSearchAsync(
+                SearchId,
+                TimeSpan.FromMilliseconds(100),
+                TestContext.Current.CancellationToken
+            )
+        );
+    }
+
+    [Fact]
+    public async Task AWaitTimeoutThatPassesBeforeTheNextPollEndsTheWaitWithTheLastSearch()
+    {
+        using var scripted = Create(
+            List(Exchange("GET", Path, 200, TestClients.RunningSearchJson))
+        );
+
+        var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
+            scripted.Client.WaitForSearchAsync(
+                SearchId,
+                TimeSpan.FromSeconds(3),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(SearchId, error.SearchId);
+        Assert.NotNull(error.LastSearch);
+    }
+}

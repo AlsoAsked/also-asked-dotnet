@@ -1,0 +1,26 @@
+# The tests, the conformance harness included, are test code (the harness ports the reference runner: it compares
+# ordinal strings and turns every failure of a scenario into a result line), so they relax the rules whose guidance
+# is for library code.
+[*.cs]
+# MA0006: `==` on strings is ordinal in C#.
+dotnet_diagnostic.MA0006.severity = none
+# MA0002: dictionaries, sets and Distinct on strings use the ordinal comparer by default.
+dotnet_diagnostic.MA0002.severity = none
+# MA0009: the expressions run on the corpus's own text, never on untrusted input.
+dotnet_diagnostic.MA0009.severity = none
+# MA0051: the checks of one scenario read best in one method each, as in the reference runners.
+dotnet_diagnostic.MA0051.severity = none
+# CA1031: the runner records any exception a scenario raises as that scenario's result.
+dotnet_diagnostic.CA1031.severity = none
+# CA1308: header names are lower-cased to compare them, never to normalise text for display.
+dotnet_diagnostic.CA1308.severity = none
+# CA1859: the helpers take and return the interface types the scenario data and the SDK use.
+dotnet_diagnostic.CA1859.severity = none
+# CA1515: xUnit needs the test class, its fixture and its orderer public.
+dotnet_diagnostic.CA1515.severity = none
+# CA1062: xUnit passes the arguments of a test method.
+dotnet_diagnostic.CA1062.severity = none
+# CA2000: the fixture owns the server, the client owns the handler it is given, and tests dispose the clients.
+dotnet_diagnostic.CA2000.severity = none
+# MA0150: tests assert that ToString of the client, which has no override, leaves the API key out.
+dotnet_diagnostic.MA0150.severity = none

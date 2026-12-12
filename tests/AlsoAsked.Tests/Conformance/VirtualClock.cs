@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>A virtual wall clock, monotonic clock, sleep and timers for one scenario, in milliseconds.</summary>
+internal sealed class VirtualClock
+{
+    private readonly List<Timer> timers = [];
+    private int nextId = 1;
+
+    internal VirtualClock(double startSeconds, double serverOffsetSeconds)
+    {
+        Wall = startSeconds * 1000;
+        ServerOffset = serverOffsetSeconds * 1000;
+    }
+
+    /// <summary>Gets the wall clock, in milliseconds since the epoch.</summary>
+    internal double Wall { get; private set; }
+
+    /// <summary>Gets the monotonic clock, in milliseconds since the scenario started.</summary>
+    internal double Mono { get; private set; }
+
+    internal double ServerOffset { get; }
+
+    internal List<double> Sleeps { get; } = [];
+
+    internal DateTimeOffset WallTime =>
+        DateTimeOffset.UnixEpoch.AddTicks((long)(Wall * TimeSpan.TicksPerMillisecond));
+
+    /// <summary>Runs the timers due within <paramref name="ms"/>, in order, and stops early when the token cancels.</summary>
+    internal void Advance(double ms, CancellationToken token = default)
+    {
+        var target = Mono + Math.Max(0, ms);
+        while (true)
+        {
+            var next = timers
+                .Where(timer => timer.Due <= target)
+                .OrderBy(timer => timer.Due)
+                .ThenBy(timer => timer.Id)
+                .FirstOrDefault();
+            if (next is null)
+            {
+                break;
+            }
+
+            timers.Remove(next);
+            MoveTo(Math.Max(Mono, next.Due));
+            next.Callback();
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+
+        MoveTo(target);
+    }
+
+    /// <summary>Schedules a callback at an absolute virtual time, in milliseconds since the scenario started.</summary>
+    internal void At(double ms, Action callback)
+    {
+        timers.Add(new Timer(nextId++, Mono + Math.Max(0, ms - Mono), callback));
+    }
+
+    internal Task Sleep(double ms, CancellationToken token)
+    {
+        var wait = Math.Max(0, ms);
+        Sleeps.Add(wait);
+        Advance(wait, token);
+        return token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;
+    }
+
+    private void MoveTo(double mono)
+    {
+        Wall += mono - Mono;
+        Mono = mono;
+    }
+
+    private sealed record Timer(int Id, double Due, Action Callback);
+}

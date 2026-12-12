@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using AlsoAsked.Internal.Configuration;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>Builds the client a scenario describes, with a pass's seams.</summary>
+internal static class ClientFactory
+{
+    internal static string ReplacePlaceholders(
+        string text,
+        IReadOnlyDictionary<string, string> placeholders
+    )
+    {
+        var output = text;
+        foreach (var (name, value) in placeholders)
+        {
+            output = output.Replace(name, value, StringComparison.Ordinal);
+        }
+
+        return output;
+    }
+
+    /// <summary>Builds a client for the scenario's <c>client</c> spec.</summary>
+    internal static AlsoAskedClient Build(
+        JsonNode scenario,
+        IReadOnlyDictionary<string, string> placeholders,
+        Seams seams,
+        HttpClient? httpClient
+    )
+    {
+        var spec = scenario.At("client");
+        var key = Corpus.ApiKeyOf(scenario);
+        var options = new AlsoAskedClientOptions { HttpClient = httpClient };
+        var given = spec.At("options");
+        foreach (var (name, value) in given.Entries())
+        {
+            switch (name)
+            {
+                case "requestTimeout":
+                    options.RequestTimeout = TimeSpan.FromMilliseconds(
+                        value.SecondsToMilliseconds() ?? 0
+                    );
+                    break;
+                case "maxRetryWait":
+                    options.MaxRetryWait = TimeSpan.FromMilliseconds(
+                        value.SecondsToMilliseconds() ?? 0
+                    );
+                    break;
+                case "environment":
+                    options.Environment = value.Str();
+                    break;
+                case "maxRetries":
+                    options.MaxRetries = (int)(value.Num() ?? 0);
+                    break;
+                case "userAgentSuffix":
+                    options.UserAgentSuffix = value.Str();
+                    break;
+                case "baseUrl":
+                    options.BaseUrl = new Uri(
+                        ReplacePlaceholders(value.Str()!, placeholders),
+                        UriKind.RelativeOrAbsolute
+                    );
+                    break;
+                case "httpClient":
+                    break;
+                default:
+                    throw new InvalidOperationException($"unknown client option {name}");
+            }
+        }
+
+        if (spec.At("construct").Str() == "fromEnv")
+        {
+            var baseUrl = spec.At("env").At("ALSOASKED_BASE_URL").Str();
+            string? Read(string name) =>
+                name switch
+                {
+                    "ALSOASKED_API_KEY" => key,
+                    "ALSOASKED_BASE_URL" => baseUrl is null
+                        ? null
+                        : ReplacePlaceholders(baseUrl, placeholders),
+                    _ => null,
+                };
+            return AlsoAskedClient.FromEnvironmentVariables(options, seams, Read);
+        }
+
+        return new AlsoAskedClient(key, options, seams);
+    }
+
+    /// <summary>Builds the injected HTTP client a scenario's <c>httpClient</c> option names, or null for the SDK's own.</summary>
+    internal static HttpClient? InjectedClient(JsonNode scenario) =>
+        scenario.At("client").At("options").At("httpClient").Str() switch
+        {
+            null or "sdk" => null,
+            "default" => new HttpClient(),
+            "readme-form" => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+            {
+                Timeout = System.Threading.Timeout.InfiniteTimeSpan,
+            },
+            "default-timeout-2s" => new HttpClient { Timeout = TimeSpan.FromSeconds(2) },
+            "default-with-headers" => WithHeaders(),
+            var other => throw new InvalidOperationException($"unknown httpClient {other}"),
+        };
+
+    private static HttpClient WithHeaders()
+    {
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "injected-client/1.0");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html");
+        return client;
+    }
+}

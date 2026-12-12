@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>
+/// The shared SDK conformance scenarios (CONTRACT.md, "Scenarios"): every scenario and case in process on virtual
+/// time, then through the mock server, the webhook vectors, and the check of the results file.
+/// </summary>
+[TestCaseOrderer(typeof(ResultsLastOrderer))]
+public sealed class ConformanceTests
+{
+    private const string Missing = "<conformance fixtures missing>";
+
+    private static readonly string[] VectorForms = ["raw", "stream"];
+
+    private static readonly Lazy<Dictionary<string, string>> Skips = new(LoadSkips);
+
+    public static TheoryData<string> InProcessKeys() => Keys(socket: false);
+
+    public static TheoryData<string> SocketKeys() => Keys(socket: true);
+
+    public static TheoryData<string> VectorKeys()
+    {
+        var data = new TheoryData<string>();
+        if (!Corpus.Present)
+        {
+            data.Add(Missing);
+            return data;
+        }
+
+        var directory = Path.Combine(Corpus.ConformanceDir, "webhooks", "vectors");
+        foreach (
+            var name in Directory
+                .EnumerateFiles(directory, "*.json")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Order(StringComparer.Ordinal)
+        )
+        {
+            var vector = Corpus.LoadVector(name!);
+            if (
+                vector.Has("onlyFor")
+                && !Corpus.AppliesToLanguage(vector.At("onlyFor").Strings().ToList())
+            )
+            {
+                continue;
+            }
+
+            var forms = vector.At("forms").Strings().ToList();
+            foreach (var form in VectorForms.Where(forms.Contains))
+            {
+                data.Add($"{name}|{form}");
+            }
+        }
+
+        return data;
+    }
+
+    private static TheoryData<string> Keys(bool socket)
+    {
+        var data = new TheoryData<string>();
+        if (!Corpus.Present)
+        {
+            data.Add(Missing);
+            return data;
+        }
+
+        foreach (
+            var entry in Corpus.Manifest.Where(entry => Corpus.AppliesToLanguage(entry.OnlyFor))
+        )
+        {
+            if (!Applies(entry, socket))
+            {
+                continue;
+            }
+
+            if (entry.Cases.Count == 0)
+            {
+                data.Add(entry.Id);
+            }
+
+            foreach (
+                var caseEntry in entry.Cases.Where(item => Corpus.AppliesToLanguage(item.OnlyFor))
+            )
+            {
+                data.Add($"{entry.Id}#{caseEntry.Name}");
+            }
+        }
+
+        return data;
+    }
+
+    private static bool Applies(ManifestEntry entry, bool socket)
+    {
+        var wireOnly = entry.Tags.Contains("wire-only");
+        return socket
+            ? !(entry.Tags.Contains("in-process") || entry.Tags.Contains("local"))
+            : !wireOnly;
+    }
+
+    private static Dictionary<string, string> LoadSkips()
+    {
+        var path = Path.Combine(Corpus.Root, "conformance-skips.json");
+        return JsonUtil
+            .ReadFile(path)
+            .Items()
+            .ToDictionary(
+                item => item.At("id").Str()!,
+                item => item.At("reason").Str() ?? string.Empty,
+                StringComparer.Ordinal
+            );
+    }
+
+    private static void RequireFixtures()
+    {
+        if (Corpus.Present)
+        {
+            return;
+        }
+
+        const string Message =
+            "The conformance directory is empty; run `git submodule update --init`.";
+        if (Corpus.InCi)
+        {
+            Assert.Fail(Message);
+        }
+
+        Assert.Skip(Message);
+    }
+
+    [Fact]
+    public void ConformanceDirectoryHasEveryScenarioOfTheManifest()
+    {
+        RequireFixtures();
+        Assert.NotEmpty(Corpus.Manifest);
+        Assert.True(
+            Corpus.ExpandedScenarioFiles() >= Corpus.Manifest.Count,
+            $"The conformance directory holds {Corpus.ExpandedScenarioFiles()} scenario files, fewer than the manifest's {Corpus.Manifest.Count}."
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(InProcessKeys))]
+    public async Task ScenarioInProcess(string key)
+    {
+        if (!ConformanceFixture.InProcessWanted)
+        {
+            Assert.Skip("ALSOASKED_PASSES leaves out the in-process pass.");
+        }
+
+        await RunScenarioAsync(key, socket: false);
+    }
+
+    [Theory]
+    [MemberData(nameof(SocketKeys))]
+    public async Task ScenarioThroughMockServer(string key)
+    {
+        if (!ConformanceFixture.SocketWanted)
+        {
+            Assert.Skip("ALSOASKED_PASSES leaves out the socket pass.");
+        }
+
+        RequireFixtures();
+        if (!ConformanceFixture.PythonAvailable())
+        {
+            Assert.Skip("python3 isn't available, and the mock server needs it.");
+        }
+
+        await RunScenarioAsync(key, socket: true);
+    }
+
+    private static async Task RunScenarioAsync(string key, bool socket)
+    {
+        RequireFixtures();
+        var id = key.Split('#')[0];
+        var caseName = key.Contains('#', StringComparison.Ordinal)
+            ? key.Substring(key.IndexOf('#', StringComparison.Ordinal) + 1)
+            : null;
+        var pass = socket ? "socket" : "in-process";
+        var entry = Corpus.Manifest.Single(item => item.Id == id);
+        var caseEntry = entry.Cases.FirstOrDefault(item => item.Name == caseName);
+        if (Skips.Value.TryGetValue(key, out var skipped))
+        {
+            ConformanceResults.Record(key, new RunResult("skipped", [], skipped));
+            return;
+        }
+
+        if (caseEntry?.Requires is { } requirement && !Corpus.RuntimeMeets(requirement))
+        {
+            ConformanceResults.Record(
+                key,
+                new RunResult(
+                    "not-applicable",
+                    [],
+                    $"{requirement} is not available on this runtime"
+                )
+            );
+            return;
+        }
+
+        var server = socket ? await ConformanceFixture.ServerAsync().ConfigureAwait(false) : null;
+        RunResult outcome;
+        try
+        {
+            outcome = await ScenarioRunner
+                .RunAsync(id, caseName, socket, server)
+                .ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not Xunit.Sdk.XunitException)
+        {
+            outcome = new RunResult(
+                "failed",
+                [pass],
+                $"the runner threw {error.GetType().Name}: {error.Message}"
+            );
+            TestContext.Current.SendDiagnosticMessage(error.ToString());
+        }
+
+        ConformanceResults.Record(key, outcome);
+        if (entry.Tags.Contains("negative-control"))
+        {
+            // A negative control proves the runner can fail: it must fail, and say what differed.
+            Assert.True(
+                outcome.Failed,
+                $"{key} is a negative control and must fail, but it passed."
+            );
+            Assert.False(string.IsNullOrEmpty(outcome.Reason), $"{key} failed without a reason.");
+            return;
+        }
+
+        Assert.True(!outcome.Failed, $"{key} ({pass}): {outcome.Reason}");
+    }
+
+    [Theory]
+    [MemberData(nameof(VectorKeys))]
+    public async Task WebhookVector(string key)
+    {
+        RequireFixtures();
+        var parts = key.Split('|');
+        var vector = Corpus.LoadVector(parts[0]);
+        var outcome = await VectorRunner.RunAsync(vector, parts[1]);
+        var expected = vector.At("expect")!;
+        if (expected.Has("event"))
+        {
+            var value = outcome.Value;
+            Assert.False(value is Exception, $"{key}: {(value as Exception)?.Message}");
+            Assert.Empty(Matcher.Missing(Normaliser.Value(value), expected.At("event"), "event"));
+            return;
+        }
+
+        var error = Assert.IsAssignableFrom<Exception>(outcome.Value);
+        var dump = Normaliser.Error(error);
+        var wanted = expected.At("error")!;
+        Assert.Equal(wanted.At("class").Str(), dump["class"].Str());
+        if (wanted.Has("reason"))
+        {
+            Assert.Equal(wanted.At("reason").Str(), dump["reason"].Str());
+        }
+
+        if (wanted.Has("retryable"))
+        {
+            Assert.True(
+                Matcher.Match(dump["retryable"], wanted.At("retryable")),
+                $"{key}: retryable {dump["retryable"].Compact()}"
+            );
+        }
+
+        if (vector.At("reads").At("maxChunksRead").Num() is { } maxChunks)
+        {
+            Assert.True(
+                outcome.ChunksRead <= maxChunks,
+                $"{key}: read {outcome.ChunksRead} chunks, over {maxChunks}"
+            );
+        }
+
+        Assert.False(outcome.SynchronousRead, $"{key}: the body was read synchronously");
+        var signingKey = vector.At("signingKey").Str() ?? string.Empty;
+        if (signingKey.Trim().Length > 0)
+        {
+            Assert.DoesNotContain(OutcomeChecker.SecretForms(error), form =>
+                form.Contains(signingKey, StringComparison.Ordinal)
+            );
+            Assert.DoesNotContain(signingKey, dump.ToJsonString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task ResultsFileSatisfiesTheContractCheck()
+    {
+        RequireFixtures();
+        if (ConformanceResults.Count == 0)
+        {
+            Assert.Skip("No scenario ran, so there are no results to write.");
+        }
+
+        var path = ConformanceResults.Write();
+        var socketPass = ConformanceFixture.SocketRan || ConformanceResults.AnySocket;
+        var check = await ConformanceResults.CheckAsync(path, socketPass);
+        if (check is null)
+        {
+            Assert.Skip(
+                $"python3 isn't available to run check_results.py; the results are in {path}."
+            );
+        }
+
+        Assert.True(
+            check.Value.ExitCode == 0,
+            $"check_results.py failed on {path}:\n{check.Value.Output}"
+        );
+    }
+}

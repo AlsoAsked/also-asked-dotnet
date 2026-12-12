@@ -1,0 +1,138 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>Starts the conformance mock server for the socket pass and talks to its control routes.</summary>
+internal sealed class MockServer : IDisposable
+{
+    private readonly HttpClient control = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private string? directory;
+    private Process? process;
+
+    internal string BaseUrl { get; private set; } = string.Empty;
+
+    /// <summary>Starts the server on a free loopback port; it needs Python 3.11 or later.</summary>
+    internal async Task StartAsync()
+    {
+        directory = Path.Combine(AppContext.BaseDirectory, "mock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var portFile = Path.Combine(directory, "port");
+        var info = new ProcessStartInfo("python3") { UseShellExecute = false };
+        foreach (
+            var argument in new[]
+            {
+                "-I",
+                "-S",
+                Path.Combine(Corpus.ConformanceDir, "mock", "server.py"),
+                "--port",
+                "0",
+                "--port-file",
+                portFile,
+            }
+        )
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        process = Process.Start(info)
+            ?? throw new InvalidOperationException("python3 didn't start.");
+        for (var attempt = 0; attempt < 750; attempt++)
+        {
+            if (
+                File.Exists(portFile)
+                && (await File.ReadAllTextAsync(portFile).ConfigureAwait(false)).Trim()
+                    is { Length: > 0 } port
+            )
+            {
+                BaseUrl = $"http://127.0.0.1:{port}";
+                // The proxy case reads HTTPS_PROXY, which the HTTP stack takes once, before its first use.
+                Environment.SetEnvironmentVariable("HTTPS_PROXY", BaseUrl);
+                return;
+            }
+
+            if (process.HasExited)
+            {
+                break;
+            }
+
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Dispose();
+        throw new InvalidOperationException("the mock server didn't write its port");
+    }
+
+    private async Task<JsonNode> RequestAsync(HttpMethod method, string path, JsonNode? body = null)
+    {
+        using var request = new HttpRequestMessage(method, BaseUrl + path);
+        if (body is not null)
+        {
+            request.Content = new StringContent(
+                body.ToJsonString(),
+                Encoding.UTF8,
+                "application/json"
+            );
+        }
+
+        using var response = await control.SendAsync(request).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        return JsonNode.Parse(text)!;
+    }
+
+    internal Task<JsonNode> CreateSessionAsync(
+        string scenario,
+        string? caseName,
+        double timeScale
+    ) =>
+        RequestAsync(
+            HttpMethod.Post,
+            "/_mock/sessions",
+            new JsonObject
+            {
+                ["scenario"] = scenario,
+                ["case"] = caseName,
+                ["timeScale"] = timeScale,
+            }
+        );
+
+    internal Task<JsonNode> VerdictAsync(string id) =>
+        RequestAsync(HttpMethod.Get, "/_mock/sessions/" + id);
+
+    internal Task<JsonNode> ConnectsAsync(bool clear) =>
+        RequestAsync(clear ? HttpMethod.Delete : HttpMethod.Get, "/_mock/connects");
+
+    internal async Task<string> ClosedPortAsync()
+    {
+        var body = await RequestAsync(HttpMethod.Get, "/_mock/closed-port").ConfigureAwait(false);
+        return (body.At("baseUrl") ?? body.At("url")).Str()!;
+    }
+
+    public void Dispose()
+    {
+        control.Dispose();
+        try
+        {
+            if (process is { HasExited: false })
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // The process ended on its own.
+        }
+
+        process?.Dispose();
+        if (directory is not null && Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}

@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using AlsoAsked.Testing;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>Resolves a step's arguments and makes the call it names on a client.</summary>
+internal static class StepCaller
+{
+    private static readonly string[] SearchArguments =
+    [
+        "terms",
+        "language",
+        "region",
+        "depth",
+        "fresh",
+        "notifyWebhooks",
+        "coordinates",
+        "idempotencyKey",
+    ];
+
+    /// <summary>Resolves an argument: a reference to an earlier step's error field, a tagged number or a duration.</summary>
+    internal static object? Resolve(JsonNode? value, IReadOnlyDictionary<string, object?> steps)
+    {
+        switch (value)
+        {
+            case null:
+                return null;
+            case JsonArray array:
+                return array.Select(item => Resolve(item, steps)).ToList();
+            case JsonObject obj when obj.ContainsKey("$ref"):
+                return Reference(obj["$ref"].Str()!, steps);
+            case JsonObject obj when obj.ContainsKey("$number"):
+                return obj["$number"].Str() switch
+                {
+                    "NaN" => double.NaN,
+                    "Infinity" => double.PositiveInfinity,
+                    "-Infinity" => double.NegativeInfinity,
+                    var other => throw new InvalidOperationException($"unknown $number {other}"),
+                };
+            case JsonObject obj when obj.ContainsKey("seconds"):
+                return TimeSpan.FromSeconds(obj["seconds"].Num() ?? 0);
+            case JsonObject obj:
+                return obj.ToDictionary(pair => pair.Key, pair => Resolve(pair.Value, steps));
+            default:
+                break;
+        }
+
+        if (value.Str() is { } text)
+        {
+            return text;
+        }
+
+        if (value.Bool() is { } flag)
+        {
+            return flag;
+        }
+
+        var token = value.NumberText()!;
+        return long.TryParse(
+            token,
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var whole
+        )
+            ? whole
+            : double.Parse(token, CultureInfo.InvariantCulture);
+    }
+
+    private static object? Reference(string reference, IReadOnlyDictionary<string, object?> steps)
+    {
+        var parts = reference.Split('.');
+        var current = steps[parts[0]];
+        foreach (var part in parts.Skip(1).Where(part => part != "error"))
+        {
+            var name = char.ToUpperInvariant(part[0]) + part.Substring(1);
+            current = current
+                ?.GetType()
+                .GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
+                ?.GetValue(current);
+        }
+
+        return current;
+    }
+
+    private static void Expect(IDictionary<string, object?> args, params string[] allowed)
+    {
+        foreach (var name in args.Keys.Where(name => !allowed.Contains(name)))
+        {
+            throw new InvalidOperationException($"unknown argument {name}");
+        }
+    }
+
+    private static string? Text(IDictionary<string, object?> args, string name) =>
+        args.TryGetValue(name, out var value) ? (string?)value : null;
+
+    private static int? Whole(IDictionary<string, object?> args, string name) =>
+        args.TryGetValue(name, out var value) && value is not null
+            ? Convert.ToInt32(value, CultureInfo.InvariantCulture)
+            : null;
+
+    private static bool? Flag(IDictionary<string, object?> args, string name) =>
+        args.TryGetValue(name, out var value) ? (bool?)value : null;
+
+    private static TimeSpan? Duration(IDictionary<string, object?> args, string name) =>
+        args.TryGetValue(name, out var value) ? (TimeSpan?)value : null;
+
+    private static IReadOnlyList<string> Terms(IDictionary<string, object?> args) =>
+        args["terms"] switch
+        {
+            string single => [single],
+            List<object?> list => list.Select(item => (string)item!).ToList(),
+            var other => throw new InvalidOperationException($"unsupported terms {other}"),
+        };
+
+    private static SearchOptions Options(IDictionary<string, object?> args)
+    {
+        Coordinates? coordinates = null;
+        if (
+            args.TryGetValue("coordinates", out var given)
+            && given is Dictionary<string, object?> point
+        )
+        {
+            coordinates = new Coordinates(
+                Convert.ToDouble(point["latitude"], CultureInfo.InvariantCulture),
+                Convert.ToDouble(point["longitude"], CultureInfo.InvariantCulture)
+            );
+        }
+
+        return new SearchOptions
+        {
+            Language = Text(args, "language"),
+            Region = Text(args, "region"),
+            Depth = Whole(args, "depth"),
+            Fresh = Flag(args, "fresh"),
+            NotifyWebhooks = Flag(args, "notifyWebhooks"),
+            Coordinates = coordinates,
+            IdempotencyKey = Text(args, "idempotencyKey"),
+        };
+    }
+
+    /// <summary>Makes one call and returns its value; an exception is the caller's to catch.</summary>
+    internal static async Task<object?> CallAsync(
+        string call,
+        JsonNode? rawArgs,
+        AlsoAskedClient client,
+        IReadOnlyDictionary<string, object?> steps,
+        CancellationToken token
+    )
+    {
+        var args = (Resolve(rawArgs ?? new JsonObject(), steps) as Dictionary<string, object?>)!;
+        switch (call)
+        {
+            case "op.performSearch":
+                Expect(args, [.. SearchArguments, "waitTimeout"]);
+                return await client
+                    .PerformSearchAsync(
+                        Terms(args),
+                        Options(args),
+                        Duration(args, "waitTimeout"),
+                        token
+                    )
+                    .ConfigureAwait(false);
+            case "op.startSearch":
+                Expect(args, SearchArguments);
+                return await client
+                    .StartSearchAsync(Terms(args), Options(args), token)
+                    .ConfigureAwait(false);
+            case "op.getAccount":
+                Expect(args);
+                return await client.GetAccountAsync(token).ConfigureAwait(false);
+            case "op.getSearch":
+                Expect(args, "searchId");
+                return await client
+                    .GetSearchAsync(Text(args, "searchId")!, token)
+                    .ConfigureAwait(false);
+            case "op.deleteSearch":
+                Expect(args, "searchId");
+                return await client
+                    .DeleteSearchAsync(Text(args, "searchId")!, token)
+                    .ConfigureAwait(false);
+            case "op.listSearches":
+                Expect(args, "page", "count");
+                return await client
+                    .ListSearchesAsync(Whole(args, "page"), Whole(args, "count"), token)
+                    .ConfigureAwait(false);
+            case "helper.waitForSearch":
+                Expect(args, "searchId", "waitTimeout");
+                return await client
+                    .WaitForSearchAsync(
+                        Text(args, "searchId")!,
+                        Duration(args, "waitTimeout"),
+                        token
+                    )
+                    .ConfigureAwait(false);
+            case "helper.iterateSearches":
+                Expect(args, "page", "count");
+                var items = new List<object?>();
+                await foreach (
+                    var item in client
+                        .IterateSearchesAsync(Whole(args, "page"), Whole(args, "count"), token)
+                        .ConfigureAwait(false)
+                )
+                {
+                    items.Add(item);
+                }
+
+                return items;
+            case "helper.newIdempotencyKey":
+                Expect(args);
+                return client.NewIdempotencyKey();
+            case "helper.verifyWebhook":
+            case "helper.verifyWebhook.request":
+                Expect(args, "vector");
+                var vector = Corpus.LoadVector(Text(args, "vector")!);
+                var form =
+                    call == "helper.verifyWebhook.request"
+                    || !vector.At("forms").Strings().Contains("raw")
+                        ? "stream"
+                        : "raw";
+                var outcome = await VectorRunner.RunAsync(vector, form).ConfigureAwait(false);
+                return outcome.Value is Exception error ? throw error : outcome.Value;
+            case "helper.signWebhookForTesting":
+                Expect(args, "vector");
+                var signed = Corpus.LoadVector(Text(args, "vector")!);
+                var timestamp = signed.At("signedWith").At("timestamp").Num()
+                    ?? signed.At("now").Num()
+                    ?? 0;
+                return WebhookSigner.SignWebhookForTesting(
+                    VectorRunner.Body(signed),
+                    VectorRunner.Key(signed),
+                    DateTimeOffset.FromUnixTimeSeconds((long)timestamp)
+                );
+            default:
+                throw new InvalidOperationException($"unknown call {call}");
+        }
+    }
+}

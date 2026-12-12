@@ -1,0 +1,349 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace AlsoAsked.Tests.Conformance;
+
+/// <summary>Loads the conformance corpus: the manifest, the expanded scenarios, webhook vectors and byte-exact bodies.</summary>
+internal static partial class Corpus
+{
+    internal const string Language = "dotnet";
+    internal const double DefaultClockStart = 1_796_126_400;
+
+    private static readonly Lazy<JsonNode?> ErrorsData = new(() =>
+        JsonUtil.ReadFile(ContractPath("errors.json"))
+    );
+    private static readonly Lazy<Dictionary<string, string>> Symbols = new(LoadSymbols);
+    private static readonly Lazy<IReadOnlyList<ManifestEntry>> LazyManifest = new(LoadManifest);
+
+    internal static string Root { get; } = FindRoot();
+
+    internal static string ConformanceDir { get; } = Path.Combine(Root, "conformance");
+
+    internal static string ManifestPath { get; } =
+        Path.Combine(ConformanceDir, "scenarios", "manifest.json");
+
+    /// <summary>Gets a value indicating whether the conformance submodule is checked out.</summary>
+    internal static bool Present => File.Exists(ManifestPath);
+
+    internal static IReadOnlyList<ManifestEntry> Manifest => LazyManifest.Value;
+
+    internal static bool InCi =>
+        string.Equals(
+            Environment.GetEnvironmentVariable("CI"),
+            "true",
+            StringComparison.OrdinalIgnoreCase
+        );
+
+    private static string ContractPath(string file) =>
+        Path.Combine(Root, "conformance", "contract", file);
+
+    private static string FindRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "AlsoAsked.slnx")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            "The repository root (AlsoAsked.slnx) isn't above the test binaries."
+        );
+    }
+
+    private static IReadOnlyList<ManifestEntry> LoadManifest()
+    {
+        var root = JsonUtil.ReadFile(ManifestPath);
+        var entries = new List<ManifestEntry>();
+        foreach (var item in root.At("scenarios").Items())
+        {
+            var cases = item.At("cases")
+                .Items()
+                .Select(c => new ManifestCase(
+                    c.At("name").Str()!,
+                    c.Has("onlyFor") ? c.At("onlyFor").Strings().ToList() : null,
+                    c.At("requires").Str()
+                ))
+                .ToList();
+            entries.Add(
+                new ManifestEntry(
+                    item.At("id").Str()!,
+                    item.At("file").Str()!,
+                    item.At("tags").Strings().ToList(),
+                    item.Has("onlyFor") ? item.At("onlyFor").Strings().ToList() : null,
+                    cases
+                )
+            );
+        }
+
+        return entries;
+    }
+
+    private static Dictionary<string, string> LoadSymbols()
+    {
+        var names = JsonUtil.ReadFile(Path.Combine(ConformanceDir, "contract", "names.json"));
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in names.At("rows").Items())
+        {
+            var cell = row.At("cells").At(Language);
+            if (cell.At("symbol").Str() is { } symbol)
+            {
+                map[row.At("id").Str()!] = symbol.Split('.').Last();
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>Counts the expanded scenario files on disk.</summary>
+    internal static int ExpandedScenarioFiles()
+    {
+        var directory = Path.Combine(ConformanceDir, "scenarios", "expanded");
+        return Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories).Count()
+            : 0;
+    }
+
+    internal static bool AppliesToLanguage(IReadOnlyList<string>? onlyFor) =>
+        onlyFor is null || onlyFor.Contains(Language);
+
+    /// <summary>Reports whether the runtime meets a case's <c>requires</c> condition.</summary>
+    internal static bool RuntimeMeets(string requirement) =>
+        !(
+            requirement.Contains("zstd", StringComparison.OrdinalIgnoreCase)
+            || requirement.Contains("brotli", StringComparison.OrdinalIgnoreCase)
+        );
+
+    [GeneratedRegex(@"\{([A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}")]
+    private static partial Regex Placeholder();
+
+    /// <summary>Fills a message part's <c>{concept}</c> and <c>{call.name}</c> placeholders from this SDK's names.</summary>
+    internal static string Fill(string text, IReadOnlyDictionary<string, string> values) =>
+        Placeholder()
+            .Replace(text, match =>
+            {
+                var name = match.Groups[1].Value;
+                if (values.TryGetValue(name, out var given))
+                {
+                    return given;
+                }
+
+                if (name.StartsWith("call.", StringComparison.Ordinal))
+                {
+                    var form = ErrorsData
+                        .Value.At("callForms")
+                        .At(name.Substring(5))
+                        .At(Language)
+                        .Str();
+                    if (form is not null)
+                    {
+                        return Fill(form, values);
+                    }
+                }
+
+                return Symbols.Value.TryGetValue(name, out var symbol) ? symbol : match.Value;
+            });
+
+    /// <summary>Merges one case over a scenario, as the mock server's <c>merge_case</c> does.</summary>
+    private static JsonObject MergeCase(JsonObject scenario, JsonNode? caseData)
+    {
+        var merged = (JsonObject)scenario.DeepClone();
+        merged.Remove("cases");
+        if (caseData.Has("client"))
+        {
+            var client = new JsonObject();
+            foreach (var (key, value) in scenario.At("client").Entries())
+            {
+                client[key] = value.Clone();
+            }
+
+            foreach (var (key, value) in caseData.At("client").Entries())
+            {
+                client[key] = value.Clone();
+            }
+
+            merged["client"] = client;
+        }
+
+        foreach (var key in new[] { "exchanges", "expect", "onlyFor" })
+        {
+            if (caseData.Has(key))
+            {
+                merged[key] = caseData.At(key).Clone();
+            }
+        }
+
+        return merged;
+    }
+
+    internal static JsonObject LoadScenario(string id, string? caseName)
+    {
+        var entry = Manifest.FirstOrDefault(item => item.Id == id)
+            ?? throw new InvalidOperationException($"no scenario {id}");
+        var scenario = (JsonObject)JsonUtil.ReadFile(Path.Combine(ConformanceDir, entry.File))!;
+        return caseName is null ? scenario : MergeCase(scenario, scenario.At("cases").At(caseName));
+    }
+
+    internal static JsonNode LoadVector(string name) =>
+        JsonUtil.ReadFile(Path.Combine(ConformanceDir, "webhooks", "vectors", name + ".json"))!;
+
+    internal static double ParseTime(string value) =>
+        DateTimeOffset
+            .Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)
+            .ToUnixTimeMilliseconds() / 1000d;
+
+    internal static string ApiKeyOf(JsonNode? scenario)
+    {
+        var client = scenario.At("client");
+        var value = client.At("apiKey").Str() ?? client.At("env").At("ALSOASKED_API_KEY").Str();
+        return value switch
+        {
+            "$sandboxKey" => "aa-sandbox-conformance0000000000000000000000000000",
+            "$liveKey" => "aa-live-conformance0000000000000000000000000000",
+            null => string.Empty,
+            _ => value,
+        };
+    }
+
+    /// <summary>The synthetic webhook signing keys of the vectors: SHA-384 of a fixed sentence.</summary>
+    internal static string SyntheticKey(int index)
+    {
+        var bytes = Encoding.UTF8.GetBytes(
+            $"also-asked-sdk-conformance synthetic webhook signing key {index}"
+        );
+        return Convert.ToHexStringLower(SHA384.HashData(bytes));
+    }
+
+    /// <summary>The bytes of a scripted reply's body.</summary>
+    internal static byte[] ReplyBody(JsonNode? reply)
+    {
+        var body = reply.At("body");
+        if (body is null)
+        {
+            return [];
+        }
+
+        if (body.Has("json"))
+        {
+            return Encoding.UTF8.GetBytes(body.At("json").Compact());
+        }
+
+        if (body.Has("text"))
+        {
+            return Encoding.UTF8.GetBytes(body.At("text").Str() ?? string.Empty);
+        }
+
+        if (body.Has("file"))
+        {
+            return ReadBodyFile(body.At("file").Str()!);
+        }
+
+        var generated = body.At("generated");
+        var kind = generated.At("kind").Str();
+        if (kind == "search")
+        {
+            return GeneratedSearch(
+                (int)(generated.At("terms").Num() ?? 1),
+                (int)(generated.At("depth").Num() ?? 2)
+            );
+        }
+
+        var size = (int)(generated.At("bytes").Num() ?? 0);
+        if (kind == "filler-html")
+        {
+            var text =
+                "<html><body>"
+                + string.Concat(Enumerable.Repeat("<p>Bad gateway.</p>", (size / 19) + 1));
+            return Encoding.UTF8.GetBytes(text.Substring(0, size));
+        }
+
+        return Enumerable.Repeat((byte)'x', size).ToArray();
+    }
+
+    /// <summary>Reads a file under <c>scenarios/</c>; a <c>.b64</c> file holds base64 of the bytes.</summary>
+    internal static byte[] ReadBodyFile(string relative)
+    {
+        var path = Path.Combine(ConformanceDir, "scenarios", relative);
+        return relative.EndsWith(".b64", StringComparison.Ordinal)
+            ? Convert.FromBase64String(File.ReadAllText(path).Trim())
+            : File.ReadAllBytes(path);
+    }
+
+    private static JsonObject GeneratedResult(int[] position, int level, int depth)
+    {
+        var children = new JsonArray();
+        if (level < depth)
+        {
+            for (var index = 1; index <= 3; index++)
+            {
+                children.Add(GeneratedResult([.. position, index], level + 1, depth));
+            }
+        }
+
+        var positions = new JsonArray();
+        foreach (var part in position)
+        {
+            positions.Add(part);
+        }
+
+        return new JsonObject
+        {
+            ["question"] = $"Generated question at {string.Join('.', position)}?",
+            ["position"] = positions,
+            ["answer_excerpt"] = new string('x', 100),
+            ["answer_href"] = $"https://example.com/{string.Join('/', position)}",
+            ["answer_page_title"] = "Example",
+            ["ai_overview"] = false,
+            ["ai_overview_hrefs"] = new JsonArray(),
+            ["ai_overview_page_titles"] = new JsonArray(),
+            ["results"] = children,
+        };
+    }
+
+    private static byte[] GeneratedSearch(int terms, int depth)
+    {
+        var queries = new JsonArray();
+        for (var index = 0; index < terms; index++)
+        {
+            queries.Add(
+                new JsonObject
+                {
+                    ["term"] = $"generated term {index}",
+                    ["status"] = "success",
+                    ["language_fallback"] = false,
+                    ["region_fallback"] = false,
+                    ["results"] = new JsonArray(GeneratedResult([1], 1, depth)),
+                }
+            );
+        }
+
+        var search = new JsonObject
+        {
+            ["id"] = "9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba",
+            ["language"] = "en",
+            ["region"] = "gb",
+            ["latitude"] = 51.5072,
+            ["longitude"] = -0.1276,
+            ["status"] = "success",
+            ["deleted"] = false,
+            ["depth"] = depth,
+            ["cached"] = false,
+            ["created_at"] = "2023-01-01T00:00:00+00:00",
+            ["updated_at"] = "2023-01-01T00:00:00+00:00",
+            ["cached_at"] = null,
+            ["queries"] = queries,
+        };
+        return Encoding.UTF8.GetBytes(search.ToJsonString());
+    }
+}

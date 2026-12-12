@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using AlsoAsked.Internal.Configuration;
+using Xunit;
+
+namespace AlsoAsked.Tests;
+
+/// <summary><see cref="AlsoAskedClient.FromEnvironmentVariables(AlsoAskedClientOptions?)"/> with a fake environment reader.</summary>
+public sealed class FromEnvironmentVariablesTests
+{
+    private const string Key = "aa-sandbox-ENVKEYMARKER0000000000000000000000000";
+
+    private static AlsoAskedClient Create(
+        Dictionary<string, string?> environment,
+        AlsoAskedClientOptions? options = null,
+        Action<ClientConfig>? observe = null
+    )
+    {
+        var seams = new Seams { ObserveConfig = observe };
+        return AlsoAskedClient.FromEnvironmentVariables(options, seams, name =>
+            environment.GetValueOrDefault(name)
+        );
+    }
+
+    [Fact]
+    public void TheKeyComesFromTheEnvironment()
+    {
+        ClientConfig? seen = null;
+        using var client = Create(new() { ["ALSOASKED_API_KEY"] = Key }, observe: config =>
+            seen = config
+        );
+
+        Assert.Equal(ApiEnvironment.Sandbox, client.Environment);
+        Assert.Equal("https://sandbox.alsoaskedapi.com/v1.1", seen!.BaseUrl);
+        Assert.Equal(Key, seen.ApiKey);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void AMissingOrEmptyKeyIsAConfigurationError(string? key)
+    {
+        var error = Assert.Throws<ConfigurationException>(() =>
+            Create(new() { ["ALSOASKED_API_KEY"] = key })
+        );
+
+        Assert.Contains("ALSOASKED_API_KEY", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBaseUrlComesFromTheEnvironmentAndTheOptionWins()
+    {
+        ClientConfig? seen = null;
+        var environment = new Dictionary<string, string?>
+        {
+            ["ALSOASKED_API_KEY"] = Key,
+            ["ALSOASKED_BASE_URL"] = "https://env.example.test/v1.1",
+        };
+
+        using var fromEnvironment = Create(environment, observe: config => seen = config);
+        Assert.Equal("https://env.example.test/v1.1", seen!.BaseUrl);
+
+        using var fromOption = Create(
+            environment,
+            new AlsoAskedClientOptions { BaseUrl = new Uri("https://option.example.test/v1.1") },
+            config => seen = config
+        );
+        Assert.Equal("https://option.example.test/v1.1", seen.BaseUrl);
+    }
+
+    [Fact]
+    public void AnEmptyBaseUrlIsTheDefault()
+    {
+        ClientConfig? seen = null;
+
+        using var client = Create(
+            new() { ["ALSOASKED_API_KEY"] = Key, ["ALSOASKED_BASE_URL"] = string.Empty },
+            observe: config => seen = config
+        );
+
+        Assert.Equal("https://sandbox.alsoaskedapi.com/v1.1", seen!.BaseUrl);
+    }
+
+    [Fact]
+    public void ABaseUrlThatIsNotAUrlIsAConfigurationErrorThatDoesNotQuoteTheKey()
+    {
+        var error = Assert.Throws<ConfigurationException>(() =>
+            Create(new() { ["ALSOASKED_API_KEY"] = Key, ["ALSOASKED_BASE_URL"] = "not a url" })
+        );
+
+        Assert.DoesNotContain(Key, error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOptionsAreKeptAndTheCallersObjectIsNotChanged()
+    {
+        var options = new AlsoAskedClientOptions { MaxRetries = 5, UserAgentSuffix = "tests/1.0" };
+        ClientConfig? seen = null;
+        var environment = new Dictionary<string, string?>
+        {
+            ["ALSOASKED_API_KEY"] = Key,
+            ["ALSOASKED_BASE_URL"] = "https://env.example.test/v1.1",
+        };
+
+        using var client = Create(environment, options, config => seen = config);
+
+        Assert.Equal(5, seen!.MaxRetries);
+        Assert.EndsWith("tests/1.0", seen.UserAgent, StringComparison.Ordinal);
+        Assert.Null(options.BaseUrl);
+    }
+
+    [Fact]
+    public void ThePublicFormReadsTheProcessEnvironment()
+    {
+        var before = Environment.GetEnvironmentVariable("ALSOASKED_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", null);
+            Assert.Throws<ConfigurationException>(() => AlsoAskedClient.FromEnvironmentVariables());
+            Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", Key);
+            using var client = AlsoAskedClient.FromEnvironmentVariables();
+            Assert.Equal(ApiEnvironment.Sandbox, client.Environment);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", before);
+        }
+    }
+}

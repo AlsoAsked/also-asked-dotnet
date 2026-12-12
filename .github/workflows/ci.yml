@@ -59,6 +59,8 @@ jobs:
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise run lint
+      - name: Docs check
+        run: mise run docs:check
   test:
     name: test
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i

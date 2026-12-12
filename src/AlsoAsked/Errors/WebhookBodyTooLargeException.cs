@@ -9,5 +9,5 @@ public sealed class WebhookBodyTooLargeException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets the cap, in bytes, that the body exceeded.</summary>
-    public long MaxBodyBytes { get; internal init; }
+    public long MaxBodyBytes { get; internal set; }
 }

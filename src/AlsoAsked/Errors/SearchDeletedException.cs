@@ -9,5 +9,5 @@ public sealed class SearchDeletedException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets the idempotency key the call sent, or <see langword="null"/> for calls that send none.</summary>
-    public string? IdempotencyKey { get; internal init; }
+    public string? IdempotencyKey { get; internal set; }
 }

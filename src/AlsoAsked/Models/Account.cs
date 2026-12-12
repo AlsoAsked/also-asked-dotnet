@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace AlsoAsked;
 
@@ -39,5 +40,6 @@ public sealed class Account
 
     /// <summary>Returns the account ID and plan, never the name or email address.</summary>
     /// <returns>The text.</returns>
-    public override string ToString() => throw new NotImplementedException();
+    public override string ToString() =>
+        string.Format(CultureInfo.InvariantCulture, "Account {0} ({1})", Id, PlanType);
 }

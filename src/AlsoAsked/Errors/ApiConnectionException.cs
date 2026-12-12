@@ -10,14 +10,14 @@ public class ApiConnectionException : AlsoAskedException
         : base(message, innerException) { }
 
     /// <summary>Gets every request ID seen, in order.</summary>
-    public IReadOnlyList<string> RequestIds { get; internal init; } = [];
+    public IReadOnlyList<string> RequestIds { get; internal set; } = [];
 
     /// <summary>Gets every Ray ID seen, in order.</summary>
-    public IReadOnlyList<string> RayIds { get; internal init; } = [];
+    public IReadOnlyList<string> RayIds { get; internal set; } = [];
 
     /// <summary>Gets the number of attempts sent.</summary>
-    public int Attempts { get; internal init; }
+    public int Attempts { get; internal set; }
 
     /// <summary>Gets the idempotency key the call sent, or <see langword="null"/> for calls that send none.</summary>
-    public string? IdempotencyKey { get; internal init; }
+    public string? IdempotencyKey { get; internal set; }
 }

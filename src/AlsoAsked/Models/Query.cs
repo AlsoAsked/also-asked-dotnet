@@ -24,9 +24,9 @@ public sealed class Query
     public IReadOnlyList<Result> Results { get; internal init; } = [];
 
     /// <summary>Gets whether <see cref="Status"/> is <see cref="QueryStatus.Success"/>. It doesn't mean there is at least one result.</summary>
-    public bool IsSuccess => throw new NotImplementedException();
+    public bool IsSuccess => string.Equals(Status, QueryStatus.Success, StringComparison.Ordinal);
 
     /// <summary>Returns every result of this query, depth first in pre-order, so one loop prints every question.</summary>
     /// <returns>The results.</returns>
-    public IEnumerable<Result> ResultsDepthFirst() => throw new NotImplementedException();
+    public IEnumerable<Result> ResultsDepthFirst() => Result.Flatten(Results);
 }

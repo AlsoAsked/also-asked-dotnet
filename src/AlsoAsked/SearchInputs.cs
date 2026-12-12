@@ -18,7 +18,8 @@ public sealed class SearchInputs
     public IReadOnlyList<string> Terms { get; }
 
     /// <summary>
-    /// Gets a copy of the options as sent, with <see cref="SearchOptions.IdempotencyKey"/> set to the key used.
+    /// Gets a copy of the options as sent, without <see cref="SearchOptions.IdempotencyKey"/>: the key is the
+    /// exception's own <see cref="SearchOutcomeUnknownException.IdempotencyKey"/>.
     /// </summary>
     public SearchOptions Options { get; }
 }

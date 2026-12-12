@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace AlsoAsked;
@@ -37,5 +36,17 @@ public sealed class Result
 
     /// <summary>Returns this result and every result below it, depth first in pre-order, so one loop prints every question.</summary>
     /// <returns>The results.</returns>
-    public IEnumerable<Result> ResultsDepthFirst() => throw new NotImplementedException();
+    public IEnumerable<Result> ResultsDepthFirst() => Flatten(Results);
+
+    internal static IEnumerable<Result> Flatten(IReadOnlyList<Result> results)
+    {
+        foreach (var result in results)
+        {
+            yield return result;
+            foreach (var descendant in result.ResultsDepthFirst())
+            {
+                yield return descendant;
+            }
+        }
+    }
 }

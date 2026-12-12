@@ -7,6 +7,11 @@
   <PropertyGroup>
     <TargetFramework>net481</TargetFramework>
     <DefineConstants>$(DefineConstants);ALSOASKED_NETSTANDARD_BUILD;ALSOASKED_NET481</DefineConstants>
+    <!-- No lock file: on Windows the restore infers the win-x86 runtime identifier and doesn't add the reference
+         assemblies package that Linux adds, so one lock file can't hold on both. Versions still come from
+         Directory.Packages.props. -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

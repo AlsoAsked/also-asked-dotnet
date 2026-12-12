@@ -250,3 +250,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   body can grow to) with `InvalidArgumentException("maxBodyBytes")` before reading, instead of failing with an
   `IOException` ("Stream was too long") at 2 GiB that a handler would answer with a 500; the doc comments say so
   (review 11, finding 4).
+- The client's own API key is replaced with `[redacted]` in text that came from the server: the error message (typed,
+  untyped, redirect, decode failure and the messages that carry request IDs), `BodyExcerpt`, `ContentType` and
+  `Location`; the excerpt is scrubbed on a window wide enough that a key cut by its end lies after the excerpt.
+  SECURITY.md says that the exception text of a caller's own handler is not scrubbed (review 11, finding 5).

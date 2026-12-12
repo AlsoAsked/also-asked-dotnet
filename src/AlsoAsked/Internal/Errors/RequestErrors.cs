@@ -14,8 +14,16 @@ namespace AlsoAsked.Internal.Errors;
 internal sealed class RequestErrors
 {
     private readonly Func<DateTimeOffset> now;
+    private readonly string apiKey;
 
-    internal RequestErrors(Func<DateTimeOffset> now) => this.now = now;
+    internal RequestErrors(Func<DateTimeOffset> now, string apiKey)
+    {
+        this.now = now;
+        this.apiKey = apiKey;
+    }
+
+    /// <summary>Replaces the client's own API key in text that came from outside the SDK.</summary>
+    private string Scrub(string text) => Messages.Scrub(text, apiKey);
 
     /// <summary>Returns the response's metadata, with the search's key and whether the server replayed it.</summary>
     internal static ResponseMeta MetaOf(Reply reply, string? key) =>
@@ -59,6 +67,7 @@ internal sealed class RequestErrors
             (typedMessage ?? UntypedMessage(reply, body, retryAfter))
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
             + Messages.RequestSuffix(identity, now());
+        message = Scrub(message);
         exchange.SearchState?.RememberResponse(meta, identity);
         var detail = new ApiDetail(
             new ErrorContext(meta, retryAfter, exchange.SearchId, retryable),
@@ -70,8 +79,8 @@ internal sealed class RequestErrors
             ),
             reply.Status,
             bodyType,
-            bodyType is null ? reply.Header("Content-Type") : null,
-            bodyType is null ? Messages.BodyExcerpt(reply.Body) : null,
+            bodyType is null ? ScrubOrNull(reply.Header("Content-Type")) : null,
+            bodyType is null ? Messages.BodyExcerpt(reply.Body, apiKey) : null,
             spec.IteratorPage
         );
         var error = Create(known, message, detail, reply, body);
@@ -92,9 +101,11 @@ internal sealed class RequestErrors
     {
         var spec = exchange.Spec;
         var identity = detail.Identity ?? exchange.Identity();
-        var message = reply.IsRedirect
-            ? Messages.Redirect(reply, identity, now())
-            : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now());
+        var message = Scrub(
+            reply.IsRedirect
+                ? Messages.Redirect(reply, identity, now())
+                : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now())
+        );
         return new UnexpectedResponseException(
             message,
             new ErrorContext(
@@ -109,9 +120,9 @@ internal sealed class RequestErrors
                 spec.MetaIdempotencyKey
             ),
             reply.Status,
-            reply.Header("Content-Type"),
-            Messages.BodyExcerpt(reply.Body),
-            reply.Header("Location"),
+            ScrubOrNull(reply.Header("Content-Type")),
+            Messages.BodyExcerpt(reply.Body, apiKey),
+            ScrubOrNull(reply.Header("Location")),
             detail.Cause
         );
     }
@@ -155,7 +166,7 @@ internal sealed class RequestErrors
         }
 
         return new ApiTimeoutException(
-            Messages.Deadline(exchange.Identity(), now()),
+            Scrub(Messages.Deadline(exchange.Identity(), now())),
             new ErrorContext(null, null, null, retryable: true),
             new RequestHistory(
                 [.. exchange.RequestIds],
@@ -172,7 +183,7 @@ internal sealed class RequestErrors
         var spec = exchange.Spec;
         var reply = sent.Kind == SentKind.Partial ? sent.Reply : null;
         var meta = reply is null ? null : MetaOf(reply, spec.MetaIdempotencyKey);
-        var message = Messages.Connection(sent.TimedOut, exchange.Identity(), now());
+        var message = Scrub(Messages.Connection(sent.TimedOut, exchange.Identity(), now()));
         var context = new ErrorContext(meta, null, exchange.SearchId, retryable: true);
         var history = new RequestHistory(
             [.. exchange.RequestIds],
@@ -198,13 +209,15 @@ internal sealed class RequestErrors
     {
         var who = identity ?? exchange.Identity();
         var state = pending.State;
-        var message = Messages.OutcomeUnknown(
-            pending.Key,
-            state.FirstSentAt,
-            state.ConflictBudgetExhausted,
-            exchange.AttemptNumber,
-            who,
-            now()
+        var message = Scrub(
+            Messages.OutcomeUnknown(
+                pending.Key,
+                state.FirstSentAt,
+                state.ConflictBudgetExhausted,
+                exchange.AttemptNumber,
+                who,
+                now()
+            )
         );
         return new SearchOutcomeUnknownException(
             message,
@@ -232,7 +245,7 @@ internal sealed class RequestErrors
         double? retryAfter
     ) =>
         new(
-            Messages.WaitTimeout(searchId, identity, now()),
+            Scrub(Messages.WaitTimeout(searchId, identity, now())),
             new ErrorContext(meta, retryAfter, searchId),
             lastSearch,
             key
@@ -247,7 +260,7 @@ internal sealed class RequestErrors
         bool whileWaiting
     ) =>
         new(
-            Messages.Deleted(searchId, identity, whileWaiting, now()),
+            Scrub(Messages.Deleted(searchId, identity, whileWaiting, now())),
             new ErrorContext(meta, null, searchId),
             key
         );
@@ -311,6 +324,8 @@ internal sealed class RequestErrors
             ? new RateLimitException(message, detail)
             : new ApiException(message, detail);
     }
+
+    private string? ScrubOrNull(string? text) => text is null ? null : Scrub(text);
 
     private static string Seconds(double milliseconds) =>
         Math.Ceiling(milliseconds / 1000).ToString("0", CultureInfo.InvariantCulture);

@@ -4,6 +4,7 @@
 // ALSOASKED_NET481).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace System.Runtime.CompilerServices
 {
@@ -14,6 +15,11 @@ namespace AlsoAsked.Tests
 {
     internal static class NetFramework
     {
+        internal static IOrderedEnumerable<T> Order<T>(
+            this IEnumerable<T> source,
+            IComparer<T> comparer
+        ) => source.OrderBy(item => item, comparer);
+
         internal static bool Contains(
             this string text,
             string value,

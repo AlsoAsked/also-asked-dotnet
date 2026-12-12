@@ -8,10 +8,12 @@ namespace AlsoAsked;
 /// </summary>
 public sealed class SearchInputs
 {
+    private readonly SearchOptions options;
+
     internal SearchInputs(IReadOnlyList<string> terms, SearchOptions options)
     {
         Terms = terms;
-        Options = options;
+        this.options = options;
     }
 
     /// <summary>Gets the terms as sent, in order.</summary>
@@ -19,7 +21,8 @@ public sealed class SearchInputs
 
     /// <summary>
     /// Gets a copy of the options as sent, without <see cref="SearchOptions.IdempotencyKey"/>: the key is the
-    /// exception's own <see cref="SearchOutcomeUnknownException.IdempotencyKey"/>.
+    /// exception's own <see cref="SearchOutcomeUnknownException.IdempotencyKey"/>. Each get returns a new copy, so
+    /// changing it leaves these inputs as they were.
     /// </summary>
-    public SearchOptions Options { get; }
+    public SearchOptions Options => options.CopyWithoutKey();
 }

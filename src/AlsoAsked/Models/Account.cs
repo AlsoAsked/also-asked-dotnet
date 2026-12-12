@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace AlsoAsked;
 
@@ -36,6 +37,7 @@ public sealed class Account
     public DateTimeOffset RegisteredAt { get; internal init; }
 
     /// <summary>Gets the response metadata of the call that returned the account.</summary>
+    [JsonIgnore]
     public ResponseMeta Meta { get; internal init; } = null!;
 
     /// <summary>Returns the account ID and plan, never the name or email address.</summary>

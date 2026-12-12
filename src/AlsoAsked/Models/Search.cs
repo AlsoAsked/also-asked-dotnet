@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace AlsoAsked;
 
@@ -45,6 +46,7 @@ public sealed class Search
     public IReadOnlyList<Query> Queries { get; internal init; } = [];
 
     /// <summary>Gets the response metadata, or <see langword="null"/> for a search parsed from a webhook event.</summary>
+    [JsonIgnore]
     public ResponseMeta? Meta { get; internal init; }
 
     /// <summary>Gets whether the search is complete: its status is success, no results or error, or, for a status this version doesn't know, the server sent its queries.</summary>

@@ -69,18 +69,7 @@ internal static class SearchFlow
 
     /// <summary>Copies the options the caller passed, without the idempotency key, for the error that carries them.</summary>
     internal static SearchInputs InputsOf(IReadOnlyList<string> terms, SearchOptions options) =>
-        new(
-            terms,
-            new SearchOptions
-            {
-                Language = options.Language,
-                Region = options.Region,
-                Depth = options.Depth,
-                Fresh = options.Fresh,
-                NotifyWebhooks = options.NotifyWebhooks,
-                Coordinates = options.Coordinates,
-            }
-        );
+        new(terms, options.CopyWithoutKey());
 
     /// <summary>
     /// Decides whether a POST asks for an asynchronous search: whenever a limit it can read is below the server's

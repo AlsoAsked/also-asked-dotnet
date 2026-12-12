@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlsoAsked.Internal.Requests;
 
@@ -17,4 +18,18 @@ internal sealed class RequestIdentity
     internal DateTimeOffset? LastResponseAt { get; init; }
 
     internal DateTimeOffset? LastAttemptAt { get; init; }
+
+    /// <summary>Returns the identity with its server-supplied IDs passed through <paramref name="scrub"/>.</summary>
+    /// <param name="scrub">Removes the client's API key from text.</param>
+    /// <returns>The scrubbed identity.</returns>
+    internal RequestIdentity Scrubbed(Func<string, string> scrub) =>
+        new()
+        {
+            RequestIds = [.. RequestIds.Select(scrub)],
+            RayIds = [.. RayIds.Select(scrub)],
+            Method = Method,
+            Path = Path,
+            LastResponseAt = LastResponseAt,
+            LastAttemptAt = LastAttemptAt,
+        };
 }

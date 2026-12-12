@@ -243,6 +243,48 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task ARateLimitOfAnIteratorRequestCarriesItsPageAndKeepsItsStackTrace()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(Exchange("GET", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]")),
+            options => options.MaxRetryWait = TimeSpan.Zero
+        );
+
+        var error = await Assert.ThrowsAsync<RateLimitException>(async () =>
+        {
+            await foreach (
+                var item in scripted.Client.IterateSearchesAsync(
+                    page: 3,
+                    cancellationToken: TestContext.Current.CancellationToken
+                )
+            )
+            {
+                Assert.NotNull(item);
+            }
+        });
+
+        Assert.Equal(3, error.Page);
+        Assert.Contains("RetryLoop", error.StackTrace, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARateLimitOfAPlainListCallHasNoPage()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(Exchange("GET", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]")),
+            options => options.MaxRetryWait = TimeSpan.Zero
+        );
+
+        var error = await Assert.ThrowsAsync<RateLimitException>(() =>
+            scripted.Client.ListSearchesAsync(3, 10, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Null(error.Page);
+    }
+
+    [Fact]
     public async Task ARedirectWithinTheSameHostIsNotTheOtherHostMessage()
     {
         var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)

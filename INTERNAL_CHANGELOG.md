@@ -223,3 +223,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `examples/Directory.Packages.props` (and the runtime dependencies) to the newest version past the 7-day cooldown in
   the temporary copy, regenerates the lock files and runs the examples and the over-limit delivery; deleting lock files
   alone restored the same graph (fix check R4).
+- A `RateLimitException` from `IterateSearchesAsync` carries its page from where it is built: the iterator's requests
+  pass the page through the request spec into `ApiDetail`, so the iterator rethrows the original exception with its
+  stack trace instead of building a copy, and `RateLimitException.WithPage` and its private copy of the detail are
+  gone (fix check R5). Tests cover the iterator's page and a plain list call's missing one.

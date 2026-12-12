@@ -71,7 +71,8 @@ internal sealed class RequestErrors
             reply.Status,
             bodyType,
             bodyType is null ? reply.Header("Content-Type") : null,
-            bodyType is null ? Messages.BodyExcerpt(reply.Body) : null
+            bodyType is null ? Messages.BodyExcerpt(reply.Body) : null,
+            spec.IteratorPage
         );
         var error = Create(known, message, detail, reply, body);
         if (pending is not null && known is not { ProvesNoSearch: true })

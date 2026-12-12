@@ -270,3 +270,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   key (a mock's `k`) leaves `PerformSearchAsync(... IdempotencyKey = ...)` intact; the status string that decides the
   error class is read before scrubbing. The excerpt takes its window from a bound that holds the first 500 code points
   of the scrubbed text plus one more key length, so a body of repeated keys leaves no part of one in it.
+- `AlsoAskedException.ToString()` replaces the client's own API key with `[redacted]`, the cause chain included
+  (fix check 11-5): the error builders hand each exception a scrubbing function in its `ErrorContext`, held in a private
+  field that no property, serialisation or message exposes, so a handler of the caller's that quotes the request
+  headers can't put the key in a log through the exception. A key under eight characters is left alone, because it
+  would mangle the SDK's own text. The server-text scrub also covers the `Allow` header, the field errors and the
+  `ErrorType` string. `PublicAPI.Unshipped.txt` gains the `ToString` override.

@@ -51,6 +51,8 @@ release run compares the package on nuget.org with the attested build.
 
 The SDK never puts your API key in an error message, a `ToString()` or a log line. If the server, a proxy or a
 firewall page quotes the key in a response, the SDK replaces it with `[redacted]` in the error message and in
-`BodyExcerpt`. It can't scrub text it doesn't build: an exception thrown by your own `HttpClient` handler (a
-`DelegatingHandler` that quotes the request headers, say) is kept as the `InnerException` as it is, so keep the key out
-of your handlers' exception text.
+`BodyExcerpt`. It can't scrub text it doesn't build, but the `ToString()` of every SDK exception, its cause chain
+included, replaces the key with `[redacted]` (for a key of 8 characters or more), so an exception thrown by your own
+`HttpClient` handler (a `DelegatingHandler` that quotes the request headers, say) can't put the key in a log through
+it. The text of that inner exception, read directly (`InnerException.Message`), is yours and is not scrubbed, so keep
+the key out of your handlers' exception text.

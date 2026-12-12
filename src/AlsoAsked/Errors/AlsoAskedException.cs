@@ -6,6 +6,8 @@ namespace AlsoAsked;
 /// <summary>The base of every exception this SDK throws.</summary>
 public class AlsoAskedException : Exception
 {
+    private readonly Func<string, string>? scrubber;
+
     internal AlsoAskedException(
         string message,
         ErrorContext? context = null,
@@ -20,6 +22,7 @@ public class AlsoAskedException : Exception
         RateLimit = context?.Meta?.RateLimit;
         RetryAfter = context?.RetryAfter;
         SearchId = context?.SearchId;
+        scrubber = context?.Scrubber;
     }
 
     /// <summary>Gets whether sending this exact call again is safe.</summary>
@@ -42,4 +45,17 @@ public class AlsoAskedException : Exception
 
     /// <summary>Gets the search ID when the call was waiting on a known search, or <see langword="null"/>.</summary>
     public string? SearchId { get; }
+
+    /// <summary>
+    /// Returns the exception as text, its cause chain included, with the client's own API key replaced by
+    /// <c>[redacted]</c>: a handler of yours that quotes the request headers in an exception can't put the key in a log
+    /// through this. A key shorter than 8 characters isn't replaced, and neither is the key in text you read from an
+    /// inner exception's own properties.
+    /// </summary>
+    /// <returns>The text.</returns>
+    public override string ToString()
+    {
+        var text = base.ToString();
+        return scrubber is null ? text : scrubber(text);
+    }
 }

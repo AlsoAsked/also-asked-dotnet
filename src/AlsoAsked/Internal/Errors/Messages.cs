@@ -11,6 +11,7 @@ namespace AlsoAsked.Internal.Errors;
 internal static class Messages
 {
     private const string RedactedKey = "[redacted]";
+    private const int MinimumScrubbedKeyLength = 8;
     private const double MillisecondsPerMinute = 60_000;
     private const double MillisecondsPerHour = 3_600_000;
 
@@ -27,6 +28,13 @@ internal static class Messages
         apiKey.Length == 0
             ? text
             : string.Join(RedactedKey, text.Split([apiKey], StringSplitOptions.None));
+
+    /// <summary>
+    /// Replaces the client's own API key in the text of an exception and its cause chain. A key shorter than eight
+    /// characters is left alone: it would mangle the SDK's own text, and no key the API issues is that short.
+    /// </summary>
+    internal static string ScrubException(string text, string apiKey) =>
+        apiKey.Length < MinimumScrubbedKeyLength ? text : Scrub(text, apiKey);
 
     /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement, without the API key.</summary>
     internal static string BodyExcerpt(byte[] body, string apiKey)

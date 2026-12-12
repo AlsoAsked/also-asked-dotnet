@@ -224,7 +224,7 @@ public static class Webhooks
     ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
     /// var app = builder.Build();
     ///
-    /// // Kestrel stops reading a body at 30,000,000 bytes; [RequestSizeLimit] raises it for this endpoint only.
+    /// // Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
     /// app.MapPost(
     ///     "/webhooks/alsoasked",
     ///     [RequestSizeLimit(1_073_741_824)]
@@ -361,7 +361,7 @@ public static class Webhooks
     ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
     /// var app = builder.Build();
     ///
-    /// // Kestrel stops reading a body at 30,000,000 bytes; [RequestSizeLimit] raises it for this endpoint only.
+    /// // Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
     /// app.MapPost(
     ///     "/webhooks/alsoasked",
     ///     [RequestSizeLimit(1_073_741_824)]

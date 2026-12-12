@@ -49,7 +49,7 @@ internal sealed class StubHandler : HttpMessageHandler
         );
         Requests.Add(seen);
         var response = await answer(seen, cancellationToken).ConfigureAwait(false);
-        response.RequestMessage = request;
+        response.RequestMessage ??= request;
         return response;
     }
 }

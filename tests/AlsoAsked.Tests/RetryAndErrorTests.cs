@@ -1,4 +1,8 @@
 using System;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using System.Threading.Tasks;
 using AlsoAsked.Tests.Support;
 using Xunit;
@@ -160,5 +164,81 @@ public sealed class RetryAndErrorTests
 
         Assert.Equal(SearchId, error.SearchId);
         Assert.NotNull(error.LastSearch);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnInjectedClientThatFollowedARedirectIsAnUnexpectedResponseAfterOneRequest(
+        bool bodyFails
+    )
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = bodyFails
+                    ? new FailingContent()
+                    : new StringContent("<html>landing</html>", Encoding.UTF8, "text/html"),
+                RequestMessage = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    "https://elsewhere.example/landing"
+                ),
+            };
+            return response;
+        });
+        using var client = TestClients.Create(handler, maxRetries: 2);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Single(handler.Requests);
+        Assert.Contains("elsewhere.example", error.Location, StringComparison.Ordinal);
+    }
+
+    private sealed class FailingContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            Task.CompletedTask;
+
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            Task.FromResult<Stream>(new ResetStream());
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
+    }
+
+    private sealed class ResetStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new IOException("The other host reset the connection.");
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
     }
 }

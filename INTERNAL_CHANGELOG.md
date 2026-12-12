@@ -280,3 +280,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   2xx for a malformed body, the environment check), not the `sign_webhook` region (fix check R4). The example of
   `Result.ResultsDepthFirst` stays the `get_search` region, the only one that lists its concept; it shows the call in
   a comment, and changing the region would change the README, the expected output and the docs pages for one line.
+- The factory test no longer waits a fixed 300 ms (a followed redirect would have reached the other host before the
+  call returned) and shares the README pipeline's settings with the `CustomHttpClient` example: the handler of
+  the tests' pipeline recycles connections as the README's does, and a test fails when the example's file lacks any
+  step the test's pipeline builds (fix check R5). Running the example itself isn't possible in the test projects,
+  which build for .NET Framework too and can't start another program from the repo.

@@ -1,13 +1,13 @@
 using System;
+using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
-#if !NET6_0_OR_GREATER
-using System.Collections;
-#endif
 
 namespace AlsoAsked.Internal.Http;
 
@@ -21,11 +21,14 @@ internal sealed class HttpClientTransport : IAttemptTransport
     // the runtime has it, and falls back to the parsed values where it doesn't (.NET Framework).
     private static readonly System.Reflection.PropertyInfo? NonValidatedProperty =
         typeof(HttpHeaders).GetProperty("NonValidated");
-
-    // The Key and Value properties of NonValidated's item type, looked up once. A trimmed app can lose these members;
-    // it then reads the parsed values below, which is the .NET Framework path.
-    private static System.Reflection.PropertyInfo[]? itemProperties;
 #endif
+
+    // The Key and Value properties of an item type, looked up once per type; null for a type that lacks them (a
+    // trimmed app can lose these members).
+    private static readonly ConcurrentDictionary<
+        Type,
+        System.Reflection.PropertyInfo[]?
+    > ItemProperties = new();
 
     internal HttpClientTransport(HttpClient client) => this.client = client;
 
@@ -137,21 +140,8 @@ internal sealed class HttpClientTransport : IAttemptTransport
             pairs.Add(new KeyValuePair<string, string>(header.Key, header.Value.ToString()));
         }
 #else
-        if (NonValidatedProperty?.GetValue(headers) is IEnumerable raw)
+        if (TryAddNonValidated(NonValidatedProperty?.GetValue(headers), pairs))
         {
-            foreach (var item in raw)
-            {
-                var type = item.GetType();
-                var properties = itemProperties ??= new[]
-                {
-                    type.GetProperty("Key")!,
-                    type.GetProperty("Value")!,
-                };
-                var key = (string)properties[0].GetValue(item)!;
-                var value = properties[1].GetValue(item)!.ToString();
-                pairs.Add(new KeyValuePair<string, string>(key, value ?? string.Empty));
-            }
-
             return;
         }
 
@@ -162,5 +152,64 @@ internal sealed class HttpClientTransport : IAttemptTransport
             );
         }
 #endif
+    }
+
+    /// <summary>
+    /// Adds the unparsed header values of a <c>NonValidated</c> collection by reflection. Returns false, adding
+    /// nothing, when the collection or its item type isn't what it expects, so the caller reads the parsed values.
+    /// </summary>
+    /// <param name="nonValidated">The value of the <c>HttpHeaders.NonValidated</c> property, or null.</param>
+    /// <param name="pairs">Receives the header names and values.</param>
+    /// <returns>Whether the collection was read.</returns>
+    [SuppressMessage(
+        "Trimming",
+        "IL2075:Unrecognized reflection pattern",
+        Justification = "A trimmed-away member makes the lookup return null, and the caller then reads the parsed values."
+    )]
+    internal static bool TryAddNonValidated(
+        object? nonValidated,
+        List<KeyValuePair<string, string>> pairs
+    )
+    {
+        if (nonValidated is not IEnumerable raw)
+        {
+            return false;
+        }
+
+        var found = new List<KeyValuePair<string, string>>();
+        foreach (var item in raw)
+        {
+            var itemType = item.GetType();
+            if (!ItemProperties.TryGetValue(itemType, out var properties))
+            {
+                properties =
+                    item.GetType().GetProperty("Key") is { } key
+                    && item.GetType().GetProperty("Value") is { } value
+                        ? [key, value]
+                        : null;
+                ItemProperties[itemType] = properties;
+            }
+
+            if (properties is null)
+            {
+                return false;
+            }
+
+            var name = properties[0].GetValue(item) as string;
+            if (name is null)
+            {
+                return false;
+            }
+
+            found.Add(
+                new KeyValuePair<string, string>(
+                    name,
+                    properties[1].GetValue(item)?.ToString() ?? string.Empty
+                )
+            );
+        }
+
+        pairs.AddRange(found);
+        return true;
     }
 }

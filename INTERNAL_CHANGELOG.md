@@ -240,3 +240,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   an existing example that lists their concept, and the type-level examples of `Webhooks` and `WebhookSigner` are
   gone. `DocCommentTests` derives its member list from `names.json`, so a helper without an example, or one whose
   example isn't a region listing its concept, fails.
+- A term with an unpaired UTF-16 surrogate is rejected with `InvalidArgumentException("terms")` before anything is
+  sent, because the JSON writer would have replaced it with U+FFFD and charged for a term the caller didn't send;
+  a valid pair passes unchanged (review 11, finding 2).

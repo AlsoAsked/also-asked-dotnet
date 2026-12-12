@@ -55,7 +55,7 @@ internal static class Arguments
         return key;
     }
 
-    /// <summary>Checks the terms: a non-empty list of strings.</summary>
+    /// <summary>Checks the terms: a non-empty list of strings, none with an unpaired surrogate (it would be sent as U+FFFD).</summary>
     internal static IReadOnlyList<string> Terms(IReadOnlyList<string>? terms)
     {
         if (terms is null || terms.Count == 0)
@@ -71,10 +71,39 @@ internal static class Arguments
                 throw Invalid(nameof(terms), "terms must be a non-empty list of strings.");
             }
 
+            if (HasUnpairedSurrogate(term))
+            {
+                throw Invalid(
+                    nameof(terms),
+                    "A term has an unpaired UTF-16 surrogate, which can't be sent as it is."
+                );
+            }
+
             copy.Add(term);
         }
 
         return copy;
+    }
+
+    private static bool HasUnpairedSurrogate(string text)
+    {
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (
+                char.IsHighSurrogate(text[index])
+                && index + 1 < text.Length
+                && char.IsLowSurrogate(text[index + 1])
+            )
+            {
+                index++;
+            }
+            else if (char.IsSurrogate(text[index]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Checks coordinates: a pair of finite numbers.</summary>

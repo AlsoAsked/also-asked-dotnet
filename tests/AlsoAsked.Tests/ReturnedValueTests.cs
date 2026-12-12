@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -72,5 +73,51 @@ public sealed class ReturnedValueTests
         Assert.NotSame(first, error.SearchInputs.Options);
         Assert.Null(error.SearchInputs.Options.IdempotencyKey);
         Assert.Equal(2, error.SearchInputs.Options.Depth);
+    }
+
+    // Built at run time: an attribute argument can't carry a lone surrogate.
+    public static TheoryData<string> UnpairedSurrogateTerms() =>
+        [
+            "broad beans " + (char)0xD800 + " x",
+            "broad beans " + (char)0xDC00 + " x",
+            "broad beans " + (char)0xD83D,
+            "" + (char)0xDE00 + (char)0xD83D,
+        ];
+
+    [Theory]
+    [MemberData(nameof(UnpairedSurrogateTerms))]
+    public async Task ATermWithAnUnpairedSurrogateIsRejectedAndNothingIsSent(string term)
+    {
+        var handler = new StubHandler(_ =>
+            TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
+        );
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
+            client.StartSearchAsync(
+                [term],
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal("terms", error.Argument);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ATermWithAValidSurrogatePairIsSentAsItIs()
+    {
+        var handler = new StubHandler(_ =>
+            TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
+        );
+        using var client = TestClients.Create(handler);
+
+        await client.StartSearchAsync(
+            ["beans \ud83d\ude00"],
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        using var sent = System.Text.Json.JsonDocument.Parse(handler.Requests.Single().Body);
+        Assert.Equal("beans \ud83d\ude00", sent.RootElement.GetProperty("terms")[0].GetString());
     }
 }

@@ -195,3 +195,14 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `WebhookSigner`: valid, tampered, stale, unsigned, other-environment and malformed. It is in `Examples.slnx`, and
   `tools/run_examples.py` runs it before the mock deliveries.
 - `mise run check` and the CI test job run the suite once, through `coverage` (Q29 of review 08).
+- The conformance submodule moves to contract-v1.1.22 (Q27 of review 08); `mise run fmt` changes nothing.
+- The runner reads `requires` on a scenario as well as on a case and decides the conditions of CONTRACT "Runners"
+  (`Corpus.RuntimeMeets`): the HTTP stack doesn't resend a request after a reset and gives the raw `Retry-After` text
+  everywhere except .NET Framework, and the default `HttpClient` follows redirects, so a case that needs it is
+  `not-applicable` with the condition as its reason. This replaces the skips: `conformance-skips-net481.json`, the
+  `requests/secrets-redaction#injected` entry (`conformance-skips.json` is `[]`) and the net481 branch of the runner
+  are gone, and `net481.yml` checks against `conformance-skips.json`. `RequirementTests` decides each condition for
+  both settings and compares the not-applicable cases of .NET and of .NET Framework with the expected lists.
+- An injected `HttpClient` that followed a redirect gets the contract's `UnexpectedResponseError.injectedRedirect`
+  message, naming both hosts and that the key went to the other one; a plain 3xx the client returned keeps "redirects
+  are never followed" (Q19 of review 08).

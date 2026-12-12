@@ -11,7 +11,11 @@ internal static class HttpHandlers
 #if ALSOASKED_NET481
         new HttpClientHandler { AllowAutoRedirect = false };
 #else
-        new SocketsHttpHandler { AllowAutoRedirect = false };
+        new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = System.TimeSpan.FromMinutes(2),
+        };
 #endif
 
     /// <summary>A handler that decodes gzip and deflate bodies itself and doesn't follow redirects.</summary>

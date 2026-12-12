@@ -98,7 +98,7 @@ public sealed class ReadmeHttpClientFactoryTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        // A followed redirect would have reached the other host before the call returned, so no wait is needed.
         Assert.Equal(1, api.Connections);
         Assert.Equal(0, other.Connections);
         Assert.Contains(
@@ -107,5 +107,35 @@ public sealed class ReadmeHttpClientFactoryTests
             StringComparison.Ordinal
         );
         Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTestsPipelineIsTheOneOfTheCustomHttpClientExample()
+    {
+        var path = System.IO.Path.Combine(
+            Conformance.Corpus.Root,
+            "examples",
+            "core",
+            "CustomHttpClient",
+            "Program.cs"
+        );
+        Assert.SkipUnless(System.IO.File.Exists(path), "The examples aren't checked out.");
+        var example = System.IO.File.ReadAllText(path);
+
+        // Each step of the pipeline above, as the README (and the example) writes it.
+        foreach (
+            var step in new[]
+            {
+                "AddHttpClient(\"alsoasked\")",
+                ".ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)",
+                "AllowAutoRedirect = false,",
+                "PooledConnectionLifetime = TimeSpan.FromMinutes(2),",
+                ".SetHandlerLifetime(Timeout.InfiniteTimeSpan)",
+                "new AlsoAskedClientOptions { HttpClient = http }",
+            }
+        )
+        {
+            Assert.Contains(step, example, StringComparison.Ordinal);
+        }
     }
 }

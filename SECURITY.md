@@ -18,9 +18,31 @@ Tell us what you found, how to reproduce it, and which version or commit it affe
 
 ## Supported versions
 
-Only the latest major version gets fixes. Version 1 targets the AlsoAsked API v1.1.
+Only the latest major version gets fixes. Version 1 targets the AlsoAsked API v1.1; this policy was last checked
+against the API's changelog on 2026-12-09.
+
+Semantic versioning applies from 1.0.0: a breaking change is a new major. Dropping a runtime that has reached its end
+of life is a minor release; .NET 10 is dropped after 2028-11-14, and .NET Framework 4.7.2 when Microsoft ends its
+support for it.
+
+A public name is deprecated only in a minor release, with `[Obsolete]` and a Deprecated entry in the CHANGELOG that
+names the replacement. It is removed only in a later major, at least six months after the deprecation.
 
 ## Verifying a release
 
-Releases will carry a build attestation that `gh attestation verify` checks; the command is added with the first
-release.
+Releases carry a GitHub build attestation. NuGet.org signs a package again when it is published, so check the package
+file attached to the GitHub release, not the one downloaded from nuget.org, with `gh attestation verify` (gh 2.102.0
+or later):
+
+```sh
+gh attestation verify AlsoAsked.1.0.0.nupkg \
+  --repo AlsoAsked/also-asked-dotnet \
+  --signer-workflow AlsoAsked/also-asked-dotnet/.github/workflows/release.yml \
+  --source-ref refs/tags/v1.0.0
+```
+
+Use the file and tag of the release you downloaded; `--source-ref` makes a package built from a branch or a rehearsal
+run fail the check.
+
+Builds run on AlsoAsked's own runners, so `--deny-self-hosted-runners` rejects them. The same-bytes check in the
+release run compares the package on nuget.org with the attested build.

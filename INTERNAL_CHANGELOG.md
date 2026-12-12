@@ -291,3 +291,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `releases.json` for 10.0 (fix check 11-3). A comment says why the key stays on the `dotnet nuget push` command line:
   the command takes it no other way short of storing it on disk, and the runner is ephemeral, the key short-lived and
   masked.
+- The handler example's comment says in one line that deliveries reach 250 MB, so Kestrel's limit is raised for the
+  endpoint and `VerifyAsync`'s 1 GiB cap stays, or valid events get a 413; the README snippet and the doc examples of
+  `VerifyAsync` carry the same line (the eval's `large-body` finding: models wrote their own cap just under Kestrel's
+  default).

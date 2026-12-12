@@ -279,15 +279,7 @@ internal sealed class RequestErrors
             return (meta, identity);
         }
 
-        var refined = new ResponseMeta
-        {
-            RequestId = meta.RequestId,
-            RayId = body.RayId,
-            Credits = meta.Credits,
-            RateLimit = meta.RateLimit,
-            IdempotencyKey = meta.IdempotencyKey,
-            Replayed = meta.Replayed,
-        };
+        var refined = meta.With(rayId: body.RayId);
         if (identity.RayIds.Count > 0)
         {
             return (refined, identity);

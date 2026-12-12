@@ -145,3 +145,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   bytes. `mise run memory-budget` for the 233.1 MB body: webhook (`Webhooks.VerifyAsync`, stream form) peak working set
   1785.8 MB in 1.61 s before and 783.2 MB in 1.29 s after; `GetSearchAsync` 925.2 MB in 0.88 s before and 937 to
   1030 MB in 0.85 s after (its path was not changed, and its peak moves between runs).
+- The public doc comments carry what plan 2.6 and 2.17 ask for (Q9 of review 08): an `<example>` on each operation and
+  helper, copied from the region of the matching `examples/core` program, and the worst-case blocking time under the
+  defaults (152, 167 and 252 seconds, 1200 for a whole call) on each method and on `MaxRetryWait`. `DocCommentTests`
+  recomputes the times from `defaults.json` as `conformance/tools/contract.py` does, and compares each example with its
+  region in the XML documentation file.

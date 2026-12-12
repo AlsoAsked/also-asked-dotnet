@@ -107,3 +107,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `ErrorContext` (response metadata, `Retry-After`, search ID, retryability), `RequestHistory` and `ApiDetail` carry it
   from the builders, so an error is complete when it exists and its properties are get-only. `RateLimitException.WithPage`
   replaces the `Page` assignment in the history iterator.
+- `Internal/Requests/Call.cs`, which held seven types, is split so each type has its own file (`RequestSpec.cs`,
+  `Exchange.cs`, `Outcome.cs`, `RequestIdentity.cs`; the search types together in `SearchState.cs`), and
+  `RequestSpec.IdempotencyKey` is two properties: `IdempotencyKeyHeader`, which only the POST /search builder sets and
+  the attempt sends, and `MetaIdempotencyKey`, which a search's POST and polls carry into the metadata and errors, so
+  the header no longer depends on the HTTP method (Q16 of review 08).

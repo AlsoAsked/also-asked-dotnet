@@ -84,7 +84,7 @@ internal sealed class RetryLoop
     }
 
     private static Outcome Done(Exchange exchange, Reply reply) =>
-        new(reply, RequestErrors.MetaOf(reply, exchange.Spec.IdempotencyKey), exchange);
+        new(reply, RequestErrors.MetaOf(reply, exchange.Spec.MetaIdempotencyKey), exchange);
 
     private PolicyAction Classify(Exchange exchange, Reply reply) =>
         Policy.Classify(

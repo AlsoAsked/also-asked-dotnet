@@ -50,7 +50,7 @@ internal sealed class RequestErrors
         var bodyType = body.Type;
         var known = ErrorTypes.Find(bodyType);
         var retryAfter = RetryAfter(reply);
-        var (meta, who) = WithBodyRayId(MetaOf(reply, spec.IdempotencyKey), identity, body);
+        var (meta, who) = WithBodyRayId(MetaOf(reply, spec.MetaIdempotencyKey), identity, body);
         identity = who;
         var retryable = IsRetryable(reply, bodyType, known);
 
@@ -66,7 +66,7 @@ internal sealed class RequestErrors
                 identity.RequestIds,
                 identity.RayIds,
                 exchange.AttemptNumber,
-                spec.IdempotencyKey
+                spec.MetaIdempotencyKey
             ),
             reply.Status,
             bodyType,
@@ -97,7 +97,7 @@ internal sealed class RequestErrors
         return new UnexpectedResponseException(
             message,
             new ErrorContext(
-                MetaOf(reply, spec.IdempotencyKey),
+                MetaOf(reply, spec.MetaIdempotencyKey),
                 RetryAfter(reply),
                 exchange.SearchId
             ),
@@ -105,7 +105,7 @@ internal sealed class RequestErrors
                 identity.RequestIds,
                 identity.RayIds,
                 exchange.AttemptNumber,
-                spec.IdempotencyKey
+                spec.MetaIdempotencyKey
             ),
             reply.Status,
             reply.Header("Content-Type"),
@@ -127,10 +127,10 @@ internal sealed class RequestErrors
         var knownId = exchange.SearchId;
         if (knownId is not null)
         {
-            var meta = reply is null ? null : MetaOf(reply, spec.IdempotencyKey);
+            var meta = reply is null ? null : MetaOf(reply, spec.MetaIdempotencyKey);
             return WaitTimeoutError(
                 knownId,
-                spec.IdempotencyKey,
+                spec.MetaIdempotencyKey,
                 state?.LastSearch,
                 exchange.AttemptNumber > 0 ? exchange.Identity() : state?.LastIdentity,
                 // Before this request's first attempt the last response is the previous request's; after one, a
@@ -160,7 +160,7 @@ internal sealed class RequestErrors
                 [.. exchange.RequestIds],
                 [.. exchange.RayIds],
                 exchange.AttemptNumber,
-                spec.IdempotencyKey
+                spec.MetaIdempotencyKey
             )
         );
     }
@@ -170,14 +170,14 @@ internal sealed class RequestErrors
     {
         var spec = exchange.Spec;
         var reply = sent.Kind == SentKind.Partial ? sent.Reply : null;
-        var meta = reply is null ? null : MetaOf(reply, spec.IdempotencyKey);
+        var meta = reply is null ? null : MetaOf(reply, spec.MetaIdempotencyKey);
         var message = Messages.Connection(sent.TimedOut, exchange.Identity(), now());
         var context = new ErrorContext(meta, null, exchange.SearchId, retryable: true);
         var history = new RequestHistory(
             [.. exchange.RequestIds],
             [.. exchange.RayIds],
             exchange.AttemptNumber,
-            spec.IdempotencyKey
+            spec.MetaIdempotencyKey
         );
         ApiConnectionException failure = sent.TimedOut
             ? new ApiTimeoutException(message, context, history, sent.Error)

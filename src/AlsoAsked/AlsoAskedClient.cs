@@ -435,7 +435,8 @@ public sealed class AlsoAskedClient : IDisposable
                     Method = "POST",
                     Path = "/search",
                     Body = asynchronous => SearchFlow.WriteBody(values, copy, asynchronous),
-                    IdempotencyKey = key,
+                    IdempotencyKeyHeader = key,
+                    MetaIdempotencyKey = key,
                     Search = SearchCall.Post(
                         state,
                         SearchFlow.AsyncDecider(bound),
@@ -509,7 +510,7 @@ public sealed class AlsoAskedClient : IDisposable
                         MaxRetries = config.MaxRetries,
                         MaxRetryWait = config.MaxRetryWait,
                         Search = SearchCall.PollOf(state),
-                        IdempotencyKey = state.IdempotencyKey,
+                        MetaIdempotencyKey = state.IdempotencyKey,
                         WaitBound = bound,
                         CancellationToken = cancellationToken,
                     }

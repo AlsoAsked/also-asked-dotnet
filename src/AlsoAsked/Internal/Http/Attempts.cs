@@ -205,8 +205,8 @@ internal sealed class Attempts
             headers.Add(new("Content-Type", "application/json"));
         }
 
-        var key = exchange.Spec.IdempotencyKey;
-        if (exchange.IsPost && key is not null)
+        var key = exchange.Spec.IdempotencyKeyHeader;
+        if (key is not null)
         {
             headers.Add(new("Idempotency-Key", key));
         }

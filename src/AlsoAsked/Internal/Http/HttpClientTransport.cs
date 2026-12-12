@@ -20,6 +20,10 @@ internal sealed class HttpClientTransport : IAttemptTransport
     // the runtime has it, and falls back to the parsed values where it doesn't (.NET Framework).
     private static readonly System.Reflection.PropertyInfo? NonValidatedProperty =
         typeof(HttpHeaders).GetProperty("NonValidated");
+
+    // The Key and Value properties of NonValidated's item type, looked up once. A trimmed app can lose these members;
+    // it then reads the parsed values below, which is the .NET Framework path.
+    private static System.Reflection.PropertyInfo[]? itemProperties;
 #endif
 
     internal HttpClientTransport(HttpClient client) => this.client = client;
@@ -128,8 +132,13 @@ internal sealed class HttpClientTransport : IAttemptTransport
             foreach (var item in raw)
             {
                 var type = item.GetType();
-                var key = (string)type.GetProperty("Key")!.GetValue(item)!;
-                var value = type.GetProperty("Value")!.GetValue(item)!.ToString();
+                var properties = itemProperties ??= new[]
+                {
+                    type.GetProperty("Key")!,
+                    type.GetProperty("Value")!,
+                };
+                var key = (string)properties[0].GetValue(item)!;
+                var value = properties[1].GetValue(item)!.ToString();
                 pairs.Add(new KeyValuePair<string, string>(key, value ?? string.Empty));
             }
 

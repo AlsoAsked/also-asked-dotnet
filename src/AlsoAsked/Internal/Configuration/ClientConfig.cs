@@ -79,10 +79,7 @@ internal sealed class ClientConfig
     private const string UnrecognisedPrefix =
         "The API key's prefix isn't recognised; set BaseUrl to use it.";
 
-    private static ConfigurationException Failure(string message, Exception? inner = null) =>
-        new(message, inner);
-
-    private static bool IsControl(char value) => char.IsControl(value);
+    private static ConfigurationException Failure(string message) => new(message);
 
     private static void ValidateApiKey(string? apiKey)
     {
@@ -93,7 +90,7 @@ internal sealed class ClientConfig
 
         foreach (var character in apiKey!)
         {
-            if (char.IsWhiteSpace(character) || IsControl(character))
+            if (char.IsWhiteSpace(character) || char.IsControl(character))
             {
                 throw Failure("The API key contains whitespace or control characters.");
             }

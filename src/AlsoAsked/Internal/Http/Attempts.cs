@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -265,6 +266,11 @@ internal sealed class Attempts
 }
 
 /// <summary>Wraps a body stream so each read fails with a timeout after the body inactivity limit.</summary>
+[SuppressMessage(
+    "Performance",
+    "CA1844:Provide memory-based overrides of async methods when subclassing 'Stream'",
+    Justification = "The base Memory overload reads through the array overload, which holds the limit."
+)]
 internal sealed class InactivityStream : Stream
 {
     private readonly Stream inner;
@@ -349,14 +355,6 @@ internal sealed class InactivityStream : Stream
             throw new TimeoutException("The body stopped arriving.", error);
         }
     }
-
-#if NET6_0_OR_GREATER
-    // The base implementation reads through the array overload above, which holds the limit.
-    public override ValueTask<int> ReadAsync(
-        Memory<byte> buffer,
-        CancellationToken cancellationToken = default
-    ) => base.ReadAsync(buffer, cancellationToken);
-#endif
 
     // Asks the inner read to stop and observes how it ends, so a stream that fails later leaves no unobserved exception.
     private static void Abandon(Task<int> read, CancellationTokenSource source)

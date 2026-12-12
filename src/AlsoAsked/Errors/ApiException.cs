@@ -41,6 +41,6 @@ public class ApiException : AlsoAskedException
     /// <summary>Gets the response's <c>Content-Type</c>, or <see langword="null"/>.</summary>
     public string? ContentType { get; }
 
-    /// <summary>Gets the first 500 characters of the response body, or <see langword="null"/> for a typed error.</summary>
+    /// <summary>Gets the first 500 Unicode code points of the response body, or <see langword="null"/> for a typed error.</summary>
     public string? BodyExcerpt { get; }
 }

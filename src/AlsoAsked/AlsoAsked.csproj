@@ -7,7 +7,7 @@
          is <Version> in Directory.Build.props, which the release task reads. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <!-- Package. Nothing is published from the stub (plan section 6 step 3). -->
+    <!-- Package. Published only by release.yml (plan section 4.3). -->
     <IsPackable>true</IsPackable>
     <PackageId>AlsoAsked</PackageId>
     <Authors>AlsoAsked</Authors>

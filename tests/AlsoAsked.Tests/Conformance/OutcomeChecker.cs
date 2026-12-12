@@ -6,13 +6,23 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace AlsoAsked.Tests.Conformance;
 
 /// <summary>Checks what a step produced against the scenario's expectation of it.</summary>
 internal static class OutcomeChecker
 {
+    private static readonly JsonSerializerOptions FormOptions = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { DropReflectionProperties },
+        },
+    };
+
     private static readonly HashSet<string> ErrorKeysChecked = new(StringComparer.Ordinal)
     {
         "class",
@@ -57,20 +67,25 @@ internal static class OutcomeChecker
     private static IEnumerable<string> Forms(object value)
     {
         yield return value.ToString() ?? string.Empty;
-        string? json = null;
-        try
-        {
-            json = JsonSerializer.Serialize(value, value.GetType());
-        }
-        catch (Exception error)
-            when (error is NotSupportedException or InvalidOperationException or JsonException)
-        {
-            // A value that can't be serialised has no such form to leak from.
-        }
+        yield return JsonSerializer.Serialize(value, value.GetType(), FormOptions);
+    }
 
-        if (json is not null)
+    // Reflection members of an exception (TargetSite and its kin) and a cancellation token (whose wait handle throws
+    // once its source is disposed) can't be serialised and hold nothing a secret could be in; every other property is
+    // part of the serialised form, and a value that fails here fails the check.
+    private static void DropReflectionProperties(JsonTypeInfo info)
+    {
+        for (var index = info.Properties.Count - 1; index >= 0; index--)
         {
-            yield return json;
+            var type = info.Properties[index].PropertyType;
+            if (
+                typeof(MemberInfo).IsAssignableFrom(type)
+                || type == typeof(Type)
+                || type == typeof(CancellationToken)
+            )
+            {
+                info.Properties.RemoveAt(index);
+            }
         }
     }
 

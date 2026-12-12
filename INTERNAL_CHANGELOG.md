@@ -158,3 +158,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The snippet check and the README writer run with the concept coverage and retry-comment checks (the stub step's
   `--no-coverage` is gone), and `mise run docs:check` compares the developer docs pages of the specification
   repository with the examples; it runs in the CI lint job and in `mise run check` (Q13 of review 08).
+- The conformance runner's checks can fail (Q12 of review 08): the serialised form of a value is written with a resolver
+  that leaves out only reflection members and cancellation tokens, and any other serialisation failure fails the check
+  instead of being swallowed; a case in `conformance-skips.json` is reported as skipped by xUnit, not passed; a missing
+  Python fails the socket pass and the results check when `CI` is `true`; and the secret-forms test of every exception
+  type is the theory that builds each error through the real builders with a key-bearing request, since the old one
+  built them from a message without the key.

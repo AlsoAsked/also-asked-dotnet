@@ -12,6 +12,18 @@ public sealed class ErrorTypesTests
 {
     private static readonly Reply Bad = new(400, [], [], DateTimeOffset.MinValue);
 
+    private static readonly ApiDetail Detail = new(
+        new ErrorContext(null, null, null),
+        new RequestHistory([], [], 1, null),
+        400,
+        null,
+        null,
+        null
+    );
+
+    private static ApiException Build(ErrorType type) =>
+        type.Create("message", Detail, Bad, TypedBody.None);
+
     private static System.Text.Json.Nodes.JsonNode Errors()
     {
         Assert.SkipUnless(
@@ -38,10 +50,9 @@ public sealed class ErrorTypesTests
     [Fact]
     public void EachTypeBuildsTheClassTheContractNames()
     {
-        var reply = Bad;
         foreach (var (wire, name) in Errors().At("types").Entries())
         {
-            var error = ErrorTypes.Find(wire)!.Create("message", reply, TypedBody.None);
+            var error = Build(ErrorTypes.Find(wire)!);
 
             Assert.Equal(name.Str(), Normaliser.ErrorClass(error));
         }
@@ -55,11 +66,10 @@ public sealed class ErrorTypesTests
             .Where(item => item.At("retryable").Bool() == true)
             .Select(item => item.At("name").Str())
             .ToList();
-        var reply = Bad;
 
         foreach (var type in ErrorTypes.All)
         {
-            var name = Normaliser.ErrorClass(type.Create("message", reply, TypedBody.None));
+            var name = Normaliser.ErrorClass(Build(type));
             Assert.Equal(retryable.Contains(name), type.Retryable);
         }
     }

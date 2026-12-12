@@ -6,5 +6,5 @@ namespace AlsoAsked;
 public sealed class ConfigurationException : AlsoAskedException
 {
     internal ConfigurationException(string message, Exception? innerException = null)
-        : base(message, innerException) { }
+        : base(message, null, innerException) { }
 }

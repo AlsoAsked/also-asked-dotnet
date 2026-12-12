@@ -60,17 +60,20 @@ internal sealed class RequestErrors
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
             + Messages.RequestSuffix(identity, now());
         exchange.SearchState?.RememberResponse(meta, identity);
-        var error = Create(known, reply, body, message);
-        error.StatusCode = reply.Status;
-        error.ErrorType = bodyType;
-        error.RequestIds = identity.RequestIds;
-        error.RayIds = identity.RayIds;
-        error.Attempts = exchange.AttemptNumber;
-        error.IdempotencyKey = spec.IdempotencyKey;
-        error.ContentType = bodyType is null ? reply.Header("Content-Type") : null;
-        error.BodyExcerpt = bodyType is null ? Messages.BodyExcerpt(reply.Body) : null;
-        error.Retryable = retryable;
-        Fill(error, meta, retryAfter, exchange.SearchId);
+        var detail = new ApiDetail(
+            new ErrorContext(meta, retryAfter, exchange.SearchId, retryable),
+            new RequestHistory(
+                identity.RequestIds,
+                identity.RayIds,
+                exchange.AttemptNumber,
+                spec.IdempotencyKey
+            ),
+            reply.Status,
+            bodyType,
+            bodyType is null ? reply.Header("Content-Type") : null,
+            bodyType is null ? Messages.BodyExcerpt(reply.Body) : null
+        );
+        var error = Create(known, message, detail, reply, body);
         if (pending is not null && known is not { ProvesNoSearch: true })
         {
             return OutcomeUnknown(exchange, pending, reply, error, identity);
@@ -91,19 +94,25 @@ internal sealed class RequestErrors
         var message = reply.IsRedirect
             ? Messages.Redirect(reply.Header("Location"), identity, now())
             : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now());
-        var error = new UnexpectedResponseException(message, detail.Cause)
-        {
-            StatusCode = reply.Status,
-            RequestIds = identity.RequestIds,
-            RayIds = identity.RayIds,
-            Attempts = exchange.AttemptNumber,
-            IdempotencyKey = spec.IdempotencyKey,
-            ContentType = reply.Header("Content-Type"),
-            BodyExcerpt = Messages.BodyExcerpt(reply.Body),
-            Location = reply.Header("Location"),
-        };
-        Fill(error, MetaOf(reply, spec.IdempotencyKey), RetryAfter(reply), exchange.SearchId);
-        return error;
+        return new UnexpectedResponseException(
+            message,
+            new ErrorContext(
+                MetaOf(reply, spec.IdempotencyKey),
+                RetryAfter(reply),
+                exchange.SearchId
+            ),
+            new RequestHistory(
+                identity.RequestIds,
+                identity.RayIds,
+                exchange.AttemptNumber,
+                spec.IdempotencyKey
+            ),
+            reply.Status,
+            reply.Header("Content-Type"),
+            Messages.BodyExcerpt(reply.Body),
+            reply.Header("Location"),
+            detail.Cause
+        );
     }
 
     /// <summary>
@@ -144,15 +153,16 @@ internal sealed class RequestErrors
             return ErrorFor(reply, exchange);
         }
 
-        var timeout = new ApiTimeoutException(Messages.Deadline(exchange.Identity(), now()))
-        {
-            RequestIds = [.. exchange.RequestIds],
-            RayIds = [.. exchange.RayIds],
-            Attempts = exchange.AttemptNumber,
-            IdempotencyKey = spec.IdempotencyKey,
-            Retryable = true,
-        };
-        return timeout;
+        return new ApiTimeoutException(
+            Messages.Deadline(exchange.Identity(), now()),
+            new ErrorContext(null, null, null, retryable: true),
+            new RequestHistory(
+                [.. exchange.RequestIds],
+                [.. exchange.RayIds],
+                exchange.AttemptNumber,
+                spec.IdempotencyKey
+            )
+        );
     }
 
     /// <summary>Builds the error of an attempt that got no whole response, once the retries are used up.</summary>
@@ -162,15 +172,16 @@ internal sealed class RequestErrors
         var reply = sent.Kind == SentKind.Partial ? sent.Reply : null;
         var meta = reply is null ? null : MetaOf(reply, spec.IdempotencyKey);
         var message = Messages.Connection(sent.TimedOut, exchange.Identity(), now());
+        var context = new ErrorContext(meta, null, exchange.SearchId, retryable: true);
+        var history = new RequestHistory(
+            [.. exchange.RequestIds],
+            [.. exchange.RayIds],
+            exchange.AttemptNumber,
+            spec.IdempotencyKey
+        );
         ApiConnectionException failure = sent.TimedOut
-            ? new ApiTimeoutException(message, sent.Error)
-            : new ApiConnectionException(message, sent.Error);
-        failure.RequestIds = [.. exchange.RequestIds];
-        failure.RayIds = [.. exchange.RayIds];
-        failure.Attempts = exchange.AttemptNumber;
-        failure.IdempotencyKey = spec.IdempotencyKey;
-        failure.Retryable = true;
-        Fill(failure, meta, null, exchange.SearchId);
+            ? new ApiTimeoutException(message, context, history, sent.Error)
+            : new ApiConnectionException(message, context, history, sent.Error);
         var pending = exchange.AmbiguousPost;
         return pending is null ? failure : OutcomeUnknown(exchange, pending, reply, failure);
     }
@@ -194,23 +205,20 @@ internal sealed class RequestErrors
             who,
             now()
         );
-        var error = new SearchOutcomeUnknownException(message, cause)
-        {
-            IdempotencyKey = pending.Key,
-            SearchInputs = state.SearchInputs,
-            FirstSentAt = state.FirstSentAt,
-            RetryBefore = state.FirstSentAt.AddMilliseconds(Defaults.IdempotencyKeyRetention),
-            Attempts = exchange.AttemptNumber,
-            RequestIds = who.RequestIds,
-            RayIds = who.RayIds,
-        };
-        Fill(
-            error,
-            reply is null ? null : MetaOf(reply, pending.Key),
-            reply is null ? null : RetryAfter(reply),
-            state.SearchId
+        return new SearchOutcomeUnknownException(
+            message,
+            new ErrorContext(
+                reply is null ? null : MetaOf(reply, pending.Key),
+                reply is null ? null : RetryAfter(reply),
+                state.SearchId
+            ),
+            new RequestHistory(who.RequestIds, who.RayIds, exchange.AttemptNumber, pending.Key),
+            pending.Key,
+            state.SearchInputs,
+            state.FirstSentAt,
+            state.FirstSentAt.AddMilliseconds(Defaults.IdempotencyKeyRetention),
+            cause
         );
-        return error;
     }
 
     /// <summary>Builds the error for a wait that outlived its bound.</summary>
@@ -221,16 +229,13 @@ internal sealed class RequestErrors
         RequestIdentity? identity,
         ResponseMeta? meta,
         double? retryAfter
-    )
-    {
-        var error = new SearchWaitTimeoutException(Messages.WaitTimeout(searchId, identity, now()))
-        {
-            LastSearch = lastSearch,
-            IdempotencyKey = key,
-        };
-        Fill(error, meta, retryAfter, searchId);
-        return error;
-    }
+    ) =>
+        new(
+            Messages.WaitTimeout(searchId, identity, now()),
+            new ErrorContext(meta, retryAfter, searchId),
+            lastSearch,
+            key
+        );
 
     /// <summary>Builds the error for a search that is deleted.</summary>
     internal SearchDeletedException DeletedError(
@@ -239,34 +244,12 @@ internal sealed class RequestErrors
         RequestIdentity identity,
         ResponseMeta meta,
         bool whileWaiting
-    )
-    {
-        var error = new SearchDeletedException(
-            Messages.Deleted(searchId, identity, whileWaiting, now())
-        )
-        {
-            IdempotencyKey = key,
-        };
-        Fill(error, meta, null, searchId);
-        return error;
-    }
-
-    internal static void Fill(
-        AlsoAskedException error,
-        ResponseMeta? meta,
-        double? retryAfterMilliseconds,
-        string? searchId
-    )
-    {
-        error.RequestId = meta?.RequestId;
-        error.RayId = meta?.RayId;
-        error.Credits = meta?.Credits;
-        error.RateLimit = meta?.RateLimit;
-        error.RetryAfter = retryAfterMilliseconds is { } wait
-            ? TimeSpan.FromMilliseconds(Math.Min(wait, TimeSpan.FromDays(365).TotalMilliseconds))
-            : null;
-        error.SearchId = searchId;
-    }
+    ) =>
+        new(
+            Messages.Deleted(searchId, identity, whileWaiting, now()),
+            new ErrorContext(meta, null, searchId),
+            key
+        );
 
     private static (ResponseMeta Meta, RequestIdentity Identity) WithBodyRayId(
         ResponseMeta meta,
@@ -312,19 +295,20 @@ internal sealed class RequestErrors
 
     private static ApiException Create(
         ErrorType? known,
+        string message,
+        ApiDetail detail,
         Reply reply,
-        TypedBody body,
-        string message
+        TypedBody body
     )
     {
         if (known is not null)
         {
-            return known.Create(message, reply, body);
+            return known.Create(message, detail, reply, body);
         }
 
         return reply.Status == 429 && body.Type is null
-            ? new RateLimitException(message)
-            : new ApiException(message);
+            ? new RateLimitException(message, detail)
+            : new ApiException(message, detail);
     }
 
     private static string Seconds(double milliseconds) =>

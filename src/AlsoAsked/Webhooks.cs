@@ -253,7 +253,7 @@ public static class Webhooks
     }
 
     private static WebhookVerificationException Reject(string reason, string message) =>
-        new(message) { Reason = reason };
+        new(message, reason);
 
     // Verifies and parses a body; now reads the clock in seconds since the epoch.
     internal static WebhookEvent VerifyCore(
@@ -360,11 +360,9 @@ public static class Webhooks
             if (total > maxBodyBytes)
             {
                 throw new WebhookBodyTooLargeException(
-                    $"The webhook body is larger than {maxBodyBytes.ToString(CultureInfo.InvariantCulture)} bytes."
-                )
-                {
-                    MaxBodyBytes = maxBodyBytes,
-                };
+                    $"The webhook body is larger than {maxBodyBytes.ToString(CultureInfo.InvariantCulture)} bytes.",
+                    maxBodyBytes
+                );
             }
 
             buffer.Write(chunk, 0, read);

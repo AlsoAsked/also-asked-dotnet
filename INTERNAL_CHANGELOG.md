@@ -103,3 +103,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   separate lists in `RequestErrors`, and a unit test compares the table with the contract file (Q15 of review 08).
 - `ResponseMeta.With` replaces the two field-by-field copies of a response's metadata, in the error builder and in the
   search flow.
+- Errors take what they carry in their constructors instead of through `internal set` properties (Q15 of review 08):
+  `ErrorContext` (response metadata, `Retry-After`, search ID, retryability), `RequestHistory` and `ApiDetail` carry it
+  from the builders, so an error is complete when it exists and its properties are get-only. `RateLimitException.WithPage`
+  replaces the `Page` assignment in the history iterator.

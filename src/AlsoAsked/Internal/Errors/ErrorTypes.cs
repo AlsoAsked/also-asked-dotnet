@@ -12,41 +12,55 @@ internal static class ErrorTypes
 {
     private static readonly ErrorType[] Known =
     [
-        new("missing_api_key", (message, _, _) => new AuthenticationException(message)),
-        new("api_access_disabled", (message, _, _) => new AuthenticationException(message)),
-        new("invalid_api_key", (message, _, _) => new AuthenticationException(message)),
-        new("insufficient_plan", (message, _, _) => new InsufficientPlanException(message)),
+        new("missing_api_key", (message, detail, _, _) =>
+            new AuthenticationException(message, detail)
+        ),
+        new("api_access_disabled", (message, detail, _, _) =>
+            new AuthenticationException(message, detail)
+        ),
+        new("invalid_api_key", (message, detail, _, _) =>
+            new AuthenticationException(message, detail)
+        ),
+        new("insufficient_plan", (message, detail, _, _) =>
+            new InsufficientPlanException(message, detail)
+        ),
         new(
             "insufficient_credits",
-            (message, _, _) => new InsufficientCreditsException(message),
+            (message, detail, _, _) => new InsufficientCreditsException(message, detail),
             ProvesNoSearch: true
         ),
         new(
             "invalid_body",
-            (message, _, _) => new BadRequestException(message),
+            (message, detail, _, _) => new BadRequestException(message, detail),
             ProvesNoSearch: true
         ),
-        new("not_found", (message, _, _) => new NotFoundException(message)),
-        new("unknown_endpoint", (message, _, _) => new UnknownEndpointException(message)),
-        new("method_not_allowed", (message, reply, _) =>
-            new MethodNotAllowedException(message) { Allow = reply.Header("Allow") }
+        new("not_found", (message, detail, _, _) => new NotFoundException(message, detail)),
+        new("unknown_endpoint", (message, detail, _, _) =>
+            new UnknownEndpointException(message, detail)
+        ),
+        new("method_not_allowed", (message, detail, reply, _) =>
+            new MethodNotAllowedException(message, detail, reply.Header("Allow"))
         ),
         new(
             "validation",
-            (message, _, body) => new ValidationException(message) { FieldErrors = body.Errors },
+            (message, detail, _, body) => new ValidationException(message, detail, body.Errors),
             ProvesNoSearch: true
         ),
         new(
             "idempotency_key_mismatch",
-            (message, _, _) => new IdempotencyKeyMismatchException(message),
+            (message, detail, _, _) => new IdempotencyKeyMismatchException(message, detail),
             ProvesNoSearch: true
         ),
         new(
             "rate_limit_exceeded",
-            (message, _, _) => new RateLimitException(message),
+            (message, detail, _, _) => new RateLimitException(message, detail),
             Retryable: true
         ),
-        new("internal_server", (message, _, _) => new ServerException(message), Retryable: true),
+        new(
+            "internal_server",
+            (message, detail, _, _) => new ServerException(message, detail),
+            Retryable: true
+        ),
     ];
 
     private static readonly Dictionary<string, ErrorType> ByWire = Known.ToDictionary(

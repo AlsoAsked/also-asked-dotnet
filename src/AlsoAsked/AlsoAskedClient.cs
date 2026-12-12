@@ -542,8 +542,7 @@ public sealed class AlsoAskedClient : IDisposable
             }
             catch (RateLimitException error) when (error.Page is null)
             {
-                error.Page = page;
-                throw;
+                throw error.WithPage(page);
             }
 
             foreach (var item in result.Results)

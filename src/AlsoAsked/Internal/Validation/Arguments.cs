@@ -7,7 +7,7 @@ namespace AlsoAsked.Internal.Validation;
 internal static class Arguments
 {
     internal static InvalidArgumentException Invalid(string argument, string message) =>
-        new(message) { Argument = argument };
+        new(message, argument);
 
     /// <summary>Checks a search ID: a non-empty run of ASCII letters and digits.</summary>
     internal static string SearchId(string? searchId)

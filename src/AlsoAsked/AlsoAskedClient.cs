@@ -185,10 +185,17 @@ public sealed class AlsoAskedClient : IDisposable
     /// <returns>
     /// The page. Its <see cref="SearchPage.Meta"/> carries the rate limit, for pacing a long walk.
     /// </returns>
-    public async Task<SearchPage> ListSearchesAsync(
+    public Task<SearchPage> ListSearchesAsync(
         int? page = null,
         int? count = null,
         CancellationToken cancellationToken = default
+    ) => ListPageAsync(page, count, iterating: false, cancellationToken);
+
+    private async Task<SearchPage> ListPageAsync(
+        int? page,
+        int? count,
+        bool iterating,
+        CancellationToken cancellationToken
     )
     {
         var query = new List<string>();
@@ -206,6 +213,7 @@ public sealed class AlsoAskedClient : IDisposable
                 "GET",
                 "/search",
                 query: query.Count > 0 ? "?" + string.Join("&", query) : string.Empty,
+                iteratorPage: iterating ? page : null,
                 cancellationToken: cancellationToken
             )
             .ConfigureAwait(false);
@@ -604,6 +612,7 @@ public sealed class AlsoAskedClient : IDisposable
         string path,
         string query = "",
         string? deleteSearchId = null,
+        int? iteratorPage = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -615,6 +624,7 @@ public sealed class AlsoAskedClient : IDisposable
                     Path = path,
                     Query = query,
                     DeleteSearchId = deleteSearchId,
+                    IteratorPage = iteratorPage,
                     RequestTimeout = config.RequestTimeout ?? Defaults.RequestTimeoutOther,
                     TimeoutIsDefault = config.RequestTimeout is null,
                     MaxRetries = config.MaxRetries,
@@ -755,16 +765,8 @@ public sealed class AlsoAskedClient : IDisposable
         var more = true;
         while (more)
         {
-            SearchPage result;
-            try
-            {
-                result = await ListSearchesAsync(page, count, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (RateLimitException error) when (error.Page is null)
-            {
-                throw error.WithPage(page);
-            }
+            var result = await ListPageAsync(page, count, iterating: true, cancellationToken)
+                .ConfigureAwait(false);
 
             foreach (var item in result.Results)
             {

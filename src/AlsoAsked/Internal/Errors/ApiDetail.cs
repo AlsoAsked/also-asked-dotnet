@@ -7,11 +7,13 @@ namespace AlsoAsked.Internal.Errors;
 /// <param name="ErrorType">The body's error type, or null.</param>
 /// <param name="ContentType">The response's <c>Content-Type</c> for an untyped error, or null.</param>
 /// <param name="BodyExcerpt">The start of the body of an untyped error, or null.</param>
+/// <param name="Page">The page of an iterator request, which a rate limit error carries to resume from, or null.</param>
 internal sealed record ApiDetail(
     ErrorContext Context,
     RequestHistory History,
     int StatusCode,
     string? ErrorType,
     string? ContentType,
-    string? BodyExcerpt
+    string? BodyExcerpt,
+    int? Page = null
 );

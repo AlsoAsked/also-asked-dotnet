@@ -227,6 +227,38 @@ public sealed class WebhooksTests
         }
     }
 
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(2_147_483_592L)]
+    [InlineData(long.MaxValue)]
+    public async Task VerifyAsyncRejectsACapItCannotBufferBeforeReading(long cap)
+    {
+        using var stream = new AsyncOnlyStream(Body, 100);
+
+        var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
+            Webhooks.VerifyAsync(stream, Signed(), Key, cap, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("maxBodyBytes", error.Argument);
+        Assert.Equal(0, stream.Bytes);
+    }
+
+    [Fact]
+    public async Task VerifyAsyncAcceptsTheLongestCap()
+    {
+        using var stream = new AsyncOnlyStream(Body, 100);
+
+        var webhook = await Webhooks.VerifyAsync(
+            stream,
+            Signed(),
+            Key,
+            2_147_483_591L,
+            TestContext.Current.CancellationToken
+        );
+
+        AssertSample(webhook);
+    }
+
     [Fact]
     public void VerifyChecksItsArguments()
     {

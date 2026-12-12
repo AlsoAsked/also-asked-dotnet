@@ -246,3 +246,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The publish job of `release.yml` sets up the pinned .NET SDK (`actions/setup-dotnet`, `dotnet-version: 10.0.115`,
   no checkout) before the push, so the tool that holds the NuGet key isn't whatever `dotnet` the runner image ships
   (review 11, finding 3).
+- `Webhooks.VerifyAsync` rejects a `maxBodyBytes` above 2,147,483,591 (the longest array, which the buffer holding the
+  body can grow to) with `InvalidArgumentException("maxBodyBytes")` before reading, instead of failing with an
+  `IOException` ("Stream was too long") at 2 GiB that a handler would answer with a 500; the doc comments say so
+  (review 11, finding 4).

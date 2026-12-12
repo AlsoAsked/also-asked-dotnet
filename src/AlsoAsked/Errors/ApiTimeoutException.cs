@@ -3,7 +3,7 @@ using AlsoAsked.Internal.Errors;
 
 namespace AlsoAsked;
 
-/// <summary>The request timeout, the body inactivity limit or the cancellation deadline passed with no response. Retryable.</summary>
+/// <summary>The request timeout or the body inactivity limit passed with no response. Retryable.</summary>
 public sealed class ApiTimeoutException : ApiConnectionException
 {
     internal ApiTimeoutException(

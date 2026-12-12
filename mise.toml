@@ -119,8 +119,8 @@ description = "Test with the newest allowed versions of the runtime dependencies
 run = "python3 tools/newest.py"
 
 [tasks."health:examples"]
-description = "Advisory: run the examples and the over-limit delivery on a temporary copy with regenerated lock files"
-run = '''tmp=$(mktemp -d) && cp -R . "$tmp/repo" && cd "$tmp/repo" && find examples -name packages.lock.json -delete && env -u CI python3 tools/run_examples.py && env -u CI python3 tools/run_examples.py --overlimit; status=$?; rm -rf "$tmp"; exit $status'''
+description = "Advisory: run the examples and the over-limit delivery on a temporary copy with the pins raised to the newest allowed and lock files regenerated"
+run = "python3 tools/newest.py --examples"
 
 [tasks.names]
 description = "The SDK names check: the built surface against conformance/contract/names.json"

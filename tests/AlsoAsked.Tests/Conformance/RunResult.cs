@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -42,7 +43,7 @@ internal sealed class RunResult
         var reason = earlier.Failed ? earlier.Reason : outcome.Reason;
         return new RunResult(
             failed ? "failed" : "passed",
-            earlier.Pass.Concat(outcome.Pass),
+            earlier.Pass.Concat(outcome.Pass).Distinct(StringComparer.Ordinal),
             reason
         )
         {

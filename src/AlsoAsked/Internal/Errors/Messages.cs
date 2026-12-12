@@ -31,12 +31,15 @@ internal static class Messages
     /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement, without the API key.</summary>
     internal static string BodyExcerpt(byte[] body, string apiKey)
     {
-        // Four bytes per code point at most, and one more code point of slack for a cut sequence at the end. The
-        // window also holds a whole key past those bytes, so a key cut by its end lies after the excerpt.
-        var length = Math.Min(
-            body.Length,
-            ((Defaults.BodyExcerptLimit + 1) * 4) + (apiKey.Length * 4)
-        );
+        // The excerpt is the first 500 code points of the scrubbed text, at most 1,000 UTF-16 characters. A key of
+        // K characters becomes 10, so those come from at most 1,000 x max(1, ceil(K / 10)) characters of the body,
+        // and the window adds one more key length: a key cut by its end then lies after the excerpt. Four bytes
+        // hold a character at most.
+        var characters =
+            (2L * Defaults.BodyExcerptLimit * Math.Max(1, (apiKey.Length + 9) / 10))
+            + apiKey.Length
+            + 1;
+        var length = (int)Math.Min(body.Length, (characters * 4) + 4);
         return TakeCodePoints(
             Scrub(Encoding.UTF8.GetString(body, 0, length), apiKey),
             Defaults.BodyExcerptLimit

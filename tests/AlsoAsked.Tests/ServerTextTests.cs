@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -92,5 +93,58 @@ public sealed class ServerTextTests
 
         Assert.Contains("?k=[redacted]", error.Message, StringComparison.Ordinal);
         Assert.Contains("?k=[redacted]", error.Location, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnExcerptOfABodyOfRepeatedKeysLeavesNoPartOfTheKey()
+    {
+        var body = "12345" + string.Concat(Enumerable.Repeat(TestClients.ApiKey, 60));
+
+        var error = await FailWithAsync(
+            TestClients.Bytes(HttpStatusCode.BadGateway, Encoding.UTF8.GetBytes(body), null)
+        );
+
+        var excerpt = Assert.IsType<ApiException>(error).BodyExcerpt!;
+        Assert.StartsWith("12345[redacted]", excerpt, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SECRET",
+            excerpt.Replace("[redacted]", "", StringComparison.Ordinal),
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain("aa-sandbox", excerpt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AShortKeyDoesNotMangleTheSdksOwnMessageText()
+    {
+        var handler = new StubHandler(
+            (_, _) => throw new HttpRequestException("Connection reset.")
+        );
+        using var client = new AlsoAskedClient(
+            "k",
+            new AlsoAskedClientOptions
+            {
+                BaseUrl = new Uri("https://api.example.test/v1.1"),
+                MaxRetries = 0,
+                HttpClient = new HttpClient(handler, disposeHandler: false)
+                {
+                    Timeout = System.Threading.Timeout.InfiniteTimeSpan,
+                },
+            }
+        );
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            client.PerformSearchAsync(
+                ["beans"],
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Contains(
+            "PerformSearchAsync(terms, new SearchOptions { IdempotencyKey = \"",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain("[redacted]", error.Message, StringComparison.Ordinal);
     }
 }

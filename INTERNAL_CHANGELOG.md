@@ -264,3 +264,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `Microsoft.Extensions.DependencyInjection` 10.0.15 are pinned in `tests/Directory.Packages.props`, which imports the
   root file as the examples' does (the root file stays free of them, as plan section 2.17 says), for the net481 test
   project, which has no shared framework; the net10.0 projects get them from ASP.NET Core's.
+- Scrubbing of the client's own API key covers the server's text only (fix check R3 and R1 of review 11): the
+  response's header values, the typed body's message, error code, Ray ID and field errors, and the request and Ray IDs
+  are passed through the scrubber where the error is built, so the SDK's own message text is never touched and a short
+  key (a mock's `k`) leaves `PerformSearchAsync(... IdempotencyKey = ...)` intact; the status string that decides the
+  error class is read before scrubbing. The excerpt takes its window from a bound that holds the first 500 code points
+  of the scrubbed text plus one more key length, so a body of repeated keys leaves no part of one in it.

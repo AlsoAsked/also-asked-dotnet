@@ -212,3 +212,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - A response with no content, which a handler returns on .NET Framework for `new HttpResponseMessage(...)`, is read as
   an empty body instead of failing with a `NullReferenceException` in the transport (found by the net481 run); two unit
   tests build such responses on every target.
+- The netstandard2.0 build reads `HttpHeaders.NonValidated` through `HttpClientTransport.TryAddNonValidated`, which
+  looks the item properties up once per type and returns false, adding nothing, when an item type lacks `Key` or
+  `Value`, so the caller falls through to the parsed values as the comment says; `HeaderReflectionTests` covers the
+  fallback (fix check Q25).

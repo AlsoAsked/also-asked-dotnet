@@ -313,10 +313,30 @@ internal sealed class InactivityStream : Stream
             callerToken,
             cancellationToken
         );
-        cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(limit, int.MaxValue - 1d)));
+        var read = inner.ReadAsync(buffer, offset, count, cts.Token);
+        if (!read.IsCompleted)
+        {
+            // Race the read against the limit instead of relying on the token: .NET Framework's response stream
+            // doesn't look at it until the read completes.
+            var delay = Task.Delay(
+                TimeSpan.FromMilliseconds(Math.Min(limit, int.MaxValue - 1d)),
+                cts.Token
+            );
+            if (await Task.WhenAny(read, delay).ConfigureAwait(false) != read)
+            {
+                Abandon(read, cts);
+                callerToken.ThrowIfCancellationRequested();
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new TimeoutException("The body stopped arriving.");
+            }
+
+            // The read finished first: stop the timer, which would otherwise run out its limit.
+            cts.Cancel();
+        }
+
         try
         {
-            return await inner.ReadAsync(buffer, offset, count, cts.Token).ConfigureAwait(false);
+            return await read.ConfigureAwait(false);
         }
         catch (OperationCanceledException error)
             when (!callerToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested
@@ -327,35 +347,24 @@ internal sealed class InactivityStream : Stream
     }
 
 #if NET6_0_OR_GREATER
-    public override async ValueTask<int> ReadAsync(
+    // The base implementation reads through the array overload above, which holds the limit.
+    public override ValueTask<int> ReadAsync(
         Memory<byte> buffer,
         CancellationToken cancellationToken = default
-    )
-    {
-        var left = bound?.Remaining();
-        var limit = Math.Max(
-            1,
-            left is null
-                ? seams.BodyInactivityLimit
-                : Math.Min(seams.BodyInactivityLimit, left.Value)
-        );
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(
-            callerToken,
-            cancellationToken
-        );
-        cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(limit, int.MaxValue - 1d)));
-        try
-        {
-            return await inner.ReadAsync(buffer, cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException error)
-            when (!callerToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested
-            )
-        {
-            throw new TimeoutException("The body stopped arriving.", error);
-        }
-    }
+    ) => base.ReadAsync(buffer, cancellationToken);
 #endif
+
+    // Asks the inner read to stop and observes how it ends, so a stream that fails later leaves no unobserved exception.
+    private static void Abandon(Task<int> read, CancellationTokenSource source)
+    {
+        source.Cancel();
+        _ = read.ContinueWith(
+            static task => task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+    }
 
     public override int Read(byte[] buffer, int offset, int count) =>
         ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();

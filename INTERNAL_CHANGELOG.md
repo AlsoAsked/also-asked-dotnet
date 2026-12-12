@@ -257,3 +257,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The resend sentence of `StartSearchAsync` names `PerformSearchAsync`, as the contract's `SearchOutcomeUnknownError`
   template and the exception's own message do, and a unit test checks both search methods' doc comments (review 11,
   finding 6a).
+- A test runs the README's `IHttpClientFactory` pipeline (a named client with an infinite timeout, a primary handler
+  that doesn't follow redirects, an endless handler lifetime) against a loopback server that answers 302 to another
+  host: the call raises `UnexpectedResponseException` and the other host gets no connection
+  (`ReadmeHttpClientFactoryTests`, review 11, finding 6b). `Microsoft.Extensions.Http` and
+  `Microsoft.Extensions.DependencyInjection` 10.0.15 are pinned in `tests/Directory.Packages.props`, which imports the
+  root file as the examples' does (the root file stays free of them, as plan section 2.17 says), for the net481 test
+  project, which has no shared framework; the net10.0 projects get them from ASP.NET Core's.

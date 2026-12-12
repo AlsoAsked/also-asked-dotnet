@@ -15,6 +15,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- The README's IHttpClientFactory pipeline (ReadmeHttpClientFactoryTests.cs); the net10.0 test projects get both
+         from the ASP.NET Core shared framework. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference

@@ -1,0 +1,12 @@
+<Project>
+  <!-- The tests' own package versions: the SDK's, plus the Microsoft.Extensions libraries of the README's
+       IHttpClientFactory pipeline (ReadmeHttpClientFactoryTests.cs), which only the net481 test project needs from
+       NuGet (the net10.0 ones get them from ASP.NET Core's shared framework) and which never enter the SDK's own
+       Directory.Packages.props (plan section 2.17). Each pin was released at least 7 days before it was taken
+       (plan section 4.7). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+  </ItemGroup>
+</Project>

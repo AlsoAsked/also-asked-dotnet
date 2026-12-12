@@ -114,7 +114,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   the header no longer depends on the HTTP method (Q16 of review 08).
 - The test hooks of `Seams` are one `ITestProbe? Probe` that stays null in production, replacing `ObserveConfig`; the
   unused `OnAttempt` and the dead `WebhookNow` are deleted (Q18 of review 08).
-
 - The net481 job's first Windows run (Q8 of review 08, which found these changes of earlier commits without entries):
   - The results check runs every scenario and case that has no result yet, whatever order or parallelism the tests
     run in, because on a 4-core runner it had run before the scenario tests finished and found 246 problems.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace AlsoAsked;
 
@@ -17,5 +18,6 @@ public sealed class SearchPage
     public long Page { get; internal init; }
 
     /// <summary>Gets the response metadata, with the rate limit for pacing.</summary>
+    [JsonIgnore]
     public ResponseMeta Meta { get; internal init; } = null!;
 }

@@ -53,4 +53,17 @@ public sealed class SearchOptions
     /// them in order, and a key reused for a different search gets <see cref="IdempotencyKeyMismatchException"/>.
     /// </summary>
     public string? IdempotencyKey { get; set; }
+
+    /// <summary>Returns a copy of every option except the idempotency key.</summary>
+    /// <returns>The copy.</returns>
+    internal SearchOptions CopyWithoutKey() =>
+        new()
+        {
+            Language = Language,
+            Region = Region,
+            Depth = Depth,
+            Fresh = Fresh,
+            NotifyWebhooks = NotifyWebhooks,
+            Coordinates = Coordinates,
+        };
 }

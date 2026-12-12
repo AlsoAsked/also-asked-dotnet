@@ -16,21 +16,10 @@ catch (SearchOutcomeUnknownException e)
 {
     Console.WriteLine("Outcome unknown; resending with the same key");
     // Same terms in the same order, the same options and the error's key, before e.RetryBefore. The options the
-    // error carries never hold the key, so copy them and set it.
-    var sent = e.SearchInputs.Options;
-    search = await client.PerformSearchAsync(
-        e.SearchInputs.Terms,
-        new SearchOptions
-        {
-            Language = sent.Language,
-            Region = sent.Region,
-            Depth = sent.Depth,
-            Fresh = sent.Fresh,
-            NotifyWebhooks = sent.NotifyWebhooks,
-            Coordinates = sent.Coordinates,
-            IdempotencyKey = e.IdempotencyKey,
-        }
-    );
+    // error carries are a copy without the key, so set it on that copy.
+    var options = e.SearchInputs.Options;
+    options.IdempotencyKey = e.IdempotencyKey;
+    search = await client.PerformSearchAsync(e.SearchInputs.Terms, options);
 }
 Console.WriteLine($"Search {search.Id}: {search.Status}");
 // snippet:end

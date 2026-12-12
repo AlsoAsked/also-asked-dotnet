@@ -1,0 +1,5 @@
+Credits: 110
+valid: 204, queued 1
+tampered: 401, queued 1
+stale: 401, queued 1
+other environment: 204, queued 1

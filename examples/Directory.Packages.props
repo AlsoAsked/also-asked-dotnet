@@ -2,4 +2,9 @@
   <!-- The examples' own package versions: the SDK's, plus framework and job libraries, which never enter the SDK's
        Directory.Packages.props or lock file (plan section 2.17). -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!-- Each pin was released at least 7 days before it was taken (plan section 4.7). -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+  </ItemGroup>
 </Project>

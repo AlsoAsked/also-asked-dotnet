@@ -43,6 +43,7 @@ app.MapPost(
 
             // Queue the search ID, never the raw request, and answer within 30 seconds.
             await searchIds.Writer.WriteAsync(webhookEvent.Search.Id, context.RequestAborted);
+            logger.LogInformation("Queued search {SearchId}", webhookEvent.Search.Id);
             return Results.NoContent();
         }
         catch (WebhookVerificationException e)

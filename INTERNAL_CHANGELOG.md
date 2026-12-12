@@ -112,3 +112,5 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `RequestSpec.IdempotencyKey` is two properties: `IdempotencyKeyHeader`, which only the POST /search builder sets and
   the attempt sends, and `MetaIdempotencyKey`, which a search's POST and polls carry into the metadata and errors, so
   the header no longer depends on the HTTP method (Q16 of review 08).
+- The test hooks of `Seams` are one `ITestProbe? Probe` that stays null in production, replacing `ObserveConfig`; the
+  unused `OnAttempt` and the dead `WebhookNow` are deleted (Q18 of review 08).

@@ -62,7 +62,6 @@ internal sealed class Attempts
         var spec = exchange.Spec;
         var (body, timeout) = Prepare(exchange);
         var sentAt = seams.Now();
-        seams.OnAttempt?.Invoke(timeout);
         var request = new TransportRequest(
             new HttpMethod(spec.Method),
             new Uri(config.BaseUrl + spec.Path + spec.Query, UriKind.Absolute),

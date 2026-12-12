@@ -227,3 +227,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   pass the page through the request spec into `ApiDetail`, so the iterator rethrows the original exception with its
   stack trace instead of building a copy, and `RateLimitException.WithPage` and its private copy of the detail are
   gone (fix check R5). Tests cover the iterator's page and a plain list call's missing one.
+- A signed webhook body that repeats a property, in either format, raises `WebhookMalformedBodyException`: the scan
+  rejects a repeated top-level property (the `event_id` family included), the wire options reject a repeated known
+  property deeper down in a v1.1 body, and the v1 tree's `ArgumentException` for a repeated one is caught and surfaced
+  the same way (it escaped before); the v1 comment no longer claims more than the scan shows (fix check R6).

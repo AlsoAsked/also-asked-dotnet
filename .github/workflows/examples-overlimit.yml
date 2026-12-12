@@ -1,9 +1,7 @@
 name: Examples over limit
-# The webhook body above Kestrel's 30,000,000 byte default is too large for every push, so it runs weekly.
+# The webhook body above Kestrel's 30,000,000 byte default is too large for every push. The central weekly run does it
+# through `mise run health:examples`, so this workflow is for running it by hand.
 on:
-  schedule:
-    # GitHub sends schedule notices to whoever last edited this line; only the owner pushes here.
-    - cron: '41 5 * * 1'
   workflow_dispatch:
 permissions:
   contents: read

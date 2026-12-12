@@ -74,8 +74,12 @@ internal static class ConformanceResults
         }
     }
 
+    // The tag the submodule is checked out at; a checkout without an exact tag has no contract to report.
     internal static string ContractTag() =>
-        Git("describe", "--tags", "--exact-match") ?? "contract-v1.1.19";
+        Git("describe", "--tags", "--exact-match")
+        ?? throw new InvalidOperationException(
+            "The conformance submodule isn't on a tag: `git -C conformance describe --tags --exact-match` found none."
+        );
 
     /// <summary>Writes the results file and returns its path.</summary>
     internal static string Write()

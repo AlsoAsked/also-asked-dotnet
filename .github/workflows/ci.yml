@@ -73,6 +73,8 @@ jobs:
           persist-credentials: false
           submodules: true
       # END template: checkout
+      - name: Fetch the conformance tags
+        run: git -C conformance fetch --quiet --depth=1 origin 'refs/tags/contract-*:refs/tags/contract-*'
       - name: Set up .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -99,11 +101,7 @@ jobs:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise install --locked
       # END template: install-tools
-      - name: Test the net10.0 and netstandard2.0 builds
-        env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise run test
-      - name: Line coverage floors over both builds
+      - name: Test both builds with line coverage, and check the floors
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise run coverage
@@ -214,7 +212,6 @@ jobs:
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
     # END template: runner-large
-    if: ${{ github.event_name == 'push' }}
     environment: sandbox
     steps:
       # BEGIN template: checkout

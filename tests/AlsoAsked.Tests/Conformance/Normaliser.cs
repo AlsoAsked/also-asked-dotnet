@@ -311,7 +311,7 @@ internal static class Normaliser
     {
         var name = error?.GetType().Name ?? "null";
         return error is AlsoAskedException && name.EndsWith("Exception", StringComparison.Ordinal)
-            ? string.Concat(name.AsSpan(0, name.Length - "Exception".Length), "Error")
+            ? name.Substring(0, name.Length - "Exception".Length) + "Error"
             : name;
     }
 

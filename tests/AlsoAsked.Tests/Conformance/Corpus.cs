@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 namespace AlsoAsked.Tests.Conformance;
 
 /// <summary>Loads the conformance corpus: the manifest, the expanded scenarios, webhook vectors and byte-exact bodies.</summary>
-internal static partial class Corpus
+internal static class Corpus
 {
     internal const string Language = "dotnet";
     internal const double DefaultClockStart = 1_796_126_400;
@@ -125,35 +125,36 @@ internal static partial class Corpus
             || requirement.Contains("brotli", StringComparison.OrdinalIgnoreCase)
         );
 
-    [GeneratedRegex(@"\{([A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}")]
-    private static partial Regex Placeholder();
+    private static readonly Regex Placeholder = new(
+        @"\{(?<name>[A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}",
+        RegexOptions.CultureInvariant
+    );
 
     /// <summary>Fills a message part's <c>{concept}</c> and <c>{call.name}</c> placeholders from this SDK's names.</summary>
     internal static string Fill(string text, IReadOnlyDictionary<string, string> values) =>
-        Placeholder()
-            .Replace(text, match =>
+        Placeholder.Replace(text, match =>
+        {
+            var name = match.Groups["name"].Value;
+            if (values.TryGetValue(name, out var given))
             {
-                var name = match.Groups[1].Value;
-                if (values.TryGetValue(name, out var given))
-                {
-                    return given;
-                }
+                return given;
+            }
 
-                if (name.StartsWith("call.", StringComparison.Ordinal))
+            if (name.StartsWith("call.", StringComparison.Ordinal))
+            {
+                var form = ErrorsData
+                    .Value.At("callForms")
+                    .At(name.Substring(5))
+                    .At(Language)
+                    .Str();
+                if (form is not null)
                 {
-                    var form = ErrorsData
-                        .Value.At("callForms")
-                        .At(name.Substring(5))
-                        .At(Language)
-                        .Str();
-                    if (form is not null)
-                    {
-                        return Fill(form, values);
-                    }
+                    return Fill(form, values);
                 }
+            }
 
-                return Symbols.Value.TryGetValue(name, out var symbol) ? symbol : match.Value;
-            });
+            return Symbols.Value.TryGetValue(name, out var symbol) ? symbol : match.Value;
+        });
 
     /// <summary>Merges one case over a scenario, as the mock server's <c>merge_case</c> does.</summary>
     private static JsonObject MergeCase(JsonObject scenario, JsonNode? caseData)
@@ -222,7 +223,11 @@ internal static partial class Corpus
         var bytes = Encoding.UTF8.GetBytes(
             $"also-asked-sdk-conformance synthetic webhook signing key {index}"
         );
-        return Convert.ToHexStringLower(SHA384.HashData(bytes));
+        using var sha = SHA384.Create();
+        return BitConverter
+            .ToString(sha.ComputeHash(bytes))
+            .Replace("-", string.Empty)
+            .ToLowerInvariant();
     }
 
     /// <summary>The bytes of a scripted reply's body.</summary>
@@ -299,10 +304,10 @@ internal static partial class Corpus
 
         return new JsonObject
         {
-            ["question"] = $"Generated question at {string.Join('.', position)}?",
+            ["question"] = $"Generated question at {string.Join(".", position)}?",
             ["position"] = positions,
             ["answer_excerpt"] = new string('x', 100),
-            ["answer_href"] = $"https://example.com/{string.Join('/', position)}",
+            ["answer_href"] = $"https://example.com/{string.Join("/", position)}",
             ["answer_page_title"] = "Example",
             ["ai_overview"] = false,
             ["ai_overview_hrefs"] = new JsonArray(),

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using AlsoAsked.Tests.Support;
 
 namespace AlsoAsked.Tests.Conformance;
 
@@ -39,7 +40,7 @@ internal static class ConformanceResults
             .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion
             ?? "0.0.0";
-        var plus = informational.IndexOf('+', StringComparison.Ordinal);
+        var plus = informational.IndexOf('+');
         return plus < 0 ? informational : informational.Substring(0, plus);
     }
 
@@ -50,19 +51,11 @@ internal static class ConformanceResults
 
     private static string? Git(params string[] arguments)
     {
-        var info = new ProcessStartInfo("git")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        info.ArgumentList.Add("-C");
-        info.ArgumentList.Add(Corpus.ConformanceDir);
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
+        var info = ProcessLaunch.Info(
+            "git",
+            ["-C", Corpus.ConformanceDir, .. arguments],
+            redirect: true
+        );
         try
         {
             using var process = Process.Start(info)!;
@@ -116,12 +109,11 @@ internal static class ConformanceResults
         bool socketPass
     )
     {
-        var info = new ProcessStartInfo("python3")
+        if (ProcessLaunch.Python is not { } python)
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+            return null;
+        }
+
         var arguments = new[]
         {
             Path.Combine(Corpus.ConformanceDir, "tools", "check_results.py"),
@@ -135,17 +127,18 @@ internal static class ConformanceResults
             "--contract",
             ContractTag(),
         };
-        foreach (var argument in arguments.Concat(socketPass ? ["--socket-pass"] : []))
-        {
-            info.ArgumentList.Add(argument);
-        }
+        var info = ProcessLaunch.Info(
+            python,
+            arguments.Concat(socketPass ? ["--socket-pass"] : []),
+            redirect: true
+        );
 
         try
         {
             using var process = Process.Start(info)!;
             var output = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
             var error = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
-            await process.WaitForExitAsync().ConfigureAwait(false);
+            await Task.Run(process.WaitForExit).ConfigureAwait(false);
             return (process.ExitCode, output + error);
         }
         catch (System.ComponentModel.Win32Exception)

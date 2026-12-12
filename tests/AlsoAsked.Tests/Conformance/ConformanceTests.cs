@@ -38,7 +38,7 @@ public sealed class ConformanceTests
             var name in Directory
                 .EnumerateFiles(directory, "*.json")
                 .Select(Path.GetFileNameWithoutExtension)
-                .Order(StringComparer.Ordinal)
+                .OrderBy(name => name, StringComparer.Ordinal)
         )
         {
             var vector = Corpus.LoadVector(name!);
@@ -177,9 +177,7 @@ public sealed class ConformanceTests
     {
         RequireFixtures();
         var id = key.Split('#')[0];
-        var caseName = key.Contains('#', StringComparison.Ordinal)
-            ? key.Substring(key.IndexOf('#', StringComparison.Ordinal) + 1)
-            : null;
+        var caseName = key.IndexOf('#') >= 0 ? key.Substring(key.IndexOf('#') + 1) : null;
         var pass = socket ? "socket" : "in-process";
         var entry = Corpus.Manifest.Single(item => item.Id == id);
         var caseEntry = entry.Cases.FirstOrDefault(item => item.Name == caseName);

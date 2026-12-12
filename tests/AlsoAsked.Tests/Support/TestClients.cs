@@ -16,7 +16,8 @@ internal static class TestClients
 
     internal const string BaseUrl = "https://api.example.test/v1.1";
 
-    internal static string SearchJson => Encoding.UTF8.GetString(WebhookSigner.SampleBody.Span);
+    internal static string SearchJson =>
+        Encoding.UTF8.GetString(WebhookSigner.SampleBody.ToArray());
 
     /// <summary>A search that is still running: no queries, so it isn't complete.</summary>
     internal const string RunningSearchJson =

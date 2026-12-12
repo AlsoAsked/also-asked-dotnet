@@ -1,0 +1,55 @@
+name: net481
+
+# The .NET Framework run (plan sections 3 and 4.3): the netstandard2.0 build under .NET Framework 4.8.1 on Windows, with
+# the conformance scenarios in process and through the mock server (Python from actions/setup-python). It is the only
+# job that runs the netstandard2.0 build on .NET Framework; push CI doesn't run it. The weekly run calls it from the
+# central schedule, every release's verify stage calls it, and it can be dispatched by hand.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  net481:
+    name: net481 (Windows)
+    # The RunsOn Windows image, with the larger .NET label (plan sections 3 and 4.1).
+    runs-on: runs-on=${{ github.run_id }}/image=windows25-full-x64/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Git for Windows defaults to core.autocrlf=true, which would add CR bytes to the byte-exact reply bodies.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Check that a byte-exact fixture has no CR byte
+        run: test "$(tr -cd '\r' < conformance/scenarios/bodies/search.json | wc -c)" -eq 0
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.11.18
+      - name: Test the netstandard2.0 build on .NET Framework 4.8.1
+        run: dotnet test --project tests/AlsoAsked.Tests.Net481 -c Release
+      - name: Check the results file
+        run: |
+          results=artifacts/conformance-netstandard2.0.json
+          version="$(python -c "import json; print(json.load(open('$results'))['sdkVersion'])")"
+          contract="$(python -c "import json; print(json.load(open('$results'))['contract'])")"
+          python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips.json \
+            --sdk-version "$version" --contract "$contract" --socket-pass

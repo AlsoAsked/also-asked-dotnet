@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same tests as AlsoAsked.Tests, run on .NET Framework 4.8.1 against the netstandard2.0 build (plan section 3,
+       R3-36). It builds on Linux, which has no .NET Framework to run it, so it stays out of AlsoAsked.slnx and runs
+       in .github/workflows/net481.yml on Windows. It links tests/AlsoAsked.Tests/** except what needs ASP.NET Core
+       (WebhooksTests.cs, which takes ASP.NET Core's header types); NetFramework.cs adds the APIs the linked tests use
+       that .NET Framework lacks. -->
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <DefineConstants>$(DefineConstants);ALSOASKED_NETSTANDARD_BUILD;ALSOASKED_NET481</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="../../src/AlsoAsked/AlsoAsked.csproj"
+      SetTargetFramework="TargetFramework=netstandard2.0"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile
+      Include="../AlsoAsked.Tests/**/*.cs"
+      Exclude="../AlsoAsked.Tests/obj/**;../AlsoAsked.Tests/bin/**;../AlsoAsked.Tests/WebhooksTests.cs"
+      LinkBase="Shared"
+    />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using AlsoAsked.Tests.Support;
@@ -27,15 +26,8 @@ public sealed class WireTests
             "sdk-owned" => null,
             "injected-default" => new HttpClient(),
             // The handler decodes the body and drops Content-Encoding, so the SDK must not decode it again.
-            "injected-automatic-decompression" => new HttpClient(
-                new SocketsHttpHandler
-                {
-                    AutomaticDecompression =
-                        DecompressionMethods.GZip | DecompressionMethods.Deflate,
-                    AllowAutoRedirect = false,
-                }
-            ),
-            _ => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+            "injected-automatic-decompression" => new HttpClient(HttpHandlers.Decompressing()),
+            _ => new HttpClient(HttpHandlers.NoRedirect())
             {
                 Timeout = System.Threading.Timeout.InfiniteTimeSpan,
             },

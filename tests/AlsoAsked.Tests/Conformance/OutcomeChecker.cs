@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 namespace AlsoAsked.Tests.Conformance;
 
 /// <summary>Checks what a step produced against the scenario's expectation of it.</summary>
-internal static partial class OutcomeChecker
+internal static class OutcomeChecker
 {
     private static readonly HashSet<string> ErrorKeysChecked = new(StringComparer.Ordinal)
     {
@@ -35,8 +35,10 @@ internal static partial class OutcomeChecker
         "stringFormsOmit",
     ];
 
-    [GeneratedRegex(@"(?<=[.!?])\s+")]
-    private static partial Regex SentenceBreak();
+    private static readonly Regex SentenceBreak = new(
+        @"(?<=[.!?])\s+",
+        RegexOptions.CultureInvariant
+    );
 
     /// <summary>The string and serialised forms of an error and its cause chain.</summary>
     internal static List<string> SecretForms(object? value)
@@ -74,7 +76,7 @@ internal static partial class OutcomeChecker
 
     internal static List<string> RepeatedSentences(string message)
     {
-        var sentences = SentenceBreak()
+        var sentences = SentenceBreak
             .Split(message)
             .Select(part => part.Trim())
             .Where(part => part.Length > 0)
@@ -91,7 +93,11 @@ internal static partial class OutcomeChecker
         IReadOnlyDictionary<string, string> baseValues
     )
     {
-        var output = new Dictionary<string, string>(baseValues, StringComparer.Ordinal);
+        var output = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in baseValues)
+        {
+            output[pair.Key] = pair.Value;
+        }
         if (Read(error, "IdempotencyKey") is string key)
         {
             output["idempotencyKey"] = key;
@@ -145,7 +151,9 @@ internal static partial class OutcomeChecker
 
         if (want.Has("bodyExcerptLength"))
         {
-            var length = (dump["bodyExcerpt"].Str() ?? string.Empty).EnumerateRunes().Count();
+            var length = (dump["bodyExcerpt"].Str() ?? string.Empty).Count(character =>
+                !char.IsLowSurrogate(character)
+            );
             if (length != want.At("bodyExcerptLength").Num())
             {
                 failures.Add(

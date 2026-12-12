@@ -14,9 +14,12 @@ using AlsoAsked.Internal.Http;
 namespace AlsoAsked.Tests.Conformance;
 
 /// <summary>The in-process transport: it consumes scripted exchanges in order, on virtual time.</summary>
-internal sealed partial class InProcessTransport : IAttemptTransport
+internal sealed class InProcessTransport : IAttemptTransport
 {
-    private static readonly Regex Uuid4 = MyUuid4();
+    private static readonly Regex Uuid4 = new(
+        "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        RegexOptions.CultureInvariant
+    );
 
     private readonly JsonNode scenario;
     private readonly VirtualClock clock;
@@ -76,9 +79,6 @@ internal sealed partial class InProcessTransport : IAttemptTransport
     internal int Consumed => index + lanePositions.Values.Sum();
 
     internal int Remaining => Exchanges.Count - Consumed;
-
-    [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")]
-    private static partial Regex MyUuid4();
 
     public Task<TransportResponse> SendAsync(
         TransportRequest request,
@@ -187,7 +187,7 @@ internal sealed partial class InProcessTransport : IAttemptTransport
 
         foreach (var part in query.Split('&'))
         {
-            var equals = part.IndexOf('=', StringComparison.Ordinal);
+            var equals = part.IndexOf('=');
             var name = equals < 0 ? part : part.Substring(0, equals);
             var value = equals < 0 ? string.Empty : part.Substring(equals + 1);
             pairs.Add(new KeyValuePair<string, string>(Unescape(name), Unescape(value)));
@@ -219,7 +219,7 @@ internal sealed partial class InProcessTransport : IAttemptTransport
         }
 
         var queryText = string.Join(
-            '&',
+            "&",
             query.Select(pair =>
                 $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"
             )
@@ -298,7 +298,7 @@ internal sealed partial class InProcessTransport : IAttemptTransport
         if (!sameQuery)
         {
             problems.Add(
-                $"query {string.Join('&', query.Select(pair => pair.Key + "=" + pair.Value))} != {expected.At("query").Compact()}"
+                $"query {string.Join("&", query.Select(pair => pair.Key + "=" + pair.Value))} != {expected.At("query").Compact()}"
             );
         }
 
@@ -491,8 +491,8 @@ internal sealed partial class InProcessTransport : IAttemptTransport
             pairs.Add(
                 new(
                     "Date",
-                    DateTimeOffset
-                        .UnixEpoch.AddMilliseconds(at)
+                    new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero)
+                        .AddMilliseconds(at)
                         .ToString("R", CultureInfo.InvariantCulture)
                 )
             );
@@ -538,9 +538,9 @@ internal sealed partial class InProcessTransport : IAttemptTransport
     {
         if (cut.Has("keep"))
         {
-            return body[..(int)(body.Length * (cut.At("keep").Num() ?? 1))];
+            return body.Take((int)(body.Length * (cut.At("keep").Num() ?? 1))).ToArray();
         }
 
-        return body[..(body.Length - (int)(cut.At("dropTail").Num() ?? 0))];
+        return body.Take(body.Length - (int)(cut.At("dropTail").Num() ?? 0)).ToArray();
     }
 }

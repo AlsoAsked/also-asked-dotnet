@@ -186,10 +186,12 @@ internal static class VectorRunner
             CancellationToken cancellationToken
         ) => Task.FromResult(ReadChunk(buffer.AsSpan(offset, count)));
 
+#if !ALSOASKED_NET481
         public override ValueTask<int> ReadAsync(
             Memory<byte> buffer,
             CancellationToken cancellationToken = default
         ) => new(ReadChunk(buffer.Span));
+#endif
 
         public override void Flush() { }
 

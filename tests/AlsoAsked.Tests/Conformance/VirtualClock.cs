@@ -29,7 +29,9 @@ internal sealed class VirtualClock
     internal List<double> Sleeps { get; } = [];
 
     internal DateTimeOffset WallTime =>
-        DateTimeOffset.UnixEpoch.AddTicks((long)(Wall * TimeSpan.TicksPerMillisecond));
+        new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(
+            (long)(Wall * TimeSpan.TicksPerMillisecond)
+        );
 
     /// <summary>Runs the timers due within <paramref name="ms"/>, in order, and stops early when the token cancels.</summary>
     internal void Advance(double ms, CancellationToken token = default)

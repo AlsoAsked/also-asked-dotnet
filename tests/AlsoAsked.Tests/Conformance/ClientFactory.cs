@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Tests.Support;
 
 namespace AlsoAsked.Tests.Conformance;
 
@@ -95,7 +96,7 @@ internal static class ClientFactory
         {
             null or "sdk" => null,
             "default" => new HttpClient(),
-            "readme-form" => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+            "readme-form" => new HttpClient(HttpHandlers.NoRedirect())
             {
                 Timeout = System.Threading.Timeout.InfiniteTimeSpan,
             },

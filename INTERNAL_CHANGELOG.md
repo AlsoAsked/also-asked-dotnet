@@ -23,6 +23,14 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   error files.
 - The rest of the example set, a runner that runs every example against mock sessions (`tools/run_examples.py`,
   `mise run examples`), the `examples` CI job and a weekly over-limit webhook delivery.
+- The packaging test (`tools/packaging_test.py`: the built package installed into a throwaway consumer that runs the
+  quick start against a mock session, or from nuget.org with `--from-registry`), the memory budget
+  (`tools/MemoryBudget`, release and weekly only), the sandbox smoke suite (`tools/SandboxSmoke`, a `smoke` CI job
+  that skips below the credit and rate-limit thresholds), and the `net481` test project with its Windows workflow
+  (`net481.yml`, dispatchable and callable from the release verify).
+- `release.yml`: build, verify, attest, publish to nuget.org through the OIDC exchange with `--skip-duplicate`,
+  finish (same bytes, then the draft release) and a non-blocking post-publish check. The `exchange` job stays,
+  dispatch-only.
 - A CodeQL workflow (`actions` and `csharp`, no build) now the repo is public, and a dispatch-only `release.yml`
   whose `exchange` job, in the `nuget` environment, trades the GitHub OIDC token for a nuget.org API key and
   pushes nothing. It proves the trusted-publishing policy before the first package; the tag-driven release
@@ -60,7 +68,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   that the dependency audit fails on, and 10.0.16 is the first fixed version.
 - The package version is `<Version>` in `Directory.Build.props`, where `conformance/ci/release/languages.json` reads it.
   Error properties have `internal set` accessors, so the error builders can fill them after construction.
-
 - The README follows the new template of the conformance contract (v1.1.18): eleven short sections
   led by tasks. The rate-limit, large-body, blocking-time and network sections, the webhook delivery facts, the
   retry and queue-job notes and the .NET Framework binding-redirect notes leave it for the SDK's docs page and

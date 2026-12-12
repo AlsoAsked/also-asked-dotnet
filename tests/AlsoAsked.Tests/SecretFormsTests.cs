@@ -206,7 +206,8 @@ public sealed class SecretFormsTests
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
                 )
                 .First(candidate =>
-                    candidate.GetParameters() is [{ ParameterType.Name: "String" }, ..]
+                    candidate.GetParameters() is { Length: > 0 } parameters
+                    && parameters[0].ParameterType == typeof(string)
                 );
             var arguments = constructor
                 .GetParameters()

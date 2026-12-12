@@ -1,13 +1,17 @@
 """Check the packed .nupkg: both assets, their XML docs and the README (plan section 3, R3-172).
 
 Usage:
-    python3 tools/check_package.py artifacts/package
+    python3 tools/check_package.py artifacts/package [--version 1.0.0-beta.1]
+
+With --version the package (and a symbols package beside it) must be that version. The assembly version stays
+1.0.0.0 whatever the package version is.
 
 Standard library only.
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 import zipfile
 from pathlib import Path
@@ -24,12 +28,13 @@ REQUIRED = [
 
 def main(argv: list[str]) -> int:
     """Run the command line."""
-    if len(argv) != 1:
-        print(__doc__, file=sys.stderr)  # noqa: T201
-        return 2
-    packages = sorted(Path(argv[0]).glob("AlsoAsked.*.nupkg"))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("directory")
+    parser.add_argument("--version", help="the version the package must have, such as 1.0.0-beta.1")
+    options = parser.parse_args(argv)
+    packages = sorted(Path(options.directory).glob("AlsoAsked.*.nupkg"))
     if len(packages) != 1:
-        print(f"expected one AlsoAsked .nupkg in {argv[0]}, found {len(packages)}", file=sys.stderr)  # noqa: T201
+        print(f"expected one AlsoAsked .nupkg in {options.directory}, found {len(packages)}", file=sys.stderr)  # noqa: T201
         return 1
     with zipfile.ZipFile(packages[0]) as package:
         names = set(package.namelist())
@@ -40,6 +45,15 @@ def main(argv: list[str]) -> int:
         for text in ("<license type=\"expression\">MIT</license>", "<readme>README.md</readme>")
         if text not in nuspec
     ]
+    if options.version is not None:
+        expected = f"AlsoAsked.{options.version}"
+        if packages[0].name != f"{expected}.nupkg":
+            problems.append(f"the package is {packages[0].name}, expected {expected}.nupkg")
+        if f"<version>{options.version}</version>" not in nuspec:
+            problems.append(f"the nuspec's version isn't {options.version}")
+        symbols = sorted(Path(options.directory).glob("AlsoAsked.*.snupkg"))
+        if any(symbol.name != f"{expected}.snupkg" for symbol in symbols):
+            problems.append(f"a symbols package isn't {expected}.snupkg: {[symbol.name for symbol in symbols]}")
     for problem in problems:
         print(problem, file=sys.stderr)  # noqa: T201
     print(f"{packages[0].name}: {len(problems)} problems")  # noqa: T201

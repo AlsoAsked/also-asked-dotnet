@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Tests.Support;
 
 namespace AlsoAsked.Tests.Conformance;
 
@@ -211,7 +212,7 @@ internal static class ScenarioRunner
         var failures = new List<string>();
         var secret = Corpus.ApiKeyOf(setup.Scenario);
         string? baseUrl = null;
-        setup.Seams.ObserveConfig = config => baseUrl = config.BaseUrl;
+        setup.Seams.Probe = new ConfigProbe(config => baseUrl = config.BaseUrl);
         AlsoAskedClient client;
         try
         {
@@ -259,7 +260,7 @@ internal static class ScenarioRunner
         }
         finally
         {
-            setup.Seams.ObserveConfig = null;
+            setup.Seams.Probe = null;
         }
 
         using (client)

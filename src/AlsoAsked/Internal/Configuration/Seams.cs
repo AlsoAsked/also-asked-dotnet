@@ -10,7 +10,7 @@ namespace AlsoAsked.Internal.Configuration;
 
 /// <summary>
 /// The internal seams of a client: clock, sleep, randomness, key generation, the body inactivity limit, the
-/// transport and observers of each attempt's time-to-headers limit and of the resolved configuration. Only tests
+/// transport and the probe a test installs. Only tests
 /// replace them; none is public API.
 /// </summary>
 internal sealed class Seams
@@ -36,17 +36,11 @@ internal sealed class Seams
     /// <summary>Gets or sets the longest gap without body bytes, in milliseconds.</summary>
     internal double BodyInactivityLimit { get; set; } = Defaults.BodyInactivityLimit;
 
-    /// <summary>Gets or sets the observer of each attempt's time-to-headers limit, in milliseconds.</summary>
-    internal Action<double>? OnAttempt { get; set; }
-
-    /// <summary>Gets or sets the observer of the configuration a client resolved.</summary>
-    internal Action<ClientConfig>? ObserveConfig { get; set; }
+    /// <summary>Gets or sets the observer a test installs; null in production.</summary>
+    internal ITestProbe? Probe { get; set; }
 
     /// <summary>Gets or sets a transport that replaces the HTTP stack, for tests.</summary>
     internal IAttemptTransport? Transport { get; set; }
-
-    /// <summary>Gets or sets the clock the webhook check reads, in whole seconds since the epoch.</summary>
-    internal Func<double>? WebhookNow { get; set; }
 
     internal static string NewUuid4()
     {

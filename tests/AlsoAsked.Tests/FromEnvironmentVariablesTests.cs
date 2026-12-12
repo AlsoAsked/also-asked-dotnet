@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Tests.Support;
 using Xunit;
 
 namespace AlsoAsked.Tests;
@@ -16,7 +17,7 @@ public sealed class FromEnvironmentVariablesTests
         Action<ClientConfig>? observe = null
     )
     {
-        var seams = new Seams { ObserveConfig = observe };
+        var seams = new Seams { Probe = observe is null ? null : new ConfigProbe(observe) };
         return AlsoAskedClient.FromEnvironmentVariables(options, seams, name =>
             environment.GetValueOrDefault(name)
         );

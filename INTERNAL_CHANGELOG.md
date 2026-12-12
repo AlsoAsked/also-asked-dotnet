@@ -98,3 +98,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   (the .NET Framework default) can't set (CS8370). The client copies the options at construction, and each call
   copies its `SearchOptions`, so later changes don't affect them (triage C1). `tests/AlsoAsked.CSharp73`, a net481
   C# 7.3 library built against the netstandard2.0 build, keeps it so.
+- The typed API errors of `contract/errors.json` are one table, `Internal/Errors/ErrorTypes.cs`: the class each wire
+  type maps to, whether it proves a POST /search created nothing, and whether the type is retryable. It replaces three
+  separate lists in `RequestErrors`, and a unit test compares the table with the contract file (Q15 of review 08).

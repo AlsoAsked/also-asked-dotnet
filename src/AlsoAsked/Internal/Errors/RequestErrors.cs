@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Http;
@@ -14,14 +13,6 @@ namespace AlsoAsked.Internal.Errors;
 /// </summary>
 internal sealed class RequestErrors
 {
-    private static readonly HashSet<string> ProvesNoSearch =
-    [
-        "invalid_body",
-        "insufficient_credits",
-        "validation",
-        "idempotency_key_mismatch",
-    ];
-
     private readonly Func<DateTimeOffset> now;
 
     internal RequestErrors(Func<DateTimeOffset> now) => this.now = now;
@@ -57,10 +48,11 @@ internal sealed class RequestErrors
 
         var body = reply.Typed;
         var bodyType = body.Type;
+        var known = ErrorTypes.Find(bodyType);
         var retryAfter = RetryAfter(reply);
         var (meta, who) = WithBodyRayId(MetaOf(reply, spec.IdempotencyKey), identity, body);
         identity = who;
-        var retryable = IsRetryable(reply, bodyType);
+        var retryable = IsRetryable(reply, bodyType, known);
 
         var typedMessage = bodyType is null ? null : body.Message;
         var message =
@@ -68,7 +60,7 @@ internal sealed class RequestErrors
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
             + Messages.RequestSuffix(identity, now());
         exchange.SearchState?.RememberResponse(meta, identity);
-        var error = Create(bodyType, reply, body, message);
+        var error = Create(known, reply, body, message);
         error.StatusCode = reply.Status;
         error.ErrorType = bodyType;
         error.RequestIds = identity.RequestIds;
@@ -79,7 +71,7 @@ internal sealed class RequestErrors
         error.BodyExcerpt = bodyType is null ? Messages.BodyExcerpt(reply.Body) : null;
         error.Retryable = retryable;
         Fill(error, meta, retryAfter, exchange.SearchId);
-        if (pending is not null && !(bodyType is not null && ProvesNoSearch.Contains(bodyType)))
+        if (pending is not null && known is not { ProvesNoSearch: true })
         {
             return OutcomeUnknown(exchange, pending, reply, error, identity);
         }
@@ -315,71 +307,32 @@ internal sealed class RequestErrors
         );
     }
 
-    private static bool IsRetryable(Reply reply, string? bodyType)
+    private static bool IsRetryable(Reply reply, string? bodyType, ErrorType? known)
     {
         if (bodyType is null)
         {
             return reply.Status == 429 || Policy.IsRetryableServerStatus(reply.Status);
         }
 
-        if (bodyType is "rate_limit_exceeded" or "internal_server")
-        {
-            return true;
-        }
-
-        return !IsTypedClass(bodyType) && Policy.IsRetryableServerStatus(reply.Status);
+        // A type the SDK knows is retryable by its type; one it doesn't know by its HTTP status.
+        return known?.Retryable ?? Policy.IsRetryableServerStatus(reply.Status);
     }
 
-    private static bool IsTypedClass(string bodyType) =>
-        bodyType
-            is "missing_api_key"
-                or "api_access_disabled"
-                or "invalid_api_key"
-                or "insufficient_plan"
-                or "insufficient_credits"
-                or "invalid_body"
-                or "not_found"
-                or "unknown_endpoint"
-                or "method_not_allowed"
-                or "validation"
-                or "idempotency_key_mismatch";
-
     private static ApiException Create(
-        string? bodyType,
+        ErrorType? known,
         Reply reply,
         TypedBody body,
         string message
     )
     {
-        switch (bodyType)
+        if (known is not null)
         {
-            case "missing_api_key" or "api_access_disabled" or "invalid_api_key":
-                return new AuthenticationException(message);
-            case "insufficient_plan":
-                return new InsufficientPlanException(message);
-            case "insufficient_credits":
-                return new InsufficientCreditsException(message);
-            case "invalid_body":
-                return new BadRequestException(message);
-            case "not_found":
-                return new NotFoundException(message);
-            case "unknown_endpoint":
-                return new UnknownEndpointException(message);
-            case "method_not_allowed":
-                return new MethodNotAllowedException(message) { Allow = reply.Header("Allow") };
-            case "validation":
-                return new ValidationException(message) { FieldErrors = body.Errors };
-            case "idempotency_key_mismatch":
-                return new IdempotencyKeyMismatchException(message);
-            case "rate_limit_exceeded":
-                return new RateLimitException(message);
-            case "internal_server":
-                return new ServerException(message);
-            default:
-                return reply.Status == 429 && bodyType is null
-                    ? new RateLimitException(message)
-                    : new ApiException(message);
+            return known.Create(message, reply, body);
         }
+
+        return reply.Status == 429 && body.Type is null
+            ? new RateLimitException(message)
+            : new ApiException(message);
     }
 
     private static string Seconds(double milliseconds) =>

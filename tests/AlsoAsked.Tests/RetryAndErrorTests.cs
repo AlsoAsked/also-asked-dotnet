@@ -204,6 +204,44 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task AResponseWithNoContentIsAnEmptyBody()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = null,
+        });
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(200, error.StatusCode);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ARedirectWithNoContentKeepsTheNeverFollowedMessage()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Found) { Content = null };
+            response.Headers.TryAddWithoutValidation(
+                "Location",
+                "https://elsewhere.example/landing"
+            );
+            return response;
+        });
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("redirects are never followed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task APlainRedirectTheClientReturnedKeepsTheNeverFollowedMessage()
     {
         var handler = new StubHandler(_ =>

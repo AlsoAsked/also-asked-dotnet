@@ -46,3 +46,11 @@ run fail the check.
 
 Builds run on AlsoAsked's own runners, so `--deny-self-hosted-runners` rejects them. The same-bytes check in the
 release run compares the package on nuget.org with the attested build.
+
+## Your API key in error text
+
+The SDK never puts your API key in an error message, a `ToString()` or a log line. If the server, a proxy or a
+firewall page quotes the key in a response, the SDK replaces it with `[redacted]` in the error message and in
+`BodyExcerpt`. It can't scrub text it doesn't build: an exception thrown by your own `HttpClient` handler (a
+`DelegatingHandler` that quotes the request headers, say) is kept as the `InnerException` as it is, so keep the key out
+of your handlers' exception text.

@@ -53,7 +53,7 @@ public sealed class AlsoAskedClient : IDisposable
         this.seams = seams;
         config = ClientConfig.Create(apiKey, options ?? new AlsoAskedClientOptions());
         seams.Probe?.ConfigResolved(config);
-        errors = new RequestErrors(() => seams.Now());
+        errors = new RequestErrors(() => seams.Now(), apiKey);
         var transport = seams.Transport
             ?? new HttpClientTransport(config.HttpClient ?? SharedClient.Value);
         loop = new RetryLoop(new Attempts(config, seams, transport), errors, seams);

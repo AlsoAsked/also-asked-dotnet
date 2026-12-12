@@ -10,6 +10,7 @@ namespace AlsoAsked.Internal.Errors;
 /// <summary>The text of every error message the SDK builds (CONTRACT.md: Errors, message templates).</summary>
 internal static class Messages
 {
+    private const string RedactedKey = "[redacted]";
     private const double MillisecondsPerMinute = 60_000;
     private const double MillisecondsPerHour = 3_600_000;
 
@@ -21,12 +22,25 @@ internal static class Messages
     internal static string PerformWithKey(string key) =>
         $"PerformSearchAsync(terms, new SearchOptions {{ IdempotencyKey = \"{key}\" }})";
 
-    /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement.</summary>
-    internal static string BodyExcerpt(byte[] body)
+    /// <summary>Replaces every occurrence of the client's own API key in text from outside the SDK.</summary>
+    internal static string Scrub(string text, string apiKey) =>
+        apiKey.Length == 0
+            ? text
+            : string.Join(RedactedKey, text.Split([apiKey], StringSplitOptions.None));
+
+    /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement, without the API key.</summary>
+    internal static string BodyExcerpt(byte[] body, string apiKey)
     {
-        // Four bytes per code point at most, and one more code point of slack for a cut sequence at the end.
-        var length = Math.Min(body.Length, (Defaults.BodyExcerptLimit + 1) * 4);
-        return TakeCodePoints(Encoding.UTF8.GetString(body, 0, length), Defaults.BodyExcerptLimit);
+        // Four bytes per code point at most, and one more code point of slack for a cut sequence at the end. The
+        // window also holds a whole key past those bytes, so a key cut by its end lies after the excerpt.
+        var length = Math.Min(
+            body.Length,
+            ((Defaults.BodyExcerptLimit + 1) * 4) + (apiKey.Length * 4)
+        );
+        return TakeCodePoints(
+            Scrub(Encoding.UTF8.GetString(body, 0, length), apiKey),
+            Defaults.BodyExcerptLimit
+        );
     }
 
     /// <summary>Returns the request-identifying sentence appended to an error message, beginning with a space.</summary>

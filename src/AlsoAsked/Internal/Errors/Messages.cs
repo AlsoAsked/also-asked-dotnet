@@ -23,16 +23,9 @@ internal static class Messages
     /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement.</summary>
     internal static string BodyExcerpt(byte[] body)
     {
-        var text = Encoding.UTF8.GetString(body);
-        if (text.Length <= Defaults.BodyExcerptLimit * 2)
-        {
-            return TakeCodePoints(text, Defaults.BodyExcerptLimit);
-        }
-
-        return TakeCodePoints(
-            text.Substring(0, Defaults.BodyExcerptLimit * 2),
-            Defaults.BodyExcerptLimit
-        );
+        // Four bytes per code point at most, and one more code point of slack for a cut sequence at the end.
+        var length = Math.Min(body.Length, (Defaults.BodyExcerptLimit + 1) * 4);
+        return TakeCodePoints(Encoding.UTF8.GetString(body, 0, length), Defaults.BodyExcerptLimit);
     }
 
     /// <summary>Returns the request-identifying sentence appended to an error message, beginning with a space.</summary>

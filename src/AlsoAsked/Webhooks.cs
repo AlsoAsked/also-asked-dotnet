@@ -313,7 +313,7 @@ public static class Webhooks
 
         try
         {
-            return WebhookDecode.Decode(rawBody.ToArray());
+            return WebhookDecode.Decode(rawBody);
         }
         catch (DecodeException error)
         {

@@ -242,7 +242,9 @@ internal sealed class Attempts
 
         // GZipStream accepts a stream that ends early, so the decoder checks the trailer: a body cut short is a
         // failed read, like any other cut body, and the call is retried or ends as a connection error.
-        return HasGzip(response.Headers) ? Gzip.Decode(buffer.ToArray()) : buffer.ToArray();
+        return HasGzip(response.Headers)
+            ? Gzip.Decode(buffer.GetBuffer(), (int)buffer.Length)
+            : buffer.ToArray();
     }
 
     private static bool HasGzip(IReadOnlyList<KeyValuePair<string, string>> headers)

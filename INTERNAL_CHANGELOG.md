@@ -243,3 +243,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - A term with an unpaired UTF-16 surrogate is rejected with `InvalidArgumentException("terms")` before anything is
   sent, because the JSON writer would have replaced it with U+FFFD and charged for a term the caller didn't send;
   a valid pair passes unchanged (review 11, finding 2).
+- The publish job of `release.yml` sets up the pinned .NET SDK (`actions/setup-dotnet`, `dotnet-version: 10.0.115`,
+  no checkout) before the push, so the tool that holds the NuGet key isn't whatever `dotnet` the runner image ships
+  (review 11, finding 3).

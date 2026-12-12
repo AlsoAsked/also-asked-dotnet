@@ -339,6 +339,11 @@ jobs:
               --source-ref "refs/tags/$TAG"
           done
       # END template: verify-attestation
+      # The pushing tool is the pinned SDK, not whichever dotnet the runner image ships: it holds the NuGet key.
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.115
       - name: Push to nuget.org with a short-lived key from the OIDC exchange
         env:
           NUGET_USER: ${{ vars.NUGET_USER }}

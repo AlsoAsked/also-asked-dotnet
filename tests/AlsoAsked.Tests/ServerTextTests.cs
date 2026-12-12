@@ -147,4 +147,60 @@ public sealed class ServerTextTests
         );
         Assert.DoesNotContain("[redacted]", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task AHandlerExceptionThatQuotesTheKeyIsRedactedInTheToStringOfTheChain()
+    {
+        var handler = new StubHandler(
+            (_, _) =>
+                throw new HttpRequestException(
+                    "reset while sending;X-Api-Key=" + TestClients.ApiKey + ";"
+                )
+        );
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("X-Api-Key=[redacted];", error.ToString(), StringComparison.Ordinal);
+        // The caller's own exception, read directly, is the caller's.
+        Assert.Contains(
+            TestClients.ApiKey,
+            error.InnerException!.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AFieldErrorTheAllowHeaderAndTheTypeAreScrubbedLikeTheOtherServerText()
+    {
+        var key = TestClients.ApiKey;
+        var validation = await FailWithAsync(
+            TestClients.Json(
+                (HttpStatusCode)422,
+                $$"""{"status":"validation","message":"bad","errors":[{"field":"{{key}}","message":"no {{key}}"}]}"""
+            )
+        );
+        var allowed = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed)
+        {
+            Content = new StringContent(
+                """{"status":"method_not_allowed","message":"no"}""",
+                Encoding.UTF8,
+                "application/json"
+            ),
+        };
+        allowed.Content.Headers.TryAddWithoutValidation("Allow", "GET, " + key);
+        var notAllowed = await FailWithAsync(allowed);
+        var typed = await FailWithAsync(
+            TestClients.Json(HttpStatusCode.Forbidden, $$"""{"status":"{{key}}","message":"x"}""")
+        );
+
+        var field = Assert.Single(Assert.IsType<ValidationException>(validation).FieldErrors);
+        Assert.Equal("[redacted]", field.Field);
+        Assert.Equal("no [redacted]", field.Message);
+        Assert.Equal("GET, [redacted]", Assert.IsType<MethodNotAllowedException>(notAllowed).Allow);
+        Assert.Equal("[redacted]", Assert.IsType<ApiException>(typed).ErrorType);
+    }
 }

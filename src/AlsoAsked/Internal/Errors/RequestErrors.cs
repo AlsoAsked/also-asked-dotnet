@@ -22,6 +22,16 @@ internal sealed class RequestErrors
         this.apiKey = apiKey;
     }
 
+    private ErrorContext Context(
+        ResponseMeta? meta,
+        double? retryAfterMilliseconds,
+        string? searchId,
+        bool retryable = false
+    ) =>
+        new(meta, retryAfterMilliseconds, searchId, retryable, text =>
+            Messages.ScrubException(text, apiKey)
+        );
+
     /// <summary>Replaces the client's own API key in text that came from outside the SDK.</summary>
     private string Scrub(string text) => Messages.Scrub(text, apiKey);
 
@@ -76,7 +86,7 @@ internal sealed class RequestErrors
             + Messages.RequestSuffix(identity, now());
         exchange.SearchState?.RememberResponse(meta, identity);
         var detail = new ApiDetail(
-            new ErrorContext(meta, retryAfter, exchange.SearchId, retryable),
+            Context(meta, retryAfter, exchange.SearchId, retryable),
             new RequestHistory(
                 identity.RequestIds,
                 identity.RayIds,
@@ -113,11 +123,7 @@ internal sealed class RequestErrors
             : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now());
         return new UnexpectedResponseException(
             message,
-            new ErrorContext(
-                MetaOf(shown, spec.MetaIdempotencyKey),
-                RetryAfter(reply),
-                exchange.SearchId
-            ),
+            Context(MetaOf(shown, spec.MetaIdempotencyKey), RetryAfter(reply), exchange.SearchId),
             new RequestHistory(
                 identity.RequestIds,
                 identity.RayIds,
@@ -175,7 +181,7 @@ internal sealed class RequestErrors
         var identity = exchange.Identity().Scrubbed(Scrub);
         return new ApiTimeoutException(
             Messages.Deadline(identity, now()),
-            new ErrorContext(null, null, null, retryable: true),
+            Context(null, null, null, retryable: true),
             new RequestHistory(
                 identity.RequestIds,
                 identity.RayIds,
@@ -193,7 +199,7 @@ internal sealed class RequestErrors
         var meta = reply is null ? null : MetaOf(reply.Scrubbed(Scrub), spec.MetaIdempotencyKey);
         var identity = exchange.Identity().Scrubbed(Scrub);
         var message = Messages.Connection(sent.TimedOut, identity, now());
-        var context = new ErrorContext(meta, null, exchange.SearchId, retryable: true);
+        var context = Context(meta, null, exchange.SearchId, retryable: true);
         var history = new RequestHistory(
             identity.RequestIds,
             identity.RayIds,
@@ -228,7 +234,7 @@ internal sealed class RequestErrors
         );
         return new SearchOutcomeUnknownException(
             message,
-            new ErrorContext(
+            Context(
                 reply is null ? null : MetaOf(reply.Scrubbed(Scrub), pending.Key),
                 reply is null ? null : RetryAfter(reply),
                 state.SearchId
@@ -253,7 +259,7 @@ internal sealed class RequestErrors
     ) =>
         new(
             Messages.WaitTimeout(searchId, identity?.Scrubbed(Scrub), now()),
-            new ErrorContext(meta, retryAfter, searchId),
+            Context(meta, retryAfter, searchId),
             lastSearch,
             key
         );
@@ -268,7 +274,7 @@ internal sealed class RequestErrors
     ) =>
         new(
             Messages.Deleted(searchId, identity.Scrubbed(Scrub), whileWaiting, now()),
-            new ErrorContext(meta, null, searchId),
+            Context(meta, null, searchId),
             key
         );
 

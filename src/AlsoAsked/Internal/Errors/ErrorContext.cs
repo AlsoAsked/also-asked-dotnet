@@ -11,9 +11,11 @@ internal sealed class ErrorContext
         ResponseMeta? meta,
         double? retryAfterMilliseconds,
         string? searchId,
-        bool retryable = false
+        bool retryable = false,
+        Func<string, string>? scrubber = null
     )
     {
+        Scrubber = scrubber;
         Meta = meta;
         RetryAfter = retryAfterMilliseconds is { } wait
             ? TimeSpan.FromMilliseconds(Math.Min(wait, LongestRetryAfter.TotalMilliseconds))
@@ -21,6 +23,9 @@ internal sealed class ErrorContext
         SearchId = searchId;
         Retryable = retryable;
     }
+
+    /// <summary>Gets what removes the client's API key from the exception's <c>ToString()</c>, or null for none.</summary>
+    internal Func<string, string>? Scrubber { get; }
 
     /// <summary>Gets the last response's metadata, or null when no response arrived.</summary>
     internal ResponseMeta? Meta { get; }

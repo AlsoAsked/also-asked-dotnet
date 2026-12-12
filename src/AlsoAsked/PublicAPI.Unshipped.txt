@@ -523,6 +523,7 @@ const AlsoAsked.WebhookVerificationReason.MissingHeader = "missing_header" -> st
 const AlsoAsked.WebhookVerificationReason.SignatureMismatch = "signature_mismatch" -> string!
 const AlsoAsked.WebhookVerificationReason.TimestampOutsideTolerance = "timestamp_outside_tolerance" -> string!
 override AlsoAsked.Account.ToString() -> string!
+override AlsoAsked.AlsoAskedException.ToString() -> string!
 static AlsoAsked.AlsoAskedClient.FromEnvironmentVariables(AlsoAsked.AlsoAskedClientOptions? options = null) -> AlsoAsked.AlsoAskedClient!
 static AlsoAsked.Testing.WebhookSigner.SampleBody.get -> System.ReadOnlyMemory<byte>
 static AlsoAsked.Testing.WebhookSigner.SignWebhookForTesting(System.ReadOnlySpan<byte> rawBody, string! signingKey, System.DateTimeOffset timestamp) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!

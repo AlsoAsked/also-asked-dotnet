@@ -130,7 +130,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 ### Fixed
 
 - The README no longer says every method throws `NotImplementedException`, a sentence left from the signature-only
-  build that the package page would have shown (Q2 of review 08).
+  build that the package page would have shown (Q2 of review 08). The README keeps only the pre-release line, because
+  it ships as the nuget.org page, where "nothing is published yet" would be false (fix check Q2).
 - A response an injected `HttpClient` got after following a redirect is judged by its final URL before its body is
   read, so a body that fails on the other host raises `UnexpectedResponseException` after one request instead of
   being retried as a connection failure with the key sent again (Q3 of review 08). Two unit tests cover it.

@@ -178,6 +178,7 @@ app.MapPost(
 
             // Queue the search ID, never the raw request, and answer within 30 seconds.
             await searchIds.Writer.WriteAsync(webhookEvent.Search.Id, context.RequestAborted);
+            logger.LogInformation("Queued search {SearchId}", webhookEvent.Search.Id);
             return Results.NoContent();
         }
         catch (WebhookVerificationException e)
@@ -311,6 +312,7 @@ again with `e.IdempotencyKey` rather than starting a new one.
 using AlsoAsked;
 
 using var client = AlsoAskedClient.FromEnvironmentVariables(
+    // Production: leave MaxRetries at its default; 0 turns the client's retries off, so CI sees errors at once.
     new AlsoAskedClientOptions { Environment = ApiEnvironment.Sandbox, MaxRetries = 0 }
 );
 var account = await client.GetAccountAsync();
@@ -334,7 +336,14 @@ by default.
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
 its own redirect setting, and its `Timeout` caps each attempt, so with `IHttpClientFactory` build it like this:
 
+<!-- snippet: custom_http_client -->
 ```csharp
+using AlsoAsked;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+var builder = Host.CreateApplicationBuilder(args);
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
@@ -353,6 +362,14 @@ builder.Services.AddSingleton(services =>
         new AlsoAskedClientOptions { HttpClient = http }
     );
 });
+
+// The factory logs every request at Information, with the URL; keep that out of this example's output.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+
+using var host = builder.Build();
+var client = host.Services.GetRequiredService<AlsoAskedClient>();
+var account = await client.GetAccountAsync();
+Console.WriteLine($"Credits: {account.Credits}");
 ```
 
 ## Testing

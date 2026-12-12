@@ -1,13 +1,34 @@
 <Solution>
   <Folder Name="/core/">
+    <Project Path="core/BulkSearch/BulkSearch.csproj" />
     <Project Path="core/CatchErrors/CatchErrors.csproj" />
     <Project Path="core/Configuration/Configuration.csproj" />
+    <Project Path="core/CustomHttpClient/CustomHttpClient.csproj" />
+    <Project Path="core/DeleteSearch/DeleteSearch.csproj" />
+    <Project Path="core/GetAccount/GetAccount.csproj" />
+    <Project Path="core/GetSearch/GetSearch.csproj" />
     <Project Path="core/HandleErrors/HandleErrors.csproj" />
     <Project Path="core/IdempotencyKey/IdempotencyKey.csproj" />
+    <Project Path="core/IterateSearches/IterateSearches.csproj" />
+    <Project Path="core/ListSearches/ListSearches.csproj" />
+    <Project Path="core/PerformSearch/PerformSearch.csproj" />
     <Project Path="core/Quickstart/Quickstart.csproj" />
+    <Project Path="core/RateLimits/RateLimits.csproj" />
+    <Project Path="core/RetryLoop/RetryLoop.csproj" />
+    <Project Path="core/SafeResend/SafeResend.csproj" />
     <Project Path="core/SearchOptions/SearchOptions.csproj" />
     <Project Path="core/SignWebhook/SignWebhook.csproj" />
     <Project Path="core/StartAndWait/StartAndWait.csproj" />
+    <Project Path="core/Testing/Testing.csproj" />
+    <Project Path="core/TimeoutsAndCancellation/TimeoutsAndCancellation.csproj" />
+    <Project Path="core/VerifyWebhook/VerifyWebhook.csproj" />
+    <Project Path="core/WaitTimeout/WaitTimeout.csproj" />
+  </Folder>
+  <Folder Name="/jobs/">
+    <Project Path="jobs/background-service/QueueJob.csproj" />
+  </Folder>
+  <Folder Name="/serverless/">
+    <Project Path="serverless/lambda/Lambda.csproj" />
   </Folder>
   <Folder Name="/webhooks/">
     <Project Path="webhooks/aspnetcore-minimal-api/AspNetCoreMinimalApi.csproj" />

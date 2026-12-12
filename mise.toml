@@ -55,6 +55,16 @@ description = "Unit tests on the net10.0 build and, through AlsoAsked.Tests.NetS
 env = { CI = "true" }
 run = "dotnet test --solution AlsoAsked.slnx -c Release"
 
+[tasks.coverage]
+description = "Run both test projects with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files"
+env = { CI = "true" }
+run = [
+  "rm -rf artifacts/coverage",
+  'dotnet test --project tests/AlsoAsked.Tests -c Release --coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/net10.0.cobertura.xml"',
+  'dotnet test --project tests/AlsoAsked.Tests.NetStandard -c Release --coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/netstandard2.0.cobertura.xml"',
+  "python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml artifacts/coverage/netstandard2.0.cobertura.xml",
+]
+
 [tasks.pack]
 description = "Pack with package validation (strict mode: both assets expose identical APIs) and check the package"
 env = { CI = "true" }
@@ -75,9 +85,19 @@ run = [
   "python3 conformance/tools/surface.py check --language dotnet --actual .surface/dotnet.json",
 ]
 
+[tasks.examples]
+description = "Build the examples, run each against a mock session and compare its output with examples/expected, then deliver mock webhooks to the ASP.NET Core handler"
+env = { CI = "true" }
+run = "python3 tools/run_examples.py"
+
+[tasks.examples-overlimit]
+description = "Deliver a webhook body above Kestrel's 30,000,000 byte default to the ASP.NET Core handler (weekly in CI, not on every push)"
+env = { CI = "true" }
+run = "python3 tools/run_examples.py --overlimit"
+
 [tasks.check]
 description = "Run every check CI runs on a push, one after another (the dotnet tasks share build output)"
-run = ["mise run lint", "mise run test", "mise run pack", "mise run names"]
+run = ["mise run lint", "mise run test", "mise run pack", "mise run names", "mise run examples"]
 
 [tasks.sync-shared]
 description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattributes into this repo"

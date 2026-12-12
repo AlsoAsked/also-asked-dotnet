@@ -31,6 +31,8 @@ dotnet_diagnostic.CA1849.severity = none
 dotnet_diagnostic.CA2249.severity = none
 dotnet_diagnostic.CA1872.severity = none
 dotnet_diagnostic.CA1850.severity = none
+# CA1844: the test streams implement only the array-based read the code under test calls.
+dotnet_diagnostic.CA1844.severity = none
 dotnet_diagnostic.CA1845.severity = none
 
 [NetFramework.cs]

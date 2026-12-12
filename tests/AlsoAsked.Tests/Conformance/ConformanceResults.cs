@@ -126,7 +126,7 @@ internal static class ConformanceResults
             "--language",
             Corpus.Language,
             "--skips",
-            Path.Combine(Corpus.Root, "conformance-skips.json"),
+            Corpus.SkipsPath,
             "--sdk-version",
             SdkVersion(),
             "--contract",

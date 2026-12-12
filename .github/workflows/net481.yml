@@ -51,5 +51,5 @@ jobs:
           results=artifacts/conformance-netstandard2.0.json
           version="$(python -c "import json; print(json.load(open('$results'))['sdkVersion'])")"
           contract="$(python -c "import json; print(json.load(open('$results'))['contract'])")"
-          python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips.json \
+          python conformance/tools/check_results.py "$results" --language dotnet --skips conformance-skips-net481.json \
             --sdk-version "$version" --contract "$contract" --socket-pass

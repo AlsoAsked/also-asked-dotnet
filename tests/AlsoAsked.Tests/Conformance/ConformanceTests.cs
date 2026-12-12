@@ -104,7 +104,7 @@ public sealed class ConformanceTests
 
     private static Dictionary<string, string> LoadSkips()
     {
-        var path = Path.Combine(Corpus.Root, "conformance-skips.json");
+        var path = Corpus.SkipsPath;
         return JsonUtil
             .ReadFile(path)
             .Items()

@@ -29,6 +29,17 @@ internal static class Corpus
     internal static string ManifestPath { get; } =
         Path.Combine(ConformanceDir, "scenarios", "manifest.json");
 
+    /// <summary>
+    /// Gets the committed skips file of this build: .NET Framework has its own, because of what HttpWebRequest and
+    /// HttpClient do there (conformance-skips-net481.json).
+    /// </summary>
+    internal static string SkipsPath { get; } =
+#if ALSOASKED_NET481
+        Path.Combine(Root, "conformance-skips-net481.json");
+#else
+        Path.Combine(Root, "conformance-skips.json");
+#endif
+
     /// <summary>Gets a value indicating whether the conformance submodule is checked out.</summary>
     internal static bool Present => File.Exists(ManifestPath);
 

@@ -22,6 +22,9 @@ namespace AlsoAsked;
 /// </remarks>
 public static class Webhooks
 {
+    // The longest array (Array.MaxLength), which is what the buffer holding the body can grow to.
+    private const long LongestBuffer = 0x7FFFFFC7;
+
     /// <summary>Verifies a webhook request's raw body and headers, then parses the event.</summary>
     /// <remarks>
     /// This overload takes headers with several values each, such as ASP.NET Core's <c>HttpRequest.Headers</c>.
@@ -211,7 +214,9 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default.
+    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default. The body
+    /// is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
+    /// <see cref="InvalidArgumentException"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The event.</returns>
@@ -219,6 +224,7 @@ public static class Webhooks
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
+    /// <exception cref="InvalidArgumentException"><paramref name="maxBodyBytes"/> is negative or above 2,147,483,591.</exception>
     [SuppressMessage(
         "ApiDesign",
         "RS0026:Do not add multiple public overloads with optional parameters",
@@ -343,7 +349,9 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default.
+    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default. The body
+    /// is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
+    /// <see cref="InvalidArgumentException"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The event.</returns>
@@ -351,6 +359,7 @@ public static class Webhooks
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
+    /// <exception cref="InvalidArgumentException"><paramref name="maxBodyBytes"/> is negative or above 2,147,483,591.</exception>
     [SuppressMessage(
         "ApiDesign",
         "RS0026:Do not add multiple public overloads with optional parameters",
@@ -533,9 +542,12 @@ public static class Webhooks
         }
 
         Signing.ValidateSigningKey(signingKey);
-        if (maxBodyBytes < 0)
+        if (maxBodyBytes is < 0 or > LongestBuffer)
         {
-            throw Arguments.Invalid(nameof(maxBodyBytes), "maxBodyBytes must be zero or more.");
+            throw Arguments.Invalid(
+                nameof(maxBodyBytes),
+                "maxBodyBytes must be from zero to 2,147,483,591, the longest body that can be buffered."
+            );
         }
 
         using var buffer = new MemoryStream();

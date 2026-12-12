@@ -6,5 +6,5 @@ namespace AlsoAsked;
 public sealed class WebhookMalformedBodyException : AlsoAskedException
 {
     internal WebhookMalformedBodyException(string message, Exception? innerException = null)
-        : base(message, innerException) { }
+        : base(message, null, innerException) { }
 }

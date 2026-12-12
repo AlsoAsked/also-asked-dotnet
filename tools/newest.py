@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Test the library against the newest allowed versions of its runtime dependencies (plan section 4.7).
 
+With --examples it raises every pin of examples/Directory.Packages.props the same way and runs the examples and the
+over-limit delivery instead of the suite.
+
 Works on a throwaway copy of the repo: it raises each runtime dependency in Directory.Packages.props to the newest
 stable version of the same major that nuget.org published at least 7 days ago, restores without lock files and runs
 the whole suite. The repo itself is not changed.
@@ -65,32 +68,51 @@ def newest_allowed(package: str, current: str) -> str:
     return max(allowed)[1]
 
 
+PIN = re.compile(r'(<PackageVersion Include=")([^"]+)(" Version=")([^"]+)(")')
+
+
+def raise_pins(props: Path, only: tuple[str, ...] | None) -> int:
+    """Raise the pins of a props file (all of them, or those named) to the newest allowed; return 1 on a miss."""
+    text = props.read_text(encoding="utf-8")
+
+    def raised(match: re.Match[str]) -> str:
+        package, current = match.group(2), match.group(4)
+        if only is not None and package not in only:
+            return match.group(0)
+        newest = newest_allowed(package, current)
+        print(f"{package}: {current} -> {newest}")
+        return f"{match.group(1)}{package}{match.group(3)}{newest}{match.group(5)}"
+
+    if only is not None and (missing := [name for name in only if f'Include="{name}"' not in text]):
+        print(f"{', '.join(missing)} isn't in {props.name}", file=sys.stderr)
+        return 1
+    props.write_text(PIN.sub(raised, text), encoding="utf-8")
+    return 0
+
+
 def main() -> int:
+    examples = "--examples" in sys.argv[1:]
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "repo"
         shutil.copytree(ROOT, copy, ignore=SKIPPED, symlinks=True)
-        props = copy / "Directory.Packages.props"
-        text = props.read_text(encoding="utf-8")
-        for package in RUNTIME_DEPENDENCIES:
-            pattern = re.compile(rf'(<PackageVersion Include="{re.escape(package)}" Version=")([^"]+)(")')
-            match = pattern.search(text)
-            if match is None:
-                print(f"{package} isn't in Directory.Packages.props", file=sys.stderr)
-                return 1
-            newest = newest_allowed(package, match.group(2))
-            print(f"{package}: {match.group(2)} -> {newest}")
-            text = pattern.sub(rf"\g<1>{newest}\g<3>", text)
-        props.write_text(text, encoding="utf-8")
+        # The examples' pins are the framework and job libraries; the library's runtime dependencies come with them.
+        if raise_pins(copy / "Directory.Packages.props", RUNTIME_DEPENDENCIES):
+            return 1
+        if examples and raise_pins(copy / "examples" / "Directory.Packages.props", None):
+            return 1
         for lock in copy.rglob("packages.lock.json"):
             lock.unlink()
         # Without CI=true the restore isn't locked and warnings aren't errors, as this leg wants.
         env = {key: value for key, value in os.environ.items() if key != "CI"}
-        return subprocess.run(
-            ["dotnet", "test", "--solution", "AlsoAsked.slnx", "-c", "Release"],
-            cwd=copy,
-            env=env,
-            check=False,
-        ).returncode
+        commands = (
+            [["python3", "tools/run_examples.py"], ["python3", "tools/run_examples.py", "--overlimit"]]
+            if examples
+            else [["dotnet", "test", "--solution", "AlsoAsked.slnx", "-c", "Release"]]
+        )
+        for command in commands:
+            if subprocess.run(command, cwd=copy, env=env, check=False).returncode != 0:  # noqa: S603
+                return 1
+        return 0
 
 
 if __name__ == "__main__":

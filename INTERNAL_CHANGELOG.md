@@ -219,3 +219,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The "followed a redirect from {sentHost} to {finalHost}" message is used only when the two hosts differ; a redirect
   to another path or port of the same host keeps "redirects are never followed" with the final URL. A unit test renders
   the template from `contract/errors.json` and compares it with the message (fix check R3).
+- `health:examples` now upgrades something: `tools/newest.py --examples` raises every pin of
+  `examples/Directory.Packages.props` (and the runtime dependencies) to the newest version past the 7-day cooldown in
+  the temporary copy, regenerates the lock files and runs the examples and the over-limit delivery; deleting lock files
+  alone restored the same graph (fix check R4).

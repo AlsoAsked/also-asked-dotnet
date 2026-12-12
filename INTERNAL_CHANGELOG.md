@@ -150,3 +150,11 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   defaults (152, 167 and 252 seconds, 1200 for a whole call) on each method and on `MaxRetryWait`. `DocCommentTests`
   recomputes the times from `defaults.json` as `conformance/tools/contract.py` does, and compares each example with its
   region in the XML documentation file.
+- SECURITY.md has the support policy of the other SDKs (Q10 of review 08): the changelog check date, semantic
+  versioning from 1.0.0, dropping an end-of-life runtime as a minor release, `[Obsolete]` deprecation with removal after
+  six months, and the `gh attestation verify` command for the package attached to the GitHub release.
+- `mise run release vX.Y.Z` runs `conformance/ci/release/release.py`, which checks the release preconditions before
+  it pushes the tag (Q11 of review 08).
+- The snippet check and the README writer run with the concept coverage and retry-comment checks (the stub step's
+  `--no-coverage` is gone), and `mise run docs:check` compares the developer docs pages of the specification
+  repository with the examples; it runs in the CI lint job and in `mise run check` (Q13 of review 08).

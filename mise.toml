@@ -15,12 +15,16 @@ biome = "2.6.9"
 # The .NET SDK comes from global.json (actions/setup-dotnet in CI); CSharpier from .config/dotnet-tools.json. The
 # dotnet tasks set CI=true, so locally they build as CI does: locked restores and warnings as errors.
 
+[tasks.release]
+description = "Check the release preconditions and push the annotated tag: mise run release vX.Y.Z"
+run = "python3 conformance/ci/release/release.py"
+
 [tasks.fmt]
 description = "Format C#, project files and JSON, and regenerate the generated files"
 run = [
   "python3 tools/generate_locales.py --write",
   "python3 conformance/tools/sync_shared.py --write .",
-  "python3 conformance/tools/snippets.py write --language dotnet --target README.md --no-coverage",
+  "python3 conformance/tools/snippets.py write --language dotnet --target README.md",
   "dotnet tool restore",
   "dotnet csharpier format .",
   "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:**/packages.lock.json' | xargs -0 -r biome format --write",
@@ -42,7 +46,7 @@ run = [
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language dotnet --pre-release",
-  "python3 conformance/tools/snippets.py check --language dotnet --target README.md --no-coverage",
+  "python3 conformance/tools/snippets.py check --language dotnet --target README.md",
   "python3 tools/generate_locales.py --check",
   "dotnet tool restore",
   "dotnet csharpier check .",
@@ -119,10 +123,15 @@ description = "Deliver a webhook body above Kestrel's 30,000,000 byte default to
 env = { CI = "true" }
 run = "python3 tools/run_examples.py --overlimit"
 
+[tasks."docs:check"]
+description = "List the developer docs blocks the next docs sync changes, and fail on a docs marker whose region is gone"
+run = '''tmp=$(mktemp -d) && git clone --quiet --depth 1 https://github.com/AlsoAsked/also-asked-api-specification.git "$tmp/spec" && python3 conformance/tools/snippets.py docs-check --language dotnet --pages "$tmp/spec/docs"; status=$?; rm -rf "$tmp"; exit $status'''
+
 [tasks.check]
 description = "Run every check CI runs on a push, one after another (the dotnet tasks share build output)"
 run = [
   "mise run lint",
+  "mise run docs:check",
   "mise run test",
   "mise run coverage",
   "mise run pack",

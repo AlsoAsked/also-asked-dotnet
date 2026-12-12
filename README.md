@@ -222,7 +222,8 @@ internal sealed class SearchesThisAppMade
 - An event carries the whole search, so a large search is a large request: about 250 MB for 1,000 terms at depth 3.
   Kestrel answers a body over `MaxRequestBodySize` (30,000,000 bytes by default) with a 413. The handler raises that
   limit for its endpoint with `[RequestSizeLimit]`, to the 1 GiB that `VerifyAsync` reads by default (its
-  `maxBodyBytes`). Or set `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
+  `maxBodyBytes`). Don't set a smaller cap: a body over it fails a valid event with a 413, and AlsoAsked retries it
+  for about 45 minutes. Or set `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
 
 The handler is a complete program in
 [the examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples/webhooks/aspnetcore-minimal-api).

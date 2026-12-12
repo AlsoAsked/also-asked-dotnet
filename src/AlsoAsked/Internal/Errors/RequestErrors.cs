@@ -92,7 +92,7 @@ internal sealed class RequestErrors
         var spec = exchange.Spec;
         var identity = detail.Identity ?? exchange.Identity();
         var message = reply.IsRedirect
-            ? Messages.Redirect(reply.Header("Location"), identity, now())
+            ? Messages.Redirect(reply, identity, now())
             : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now());
         return new UnexpectedResponseException(
             message,

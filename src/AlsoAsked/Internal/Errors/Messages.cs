@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Text;
 using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Internal.Http;
 using AlsoAsked.Internal.Requests;
 
 namespace AlsoAsked.Internal.Errors;
@@ -90,17 +91,22 @@ internal static class Messages
         (timedOut ? "The request timed out." : "No response from the AlsoAsked API.")
         + RequestSuffix(identity, now);
 
-    /// <summary>Builds the message of a 3xx response, which the SDK never follows.</summary>
-    internal static string Redirect(
-        string? location,
-        RequestIdentity identity,
-        DateTimeOffset now
-    ) =>
-        (
-            location is null
-                ? "The API redirected without a Location header; redirects are never followed."
-                : $"The API redirected to {location}; redirects are never followed."
-        ) + RequestSuffix(identity, now);
+    /// <summary>Builds the message of a 3xx response, or of a redirect an injected client followed.</summary>
+    internal static string Redirect(Reply reply, RequestIdentity identity, DateTimeOffset now)
+    {
+        if (reply.FollowedFrom is { } sentHost && reply.FollowedTo is { } finalHost)
+        {
+            return $"An injected HttpClient followed a redirect from {sentHost} to {finalHost}; its API key was sent to the other host. Set AllowAutoRedirect = false on its handler."
+                + RequestSuffix(identity, now);
+        }
+
+        var location = reply.Header("Location");
+        return (
+                location is null
+                    ? "The API redirected without a Location header; redirects are never followed."
+                    : $"The API redirected to {location}; redirects are never followed."
+            ) + RequestSuffix(identity, now);
+    }
 
     /// <summary>Builds the message of a wait that outlived its bound.</summary>
     internal static string WaitTimeout(

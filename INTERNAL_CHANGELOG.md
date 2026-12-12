@@ -115,6 +115,19 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The test hooks of `Seams` are one `ITestProbe? Probe` that stays null in production, replacing `ObserveConfig`; the
   unused `OnAttempt` and the dead `WebhookNow` are deleted (Q18 of review 08).
 
+- The net481 job's first Windows run (Q8 of review 08, which found these changes of earlier commits without entries):
+  - The results check runs every scenario and case that has no result yet, whatever order or parallelism the tests
+    run in, because on a 4-core runner it had run before the scenario tests finished and found 246 problems.
+  - The Windows job uses Python 3.12.10, the last 3.12 release with a Windows build.
+  - `tests/AlsoAsked.Tests.Net481` has no lock file, because Windows and Linux restore it differently.
+  - `InactivityStream` enforces the body inactivity limit itself, by racing each read against the limit, because the
+    .NET Framework response stream ignores a cancellation token until the read completes (`wire/slow-body` returned a
+    search instead of timing out).
+  - `conformance-skips-net481.json` lists the cases .NET Framework can't observe, used by the runner when
+    `ALSOASKED_NET481` is defined and by the net481 workflow's check: eight cases where `HttpWebRequest` resends a
+    request after a connection reset without telling the caller, and the three obsolete `Retry-After` date forms its
+    `HttpClient` parses and writes back before the SDK sees them.
+
 ### Fixed
 
 - The README no longer says every method throws `NotImplementedException`, a sentence left from the signature-only

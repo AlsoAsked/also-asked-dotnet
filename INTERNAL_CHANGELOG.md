@@ -300,3 +300,5 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   a 413 which AlsoAsked retries for about 45 minutes, so the default of 1 GiB should stay, and that in ASP.NET Core
   Kestrel's 30,000,000-byte limit must be raised first (`[RequestSizeLimit]`, `DisableRequestSizeLimit` or
   `IHttpMaxRequestBodySizeFeature`). Documentation only.
+- The README's webhook section says not to set a cap below `VerifyAsync`'s default, because a body over it fails a
+  valid event with a 413 that AlsoAsked retries for about 45 minutes.

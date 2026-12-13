@@ -8,6 +8,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
+- `mise run conformance` and a `conformance results` CI job: the scenarios in process and through the mock server on
+  both builds, then `conformance/tools/check_results.py` on each results file, so the release gate has a job that
+  proves the results check passed (the `test` job runs the same check inside the coverage run).
 - The conformance runner follows the corpus of contract v1.1.x plus its unreleased additions: an expected `$absent`
   matches a missing key or a null at every level; a construction error is compared like a step error (`retryable`,
   `present`, `absent`, `messageNotContains`) and a failure reason opens with the key it failed on; `secretsAbsent` also

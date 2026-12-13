@@ -156,6 +156,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- The GET that confirms a retried DELETE's `not_found` follows the GET retry policy with the call's `maxRetries`
+  budget, so a 5xx or a reset on it is retried and a later `deleted: true` confirms the deletion.
 - A 2xx whose `Content-Encoding` is neither gzip nor identity is an `UnexpectedResponseException` naming the encoding
   (never retried, and carrying the resend advice after an ambiguous POST), whatever the HTTP stack did with the bytes.
 - `X-AlsoAsked-Credits`, `X-RateLimit-Limit` and `X-RateLimit-Remaining` beyond 2^53 - 1, `X-RateLimit-Reset` beyond

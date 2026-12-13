@@ -581,6 +581,29 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task TheGetThatConfirmsADeleteIsRetriedWithItsOwnBudget()
+    {
+        using var scripted = Create(
+            List(
+                Exchange("DELETE", Path, 200, fault: "reset-after-write"),
+                Exchange(
+                    "DELETE",
+                    Path,
+                    404,
+                    """{"status":"not_found","message":"No such search."}"""
+                ),
+                Exchange("GET", Path, 500, """{"status":"internal_server","message":"oops"}"""),
+                Exchange("GET", Path, 200, """{"deleted":true}""")
+            ),
+            options => options.MaxRetries = 2
+        );
+
+        await scripted.Client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, scripted.Transport.Consumed);
+    }
+
+    [Fact]
     public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
     {
         using var scripted = Create(

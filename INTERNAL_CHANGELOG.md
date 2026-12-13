@@ -8,10 +8,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
-- A test that five slow requests at once on the client the SDK creates all reach the server at the same time. On .NET
-  Framework the handler's default is two connections per server, so the net481 workflow should fail on it before
-  `MaxConnectionsPerServer` is set (C1 of the external review, probed first because the reviewer marked it
-  unverified).
+- A test that five slow requests at once on the client the SDK creates all reach the server at the same time. The
+  reviewer expected .NET Framework's default of two connections per server to queue them (C1 of the external review);
+  the net481 workflow passed the test without any change (run 49049784484, on `199dc80`), so the handler is left as it
+  is and the test stays as a guard.
 - The implementation behind the stub's signatures: the client with its eight methods, retries, waiting, the history
   iterator, errors and messages from the contract's templates, source-generated System.Text.Json wire shapes with
   mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and
@@ -66,6 +66,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- `WaitForSearchAsync` and the two stream `VerifyAsync` overloads put an argument error in the returned task, as
+  every other asynchronous method does, instead of throwing before they return one (G6 of the external review). The
+  stream form sizes its buffer from the stream's length when the stream can seek, so the doubling growth can't take
+  twice the body (D4).
 - The package's `FileVersion` follows `<Version>`, its description says `using AlsoAsked`, `Directory.Packages.props`
   names the advisories behind the two System.Text.Json pins taken inside the cooldown, `NuGet.config` clears the
   package sources to nuget.org and maps every id to it, the trimmer's IL2075 suppression is an

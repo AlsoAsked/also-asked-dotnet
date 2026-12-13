@@ -329,7 +329,7 @@ public static class Webhooks
         Justification = "The overloads differ in the required headers parameter, so the optional ones never decide "
             + "between them (triage C2)."
     )]
-    public static Task<WebhookEvent> VerifyAsync<TValues>(
+    public static async Task<WebhookEvent> VerifyAsync<TValues>(
         Stream body,
         IEnumerable<KeyValuePair<string, TValues>> headers,
         string signingKey,
@@ -338,14 +338,15 @@ public static class Webhooks
     )
         where TValues : IEnumerable<string?>
     {
-        return VerifyStreamAsync(
-            body,
-            HeaderLookup(headers),
-            signingKey,
-            maxBodyBytes,
-            DefaultNow,
-            cancellationToken
-        );
+        return await VerifyStreamAsync(
+                body,
+                HeaderLookup(headers),
+                signingKey,
+                maxBodyBytes,
+                DefaultNow,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -476,7 +477,7 @@ public static class Webhooks
         Justification = "The overloads differ in the required headers parameter, so the optional ones never decide "
             + "between them (triage C2)."
     )]
-    public static Task<WebhookEvent> VerifyAsync(
+    public static async Task<WebhookEvent> VerifyAsync(
         Stream body,
         IEnumerable<KeyValuePair<string, string>> headers,
         string signingKey,
@@ -484,14 +485,15 @@ public static class Webhooks
         CancellationToken cancellationToken = default
     )
     {
-        return VerifyStreamAsync(
-            body,
-            HeaderLookup(headers),
-            signingKey,
-            maxBodyBytes,
-            DefaultNow,
-            cancellationToken
-        );
+        return await VerifyStreamAsync(
+                body,
+                HeaderLookup(headers),
+                signingKey,
+                maxBodyBytes,
+                DefaultNow,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     [SuppressMessage(
@@ -660,7 +662,9 @@ public static class Webhooks
             );
         }
 
-        using var buffer = new MemoryStream();
+        // A stream that knows its length gets a buffer of that size, so the doubling growth can't take twice the body.
+        var known = body.CanSeek ? body.Length - body.Position : 0;
+        using var buffer = new MemoryStream(known > 0 && known <= maxBodyBytes ? (int)known : 0);
         var chunk = new byte[81_920];
         long total = 0;
         while (true)

@@ -125,6 +125,30 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task AnArgumentErrorFromAnAsyncMethodIsInTheReturnedTask()
+    {
+        using var scripted = Create(List());
+
+        var wait = scripted.Client.WaitForSearchAsync(
+            "",
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        var verify = Webhooks.VerifyAsync(
+            new MemoryStream(),
+            (System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<
+                string,
+                string
+            >>)
+                null!,
+            "key",
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        await Assert.ThrowsAsync<InvalidArgumentException>(() => wait);
+        await Assert.ThrowsAsync<InvalidArgumentException>(() => verify);
+    }
+
+    [Fact]
     public async Task ATimestampWithoutAnOffsetIsReadAsUtc()
     {
         var json =

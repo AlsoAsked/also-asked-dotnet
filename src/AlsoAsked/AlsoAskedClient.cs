@@ -710,7 +710,8 @@ public sealed class AlsoAskedClient : IDisposable
                         SearchFlow.AsyncDecider(bound),
                         wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Monotonic)
                     ),
-                    WaitBound = bound,
+                    // startSearch has no wait bound of its own (CONTRACT.md, "Retries, timeouts and deadlines").
+                    WaitBound = wait ? bound : null,
                     CancellationToken = cancellationToken,
                     RequestTimeout =
                         wait && values.Count == 1

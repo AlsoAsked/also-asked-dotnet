@@ -175,6 +175,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- `StartSearchAsync` has no wait bound of its own, as CONTRACT.md now says: only `PerformSearchAsync` and
+  `WaitForSearchAsync` apply the 20-minute wait limit, so a `MaxRetryWait` above it no longer cuts a start's 429
+  sleep (B3 of the external review). No conformance scenario covers it yet.
 - The base URL's path rules also run on the path `Uri` rewrote (`/v1/.`, `/%761` and `/v1.1\\v1` all became `/v1`
   paths that were accepted). `IterateSearchesAsync` stops at the next page once the client is disposed. A wait doesn't:
   `PerformSearchAsync` polls through the same loop, and a check there would lose a search the caller has already paid

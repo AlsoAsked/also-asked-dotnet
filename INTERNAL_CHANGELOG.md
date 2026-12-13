@@ -62,6 +62,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The net481 workflow runs on a push to main that touches code, tests, tools or build files, not weekly from the
+  central health workflow.
 - The conformance submodule moves to the contract-v1.1.19 tag.
 - `System.Text.Json` and `Microsoft.Bcl.AsyncInterfaces` move from 10.0.15 to 10.0.16, released 2026-12-08, inside the
   7-day cooldown: 10.0.15 and older carry two high-severity advisories (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89)

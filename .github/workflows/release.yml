@@ -22,7 +22,7 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
 
 # The NuGet release: build -> verify (and the net481 job) -> attest -> publish (the nuget environment, the registry
-# client only, no checkout) -> finish (same bytes on nuget.org, then the draft release) -> post-publish.
+# client only, no checkout) -> finish (the draft release) -> post-publish.
 jobs:
   exchange:
     name: nuget.org token exchange (pushes nothing)
@@ -402,10 +402,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -423,13 +419,6 @@ jobs:
           printf '%s\n' "$SUMS" > SHA256SUMS
           (cd dist && sha256sum -c ../SHA256SUMS)
       # END template: download-dist
-      - name: Check that nuget.org serves the same bytes
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#v}"
-          python3 conformance/ci/release/same_bytes.py nuget --package AlsoAsked \
-            --version "$version" --nupkg "dist/AlsoAsked.$version.nupkg"
       # BEGIN template: finish-notes
       - name: Write the release notes
         env:

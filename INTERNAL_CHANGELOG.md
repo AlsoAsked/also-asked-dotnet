@@ -176,6 +176,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- The packaging test's `--from-registry` mode restores from one `nuget.org` source. With a second source of the same
+  URL, NuGet merged the two and the `*` mapping lost its source, so the Native AOT toolchain packages couldn't restore
+  and the release's post-publish job failed on `1.0.0-beta.1`.
 - `StartSearchAsync` has no wait bound of its own, as CONTRACT.md now says: only `PerformSearchAsync` and
   `WaitForSearchAsync` apply the 20-minute wait limit, so a `MaxRetryWait` above it no longer cuts a start's 429
   sleep (B3 of the external review). No conformance scenario covers it yet.

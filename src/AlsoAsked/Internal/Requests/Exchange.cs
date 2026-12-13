@@ -28,6 +28,9 @@ internal sealed class Exchange
 
     internal DateTimeOffset? LastResponseAt { get; set; }
 
+    /// <summary>Gets the request's last response, whole or not: an error without a response of its own takes its metadata.</summary>
+    internal Reply? LastReply { get; private set; }
+
     internal bool IsPost => Spec.Method == "POST";
 
     internal bool IsPoll => Spec.Search?.Poll == true;
@@ -61,9 +64,10 @@ internal sealed class Exchange
             LastAttemptAt = LastAttemptAt,
         };
 
-    /// <summary>Records a response's request and Ray IDs.</summary>
+    /// <summary>Records a response: its request and Ray IDs, and the response itself as the request's last.</summary>
     internal void Record(Reply reply)
     {
+        LastReply = reply;
         var requestId = reply.Header("X-Request-Id");
         var rayId = reply.Header("CF-Ray");
         if (!string.IsNullOrEmpty(requestId))

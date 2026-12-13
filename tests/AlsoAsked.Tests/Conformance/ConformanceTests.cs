@@ -43,8 +43,11 @@ public sealed class ConformanceTests
         {
             var vector = Corpus.LoadVector(name!);
             if (
-                vector.Has("onlyFor")
-                && !Corpus.AppliesToLanguage(vector.At("onlyFor").Strings().ToList())
+                Skips.Value.ContainsKey(VectorKey(name!))
+                || (
+                    vector.Has("onlyFor")
+                    && !Corpus.AppliesToLanguage(vector.At("onlyFor").Strings().ToList())
+                )
             )
             {
                 continue;
@@ -59,6 +62,9 @@ public sealed class ConformanceTests
 
         return data;
     }
+
+    private static bool VectorHasForm(string name, string form) =>
+        Corpus.LoadVector(name).At("forms").Strings().Contains(form);
 
     private static TheoryData<string> Keys(bool socket)
     {
@@ -186,6 +192,32 @@ public sealed class ConformanceTests
     /// </summary>
     private static async Task RecordMissingResultsAsync()
     {
+        foreach (var name in Corpus.VectorNames)
+        {
+            var resultKey = VectorKey(name);
+            if (Skips.Value.TryGetValue(resultKey, out var skipped))
+            {
+                ConformanceResults.Record(resultKey, new RunResult("skipped", [], skipped));
+            }
+            else if (
+                ConformanceFixture.InProcessWanted
+                && !ConformanceResults.Has(resultKey, "in-process")
+            )
+            {
+                foreach (var form in VectorForms.Where(form => VectorHasForm(name, form)))
+                {
+                    try
+                    {
+                        await RunVectorAsync($"{name}|{form}");
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException)
+                    {
+                        // The failure is recorded under the vector's key; the check reports it.
+                    }
+                }
+            }
+        }
+
         var passes = new List<(bool Socket, string Name, bool Wanted)>
         {
             (false, "in-process", ConformanceFixture.InProcessWanted),
@@ -271,11 +303,34 @@ public sealed class ConformanceTests
         Assert.True(!outcome.Failed, $"{key} ({pass}): {outcome.Reason}");
     }
 
+    private static string VectorKey(string name) => "webhook-vector/" + name;
+
     [Theory]
     [MemberData(nameof(VectorKeys))]
-    public async Task WebhookVector(string key)
+    public Task WebhookVector(string key) => RunVectorAsync(key);
+
+    private static async Task RunVectorAsync(string key)
     {
         RequireFixtures();
+        var resultKey = VectorKey(key.Split('|')[0]);
+        try
+        {
+            await CheckVectorAsync(key);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ConformanceResults.Record(
+                resultKey,
+                new RunResult("failed", ["in-process"], $"{key}: {error.Message}")
+            );
+            throw;
+        }
+
+        ConformanceResults.Record(resultKey, new RunResult("passed", ["in-process"]));
+    }
+
+    private static async Task CheckVectorAsync(string key)
+    {
         var parts = key.Split('|');
         var vector = Corpus.LoadVector(parts[0]);
         var outcome = await VectorRunner.RunAsync(vector, parts[1]);

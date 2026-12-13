@@ -69,7 +69,10 @@ internal static class ScenarioRunner
                 Corpus.ApiKeyOf(scenario),
                 setup.Seams
             );
-            setup.Seams.Transport = fake;
+            setup.Seams.Transport =
+                scenario.At("client").At("options").At("httpClient").Str() == "marker-header"
+                    ? new MarkerHeader.Transport(fake)
+                    : fake;
         }
 
         if (expected.Has("proxySawConnect") && server is not null)
@@ -210,7 +213,6 @@ internal static class ScenarioRunner
     private static List<string> ConstructFailures(Setup setup, JsonNode expected)
     {
         var failures = new List<string>();
-        var secret = Corpus.ApiKeyOf(setup.Scenario);
         string? baseUrl = null;
         setup.Seams.Probe = new ConfigProbe(config => baseUrl = config.BaseUrl);
         AlsoAskedClient client;
@@ -222,41 +224,16 @@ internal static class ScenarioRunner
         {
             if (!expected.Has("error"))
             {
-                return [$"unexpected construction error {error.GetType().Name}: {error.Message}"];
+                return [$"c1: unexpected error {error.GetType().Name}: {error.Message}"];
             }
 
-            var want = expected.At("error")!;
-            var dump = Normaliser.Error(error);
-            if (dump["class"].Str() != want.At("class").Str())
-            {
-                failures.Add($"construct class {dump["class"].Str()} != {want.At("class").Str()}");
-            }
-
-            foreach (var text in want.At("messageContains").Strings())
-            {
-                if (
-                    !(dump["message"].Str() ?? string.Empty).Contains(
-                        Corpus.Fill(text, new Dictionary<string, string>()),
-                        StringComparison.Ordinal
-                    )
-                )
-                {
-                    failures.Add($"construct message lacks {text}");
-                }
-            }
-
-            if (
-                want.At("secretsAbsent").Bool() == true
-                && secret.Length > 0
-                && OutcomeChecker
-                    .SecretForms(error)
-                    .Any(form => form.Contains(secret, StringComparison.Ordinal))
-            )
-            {
-                failures.Add("API key appears in construction error");
-            }
-
-            return failures;
+            return OutcomeChecker.CheckError(
+                "c1",
+                error,
+                expected.At("error")!,
+                new Dictionary<string, string>(),
+                Corpus.SecretsOf(setup.Scenario)
+            );
         }
         finally
         {
@@ -267,7 +244,7 @@ internal static class ScenarioRunner
         {
             if (expected.Has("error"))
             {
-                return ["construction succeeded"];
+                return ["c1: expected error, construction succeeded"];
             }
 
             var value = new JsonObject
@@ -279,13 +256,14 @@ internal static class ScenarioRunner
             failures.AddRange(Matcher.Missing(value, expected.At("value"), "construct"));
             if (
                 expected.At("secretsAbsent").Bool() == true
-                && secret.Length > 0
-                && OutcomeChecker
-                    .SecretForms(client)
-                    .Any(form => form.Contains(secret, StringComparison.Ordinal))
+                && OutcomeChecker.LeakedSecret(
+                    Corpus.SecretsOf(setup.Scenario),
+                    OutcomeChecker.SecretForms(client)
+                )
+                    is not null
             )
             {
-                failures.Add("API key appears in client");
+                failures.Add("secretsAbsent a secret appears in the client");
             }
         }
 
@@ -490,9 +468,7 @@ internal static class ScenarioRunner
 
         foreach (var exchange in fake.Exchanges)
         {
-            failures.AddRange(
-                exchange.Failures.Select(failure => $"exchange {exchange.Id}: {failure}")
-            );
+            failures.AddRange(exchange.Failures.Select(failure => $"{failure} ({exchange.Id})"));
         }
 
         failures.AddRange(fake.Unexpected.Select(item => $"unexpected request {item}"));
@@ -500,6 +476,15 @@ internal static class ScenarioRunner
     }
 
     /// <summary>Asks the mock server for its verdict on the session: the wire-level checks it ran itself.</summary>
+    private static string MoveExchangeId(string failure)
+    {
+        const string Prefix = "exchange ";
+        var colon = failure.IndexOf(": ", StringComparison.Ordinal);
+        return failure.StartsWith(Prefix, StringComparison.Ordinal) && colon > Prefix.Length
+            ? $"{failure.Substring(colon + 2)} ({failure.Substring(Prefix.Length, colon - Prefix.Length)})"
+            : failure;
+    }
+
     private static async Task<List<string>> CheckServerAsync(
         MockServer server,
         string sessionId,
@@ -507,7 +492,8 @@ internal static class ScenarioRunner
     )
     {
         var verdict = await server.VerdictAsync(sessionId).ConfigureAwait(false);
-        var failures = verdict.At("failures").Strings().ToList();
+        // The mock server opens a failure with "exchange x1: "; the runner moves the ID to the end so a reason opens with its key.
+        var failures = verdict.At("failures").Strings().Select(MoveExchangeId).ToList();
         var allCancelsAtZero =
             cancels.Count > 0 && cancels.All(cancel => (cancel.At("at").Num() ?? 0) <= 0);
         if (verdict.At("unconsumed").Items().Any() && !allCancelsAtZero)

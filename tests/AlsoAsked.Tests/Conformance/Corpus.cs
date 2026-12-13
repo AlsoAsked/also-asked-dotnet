@@ -45,6 +45,10 @@ internal static class Corpus
 
     internal static IReadOnlyList<ManifestEntry> Manifest => LazyManifest.Value;
 
+    /// <summary>Gets the name of every webhook vector the manifest lists, whether or not a scenario names it.</summary>
+    internal static IReadOnlyList<string> VectorNames =>
+        [.. JsonUtil.ReadFile(ManifestPath).At("vectors").Strings()];
+
     internal static bool InCi =>
         string.Equals(
             Environment.GetEnvironmentVariable("CI"),
@@ -261,6 +265,30 @@ internal static class Corpus
             null => string.Empty,
             _ => value,
         };
+    }
+
+    /// <summary>The secrets a scenario's outcomes must not show: its API key, and the signing key of each webhook vector a step names.</summary>
+    internal static List<string> SecretsOf(JsonNode scenario)
+    {
+        var secrets = new List<string>();
+        if (ApiKeyOf(scenario) is { Length: > 0 } apiKey)
+        {
+            secrets.Add(apiKey);
+        }
+
+        foreach (var step in scenario.At("steps").Items())
+        {
+            if (step.At("args").At("vector").Str() is { } name)
+            {
+                var key = VectorRunner.Key(LoadVector(name));
+                if (key.Trim().Length > 0)
+                {
+                    secrets.Add(key);
+                }
+            }
+        }
+
+        return secrets;
     }
 
     /// <summary>The synthetic webhook signing keys of the vectors: SHA-384 of a fixed sentence.</summary>

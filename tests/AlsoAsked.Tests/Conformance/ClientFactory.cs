@@ -102,6 +102,7 @@ internal static class ClientFactory
             },
             "default-timeout-2s" => new HttpClient { Timeout = TimeSpan.FromSeconds(2) },
             "default-with-headers" => WithHeaders(),
+            "marker-header" => MarkerHeader.Client(),
             var other => throw new InvalidOperationException($"unknown httpClient {other}"),
         };
 

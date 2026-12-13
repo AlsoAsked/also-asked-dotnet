@@ -156,6 +156,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- The `UnknownEndpointError` message is the body's message alone: the SDK no longer appends its own base-URL advice,
+  which the API's message already gives.
 - A webhook body whose `event_id` isn't a JSON string is a `WebhookMalformedBodyException`, like one whose `id` isn't.
 - The GET that confirms a retried DELETE's `not_found` follows the GET retry policy with the call's `maxRetries`
   budget, so a 5xx or a reset on it is retried and a later `deleted: true` confirms the deletion.

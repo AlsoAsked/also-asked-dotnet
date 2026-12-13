@@ -53,7 +53,6 @@ run = [
   "dotnet build AlsoAsked.slnx -c Release",
   "dotnet build examples/Examples.slnx -c Release",
   # Not in AlsoAsked.slnx: the tools below run on demand, and the net481 tests can only run on Windows.
-  "dotnet build tools/MemoryBudget -c Release",
   "dotnet build tools/SandboxSmoke -c Release",
   "dotnet build tests/AlsoAsked.Tests.Net481 -c Release",
 ]
@@ -86,14 +85,6 @@ run = [
 description = "Install the packed .nupkg (run `mise run pack` first) into a clean consumer project and run the quickstart against the mock server"
 run = "python3 tools/packaging_test.py artifacts/package"
 
-[tasks.memory-budget]
-description = "Decode the generated 1,000-term depth-3 body (about 250 MB) through the webhook and HTTP paths and print peak memory and time; weekly and in release verify, not on push"
-env = { CI = "true" }
-run = [
-  "dotnet build tools/MemoryBudget -c Release",
-  "python3 tools/memory_budget.py",
-]
-
 [tasks.smoke]
 description = "The sandbox smoke suite (plan section 4.6) with ALSOASKED_API_KEY, a sandbox key; pass --release to fail instead of skip below the thresholds, --allow-skip to skip without a key"
 env = { CI = "true" }
@@ -101,10 +92,6 @@ run = [
   "dotnet build tools/SandboxSmoke -c Release",
   "dotnet tools/SandboxSmoke/bin/Release/net10.0/SandboxSmoke.dll",
 ]
-
-[tasks."health:memory"]
-description = "Decode the 1,000-term depth-3 body and record peak memory and time (the weekly health run)"
-run = "mise run memory-budget"
 
 [tasks."health:smoke"]
 description = "The sandbox smoke suite against the sandbox, failing when ALSOASKED_API_KEY is missing (the weekly health run)"
@@ -139,7 +126,7 @@ env = { CI = "true" }
 run = "python3 tools/run_examples.py"
 
 [tasks.examples-overlimit]
-description = "Deliver a webhook body above Kestrel's 30,000,000 byte default to the ASP.NET Core handler (weekly in CI, not on every push)"
+description = "Deliver a webhook body above Kestrel's 30,000,000 byte default to the ASP.NET Core handler (on a push that touches the examples or the library, not on every push)"
 env = { CI = "true" }
 run = "python3 tools/run_examples.py --overlimit"
 

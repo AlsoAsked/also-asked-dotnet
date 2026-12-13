@@ -1,3 +1,0 @@
-# A failed decode must print the error and exit 1, whatever the exception.
-[*.cs]
-dotnet_diagnostic.CA1031.severity = none

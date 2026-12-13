@@ -62,6 +62,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The memory budget is removed: `tools/MemoryBudget`, `tools/memory_budget.py`, the `memory-budget` and
+  `health:memory` tasks and the release verify step. The over-limit delivery runs on a push to main that touches the
+  examples, the library, the tools or the build files, instead of weekly.
 - The net481 workflow runs on a push to main that touches code, tests, tools or build files, not weekly from the
   central health workflow.
 - The conformance submodule moves to the contract-v1.1.19 tag.

@@ -1,7 +1,19 @@
 name: Examples over limit
-# The webhook body above Kestrel's 30,000,000 byte default is too large for every push. The central weekly run does it
-# through `mise run health:examples`, so this workflow is for running it by hand.
+# The webhook body above Kestrel's 30,000,000 byte default is too large for every push, so this runs on a push to main
+# that touches the examples, the library, the tools or the build files, and by hand. Release verify runs it too.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - examples/**
+      - src/**
+      - tools/**
+      - conformance
+      - "*.props"
+      - global.json
+      - mise.toml
+      - .github/workflows/examples-overlimit.yml
   workflow_dispatch:
 permissions:
   contents: read

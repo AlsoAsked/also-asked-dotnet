@@ -276,7 +276,7 @@ internal sealed class Attempts
         {
             if (
                 string.Equals(pair.Key, "Content-Encoding", StringComparison.OrdinalIgnoreCase)
-                && pair.Value.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0
+                && Reply.IsGzip(pair.Value)
             )
             {
                 return true;

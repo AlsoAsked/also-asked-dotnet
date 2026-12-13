@@ -13,8 +13,4 @@ internal sealed record ErrorType(
     Func<string, ApiDetail, Reply, TypedBody, ApiException> Create,
     int ProvesNoSearchAt = 0,
     bool Retryable = false
-)
-{
-    /// <summary>Gets a value indicating whether the type proves no search exists when it comes with the right status.</summary>
-    internal bool ProvesNoSearch => ProvesNoSearchAt != 0;
-}
+) { }

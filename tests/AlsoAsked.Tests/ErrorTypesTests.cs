@@ -89,7 +89,7 @@ public sealed class ErrorTypesTests
         Assert.Equal(
             expected,
             ErrorTypes
-                .All.Where(type => type.ProvesNoSearch)
+                .All.Where(type => type.ProvesNoSearchAt != 0)
                 .Select(type => type.Wire)
                 .Order(StringComparer.Ordinal)
         );

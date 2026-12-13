@@ -738,6 +738,64 @@ public sealed class RetryAndErrorTests
         Assert.DoesNotContain("base URL", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("https://h.example/v1/.")]
+    [InlineData("https://h.example/%761")]
+    [InlineData("https://h.example/v1.1\\v1")]
+    [InlineData("https://h.example/x/../v1")]
+    public void ABaseUrlThatUriRewritesToV1IsRefused(string written)
+    {
+        var error = Assert.Throws<ConfigurationException>(() =>
+            new AlsoAskedClient(
+                ScriptedClient.ApiKey,
+                new AlsoAskedClientOptions { BaseUrl = new Uri(written) }
+            )
+        );
+
+        Assert.Contains("v1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ALayeredContentEncodingIsNamedNotTreatedAsGzip()
+    {
+        using var scripted = Create(
+            List(
+                Exchange(
+                    "GET",
+                    Path,
+                    200,
+                    """{"id":"k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg","status":"success"}""",
+                    headers: ",[\"Content-Encoding\",\"gzip, br\"]"
+                )
+            )
+        );
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("gzip, br", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AWaitInProgressStopsPollingWhenTheClientIsDisposed()
+    {
+        using var scripted = Create(
+            List(Exchange("GET", Path, 200, TestClients.RunningSearchJson))
+        );
+        scripted.Clock.At(2_000, scripted.Client.Dispose);
+
+        var error = await Assert.ThrowsAsync<ConfigurationException>(() =>
+            scripted.Client.WaitForSearchAsync(
+                SearchId,
+                TimeSpan.FromMinutes(1),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Contains("closed", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
     {

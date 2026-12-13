@@ -11,7 +11,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - `mise run conformance` and a `conformance results` CI job: the scenarios in process and through the mock server on
   both builds, then `conformance/tools/check_results.py` on each results file, so the release gate has a job that
   proves the results check passed (the `test` job runs the same check inside the coverage run).
-- The conformance runner follows the corpus of contract v1.1.x plus its unreleased additions: an expected `$absent`
+- The conformance runner follows the corpus of contract v1.3.x: an expected `$absent`
   matches a missing key or a null at every level; a construction error is compared like a step error (`retryable`,
   `present`, `absent`, `messageNotContains`) and a failure reason opens with the key it failed on; `secretsAbsent` also
   searches the trimmed API key and the signing key of a step's webhook vector, and a step's value; the `marker-header`
@@ -175,6 +175,14 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- The base URL's path rules also run on the path `Uri` rewrote (`/v1/.`, `/%761` and `/v1.1\\v1` all became `/v1`
+  paths that were accepted). `WaitForSearchAsync` and `IterateSearchesAsync` stop at the next poll or page once the
+  client is disposed, because the closed check now runs there too. A `Content-Encoding` that only contains `gzip`
+  (`gzip, br`) is named in the unexpected-response message instead of being read as gzip. A bound that passes after a
+  429 asks whether the last attempt was a whole 429 (`LastSent`), not whether any earlier response was; no scenario can
+  tell the two apart, because every bounded request is an ambiguous POST or a poll of a known search, which are
+  decided before the 429 rule. `ErrorType.ProvesNoSearch` is deleted, unused. The README says an injected client keeps
+  .NET Framework's connection limit (the second external review).
 - The conformance runner maps contract-v1.3.2's "the HTTP stack gives the raw Date header text" to .NET Framework,
   whose headers rewrite an RFC 850 `Date`, so on .NET Framework it leaves out the socket passes of
   `rate-limits/retry-after-with-malformed-date-header#rfc850-date` and, under the resend condition,
@@ -217,8 +225,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   returned late and wasn't cut (B1); an attempt that ends the call draws no jitter, because the policy now draws only
   when the retry is slept (B2); `WaitForSearchAsync(id, TimeSpan.Zero)` sends one GET, then raises
   `SearchWaitTimeoutException`, or returns a search that is already complete (B4). The runner's virtual clock reads
-  `clock.sleepOverrun`. Tested against the four new scenarios on conformance `main` (`a12a404`), which the
-  pin (v1.2.0) doesn't have yet, so unit tests cover them until the pin moves.
+  `clock.sleepOverrun`. The four scenarios are in contract v1.3.0 and later, which the pin covers, and unit tests cover
+  them too.
 - The `UnknownEndpointError` message is the body's message alone: the SDK no longer appends its own base-URL advice,
   which the API's message already gives.
 - A webhook body whose `event_id` isn't a JSON string is a `WebhookMalformedBodyException`, like one whose `id` isn't.
@@ -232,10 +240,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - A typed error body proves no search exists after a lost POST /search only on its own status (400 `invalid_body`, 402
   `insufficient_credits`, 422 `validation` or `idempotency_key_mismatch`): `invalid_body` on a 503 or
   `insufficient_credits` on a 404 now leave `SearchOutcomeUnknownError`, as in `startSearch` and `performSearch`.
-- A timestamp with no offset is read as UTC, not in the machine's local time (`UtcTimestampConverter`); `Coordinates`
-  has value equality; the lists on decoded models are read-only collections, so a caller can't cast one to `List<T>`
-  and change what `WithMeta` shares with its copy; `WebhookSigner.SignWebhookForTesting` refuses a time before 1970,
-  which `Webhooks.Verify` never accepts (D1, D5, D7 and D8 of the external review).
+- `Coordinates` has value equality; the lists on decoded models are read-only collections, so a caller can't cast one
+  to `List<T>` and change what `WithMeta` shares with its copy; `WebhookSigner.SignWebhookForTesting` refuses a time
+  before 1970, which `Webhooks.Verify` never accepts (D5, D7 and D8 of the external review). A timestamp with no offset
+  is no longer read as UTC: contract v1.3.0 decodes it as missing (see the RFC 3339 entry below).
 - An error without a response of its own (a timeout, a connection error, an unknown search outcome or a wait that ran
   out) takes the Ray ID, credits, rate limit and `Retry-After` of the request's last response, and `RequestId` is the
   last request ID the request saw even when the last response had none, as CONTRACT.md says; `Exchange` keeps that

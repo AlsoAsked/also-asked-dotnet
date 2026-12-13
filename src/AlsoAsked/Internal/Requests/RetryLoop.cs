@@ -28,10 +28,13 @@ internal sealed class RetryLoop
         {
             if (!(spec.FirstAttemptAtOnce && exchange.AttemptNumber == 0))
             {
-                // A bound that passed after a 429's sleep ended the call at that 429, whether or not the sleep was cut.
+                // A bound that passed after a 429's sleep ended the call at that 429, whether or not the sleep was
+                // cut; a later attempt that got no response, or only part of one, ends it as a timeout.
                 RaiseIfBounded(
                     exchange,
-                    exchange.LastReply is { Status: 429 } ? exchange.LastReply : null
+                    exchange.LastSent is { Kind: SentKind.Whole, Reply: { Status: 429 } last }
+                        ? last
+                        : null
                 );
             }
 

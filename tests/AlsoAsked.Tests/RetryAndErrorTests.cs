@@ -107,6 +107,75 @@ public sealed class RetryAndErrorTests
         Assert.Equal(Key, error.IdempotencyKey);
     }
 
+    [Theory]
+    [InlineData("queueing")]
+    [InlineData("pending")]
+    [InlineData("running")]
+    [InlineData("fetching")]
+    public async Task ARunningSearchIsNotCompleteEvenWhenTheServerSentQueries(string status)
+    {
+        var json =
+            "{\"id\":\""
+            + SearchId
+            + "\",\"status\":\""
+            + status
+            + "\",\"deleted\":false,\"queries\":[],"
+            + "\"created_at\":\"2026-12-01T12:00:00+00:00\",\"updated_at\":\"2026-12-01T12:00:00+00:00\"}";
+        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+
+        var search = await scripted.Client.GetSearchAsync(
+            SearchId,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(search.IsComplete);
+    }
+
+    [Fact]
+    public async Task ATimeoutAfterAnAnsweredAttemptCarriesTheLastResponsesDetails()
+    {
+        using var scripted = Create(
+            List(
+                Exchange(
+                    "GET",
+                    Path,
+                    429,
+                    headers: ",[\"X-Request-Id\",\"req-1\"],[\"CF-Ray\",\"8f0000000000000a-LHR\"],[\"X-AlsoAsked-Credits\",\"41\"],[\"Retry-After\",\"1\"]"
+                ),
+                Exchange("GET", Path, 200, fault: "timeout"),
+                Exchange("GET", Path, 200, fault: "timeout")
+            ),
+            options => options.MaxRetries = 2
+        );
+
+        var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
+            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("req-1", error.RequestId);
+        Assert.Equal("8f0000000000000a-LHR", error.RayId);
+        Assert.Equal(41, error.Credits);
+        Assert.Equal(TimeSpan.FromSeconds(1), error.RetryAfter);
+    }
+
+    [Fact]
+    public async Task AnErrorResponseWithoutARequestIdTakesTheLastOneTheCallSaw()
+    {
+        using var scripted = Create(
+            List(
+                Exchange("GET", Path, 500, headers: ",[\"X-Request-Id\",\"req-1\"]"),
+                Exchange("GET", Path, 500)
+            ),
+            options => options.MaxRetries = 1
+        );
+
+        var error = await Assert.ThrowsAsync<ApiException>(() =>
+            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("req-1", error.RequestId);
+    }
+
     [Fact]
     public async Task ARateLimitWaitCutByTheWaitTimeoutIsTheRateLimitError()
     {

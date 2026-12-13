@@ -76,6 +76,10 @@ public sealed class Search
         Status switch
         {
             SearchStatus.Success or SearchStatus.NoResults or SearchStatus.Error => true,
+            SearchStatus.Queueing
+            or SearchStatus.Pending
+            or SearchStatus.Running
+            or SearchStatus.Fetching => false,
             _ => QueriesPresent,
         };
 

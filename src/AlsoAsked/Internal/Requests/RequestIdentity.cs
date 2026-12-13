@@ -11,6 +11,10 @@ internal sealed class RequestIdentity
 
     internal IReadOnlyList<string> RayIds { get; init; } = [];
 
+    /// <summary>Gets the last request ID the request saw, or null when no response had one.</summary>
+    internal string? LastRequestId =>
+        RequestIds.Count == 0 ? null : RequestIds[RequestIds.Count - 1];
+
     internal string Method { get; init; } = string.Empty;
 
     internal string Path { get; init; } = string.Empty;

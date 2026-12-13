@@ -16,7 +16,7 @@ public class AlsoAskedException : Exception
         : base(message, innerException)
     {
         Retryable = context?.Retryable ?? false;
-        RequestId = context?.Meta?.RequestId;
+        RequestId = context?.RequestId;
         RayId = context?.Meta?.RayId;
         Credits = context?.Meta?.Credits;
         RateLimit = context?.Meta?.RateLimit;

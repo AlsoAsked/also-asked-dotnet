@@ -604,6 +604,30 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task AnUnknownEndpointErrorIsTheBodysMessageAlone()
+    {
+        const string Message =
+            "Check that the URL includes the API version, for example https://alsoaskedapi.com/v1.1/search.";
+        using var scripted = Create(
+            List(
+                Exchange(
+                    "GET",
+                    Path,
+                    404,
+                    "{\"status\":\"unknown_endpoint\",\"message\":\"" + Message + "\"}"
+                )
+            )
+        );
+
+        var error = await Assert.ThrowsAsync<UnknownEndpointException>(() =>
+            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.StartsWith(Message, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("base URL", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
     {
         using var scripted = Create(

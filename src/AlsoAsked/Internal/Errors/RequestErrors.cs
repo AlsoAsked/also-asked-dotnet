@@ -436,11 +436,6 @@ internal sealed class RequestErrors
         double? retryAfter
     )
     {
-        if (bodyType == "unknown_endpoint")
-        {
-            return $" Check that the base URL includes the API version, for example {Defaults.LiveBaseUrl}.";
-        }
-
         var rateLimited =
             bodyType is "rate_limit_exceeded" || (bodyType is null && reply.Status == 429);
         if (!rateLimited)

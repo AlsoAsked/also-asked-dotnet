@@ -90,6 +90,15 @@ internal static class SearchFlow
     {
         try
         {
+            if (outcome.Reply.UnreadableEncoding is { } encoding)
+            {
+                throw errors.Unexpected(
+                    outcome.Reply,
+                    outcome.Exchange,
+                    new UnexpectedDetail { Encoding = encoding, ResendKey = resendKey }
+                );
+            }
+
             return decode(outcome.Reply.Body);
         }
         catch (DecodeException error)

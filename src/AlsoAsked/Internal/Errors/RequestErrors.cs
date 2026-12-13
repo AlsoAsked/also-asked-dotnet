@@ -151,7 +151,13 @@ internal sealed class RequestErrors
         var identity = (detail.Identity ?? exchange.Identity()).Scrubbed(Scrub);
         var message = reply.IsRedirect
             ? Messages.Redirect(shown, identity, now())
-            : Messages.DecodeFailure(reply.Status, identity, detail.ResendKey, now());
+            : Messages.DecodeFailure(
+                reply.Status,
+                identity,
+                detail.ResendKey,
+                now(),
+                detail.Encoding
+            );
         return new UnexpectedResponseException(
             message,
             Context(
@@ -462,6 +468,9 @@ internal sealed class RequestErrors
 internal sealed class UnexpectedDetail
 {
     internal Exception? Cause { get; init; }
+
+    /// <summary>Gets the <c>Content-Encoding</c> the SDK can't decode, named in the message, or null.</summary>
+    internal string? Encoding { get; init; }
 
     /// <summary>Gets the key a POST must be resent with, named in the message.</summary>
     internal string? ResendKey { get; init; }

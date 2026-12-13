@@ -198,6 +198,21 @@ internal sealed class Reply
     /// <summary>Gets the body as an error body, parsed once.</summary>
     internal TypedBody Typed => typed ??= TypedBody.Parse(Body);
 
+    /// <summary>Gets the <c>Content-Encoding</c> the SDK can't decode (anything but gzip and identity), or null.</summary>
+    internal string? UnreadableEncoding
+    {
+        get
+        {
+            var value = Header("Content-Encoding")?.Trim();
+            return
+                value is { Length: > 0 }
+                && value.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) < 0
+                && !string.Equals(value, "identity", StringComparison.OrdinalIgnoreCase)
+                ? value
+                : null;
+        }
+    }
+
     /// <summary>Gets a value indicating whether the status is a 3xx, which the SDK never follows.</summary>
     internal bool IsRedirect => Status is >= 300 and < 400;
 

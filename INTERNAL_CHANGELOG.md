@@ -172,6 +172,32 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   root stays (a `HashSet` of nested results removed it); the signing key is refused when it is empty or its first or
   last character is a space or outside printable ASCII (`string.Trim` missed a BOM and U+001C); and a timestamp or
   signature header that is empty once trimmed is `missing_header`.
+- A base URL is refused at construction when its last path segment is `v1` (the `v1BasePath` message), its path has
+  an empty segment, its host is empty or not ASCII, its port is 0, or it has leading or trailing whitespace, which
+  `System.Uri` trimmed; plain `http` is allowed only to `localhost`, a four-part `127.x.y.z` or `[::1]` as written, so
+  `127.1` (which `Uri.Host` reads as 127.0.0.1) is refused. The checks read `Uri.OriginalString`.
+- After `Dispose` every call throws `ConfigurationException` ("The client is closed") before sending anything, with the
+  SDK's client and with an injected one.
+- `WaitForSearchAsync`'s first GET waits for its headers as long as the request timeout, and the wait timeout doesn't
+  cut its body read: with `waitTimeout` zero it gave up at once (a 1 ms time to headers). The `WaitTimeout` example
+  now gets the complete search from that one read, as the other SDKs' examples do.
+- A timestamp decodes only from an RFC 3339 date-time with `Z` or a numeric offset (`t` and `z` in lower case
+  too), converted to UTC with its fraction truncated to ticks. A zone-less value, a date alone, another format, a
+  date that doesn't exist or a value that isn't a string decodes as missing (the epoch, or null) instead of failing
+  the call or being read as UTC; a decoded time no longer keeps its offset.
+- Every 429 is a `RateLimitException`, whatever its body's type (an unknown type was an `ApiException` with
+  `Retryable` false, yet retried); `ErrorType` keeps the raw type.
+- `Retry-After` delta-seconds of any length are read as text, so a 400-digit value no longer overflows on .NET
+  Framework, and every delay is clamped to 31536000 s before it is used and reported; a `Date` header that isn't an
+  IMF-fixdate counts as absent, so the local clock measures an HTTP-date `Retry-After` instead of the value being
+  dropped.
+- A response header that occurs more than once counts as missing, and an `X-Request-Id` or `CF-Ray` holding a comma
+  (repeats the stack joined) counts as missing; the HTTP transport passes each value of a repeated header as its own
+  pair. `Idempotent-Replayed` is true when its value, trimmed of spaces and tabs, is `true` in any case.
+- A `SearchOutcomeUnknownException` that a bound ends (a cut sleep, a 429 sleep that returns late, an exhausted
+  conflict budget) has the last attempt's error as its `InnerException`, as one that runs out of retries has.
+- The `PerformSearchAsync` and `StartSearchAsync` doc comments no longer say identical terms are merged: the server
+  refuses them with a 422, and merges only terms that become equal once it trims them.
 - A bound that passes right after a 429's sleep ends the call with that 429's `RateLimitException`, even when the sleep
   returned late and wasn't cut (B1); an attempt that ends the call draws no jitter, because the policy now draws only
   when the retry is slept (B2); `WaitForSearchAsync(id, TimeSpan.Zero)` sends one GET, then raises

@@ -30,6 +30,7 @@ public sealed class AlsoAskedClient : IDisposable
     private readonly Seams seams;
     private readonly RequestErrors errors;
     private readonly RetryLoop loop;
+    private int closed;
 
     /// <summary>Creates a client for an API key.</summary>
     /// <param name="apiKey">
@@ -141,6 +142,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <returns>The account, with the response's <see cref="Account.Meta"/>.</returns>
     public async Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
     {
+        ThrowIfClosed();
         var outcome = await SendAsync("GET", "/account", cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return SearchFlow.ReadAccount(errors, outcome);
@@ -198,6 +200,7 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken
     )
     {
+        ThrowIfClosed();
         var query = new List<string>();
         if (page is { } pageValue)
         {
@@ -257,6 +260,7 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken = default
     )
     {
+        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
         var outcome = await SendAsync(
                 "GET",
@@ -291,6 +295,7 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken = default
     )
     {
+        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
         var outcome = await SendAsync(
                 "DELETE",
@@ -305,7 +310,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// <summary>
     /// Performs a search and waits until it is complete. Costs one credit per unique term without stored results at
     /// depth 1 or 2 and four at depth 3, and <see cref="SearchOptions.Fresh"/> charges every term; on the sandbox
-    /// every term costs sandbox credits, and terms that are equal after the server's trimming count once.
+    /// every term costs sandbox credits, and terms that become equal after the server's trimming count once;
+    /// identical terms are refused with <see cref="ValidationException"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -363,7 +369,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// </code>
     /// </example>
     /// <param name="terms">
-    /// The terms, in order. Send trimmed terms: the server trims each term and merges terms that are then equal, so
+    /// The terms, in order, sent as given. Send trimmed terms: a term repeated exactly is refused with
+    /// <see cref="ValidationException"/>, and the server trims each term and merges those that then become equal, so
     /// there can be fewer queries than terms.
     /// </param>
     /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
@@ -385,7 +392,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// <summary>
     /// Starts a search and returns at once, before it is complete. Costs one credit per unique term without stored
     /// results at depth 1 or 2 and four at depth 3, and <see cref="SearchOptions.Fresh"/> charges every term; on the
-    /// sandbox every term costs sandbox credits, and terms that are equal after the server's trimming count once.
+    /// sandbox every term costs sandbox credits, and terms that become equal after the server's trimming count once;
+    /// identical terms are refused with <see cref="ValidationException"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -472,10 +480,11 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken = default
     )
     {
+        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
         var limit = Arguments.WaitTimeout(waitTimeout);
         var state = SearchState.Resume(valid, seams.Now());
-        var bound = new Bound(limit ?? Defaults.WaitTimeout, seams.Monotonic);
+        var bound = new Bound(limit ?? config.WaitTimeout, seams.Monotonic);
         return await WaitAsync(valid, state, bound, pollFirstAtOnce: true, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -564,12 +573,28 @@ public sealed class AlsoAskedClient : IDisposable
         "CA1822:Mark members as static",
         Justification = "On the client by contract in every SDK (plan section 2.1, R3 Q44)."
     )]
-    public string NewIdempotencyKey() => Arguments.IdempotencyKey(seams.NewKey());
-
-    /// <summary>Releases the HTTP resources the client created. An injected client is left open.</summary>
-    public void Dispose()
+    public string NewIdempotencyKey()
     {
-        // The shared client outlives every client; an injected one belongs to the caller. Nothing to release.
+        ThrowIfClosed();
+        return Arguments.IdempotencyKey(seams.NewKey());
+    }
+
+    /// <summary>
+    /// Closes the client. Every later call throws <see cref="ConfigurationException"/> before sending anything. An
+    /// injected <see cref="AlsoAskedClientOptions.HttpClient"/> is left open.
+    /// </summary>
+    public void Dispose() =>
+        // The shared client outlives every client and an injected one belongs to the caller, so nothing is released.
+        Interlocked.Exchange(ref closed, 1);
+
+    private void ThrowIfClosed()
+    {
+        if (Volatile.Read(ref closed) != 0)
+        {
+            throw new ConfigurationException(
+                "The client is closed: it was disposed. Create a new AlsoAskedClient to make more calls."
+            );
+        }
     }
 
     private static AlsoAskedClientOptions Copy(AlsoAskedClientOptions source) =>
@@ -636,7 +661,7 @@ public sealed class AlsoAskedClient : IDisposable
                     Query = query,
                     DeleteSearchId = deleteSearchId,
                     IteratorPage = iteratorPage,
-                    RequestTimeout = config.RequestTimeout ?? Defaults.RequestTimeoutOther,
+                    RequestTimeout = config.OtherRequestTimeout,
                     TimeoutIsDefault = config.RequestTimeout is null,
                     MaxRetries = config.MaxRetries,
                     MaxRetryWait = config.MaxRetryWait,
@@ -654,6 +679,7 @@ public sealed class AlsoAskedClient : IDisposable
         CancellationToken cancellationToken
     )
     {
+        ThrowIfClosed();
         var values = Arguments.Terms(terms);
         var given = options ?? new SearchOptions();
         var key = given.IdempotencyKey is null
@@ -669,7 +695,7 @@ public sealed class AlsoAskedClient : IDisposable
             seams.Now(),
             !wait || values.Count > 1
         );
-        var bound = new Bound(waitLimit ?? Defaults.WaitTimeout, seams.Monotonic);
+        var bound = new Bound(waitLimit ?? config.WaitTimeout, seams.Monotonic);
         var outcome = await loop.RequestAsync(
                 new RequestSpec
                 {
@@ -685,12 +711,10 @@ public sealed class AlsoAskedClient : IDisposable
                     ),
                     WaitBound = bound,
                     CancellationToken = cancellationToken,
-                    RequestTimeout = config.RequestTimeout
-                        ?? (
-                            wait && values.Count == 1
-                                ? Defaults.RequestTimeoutSyncPost
-                                : Defaults.RequestTimeoutOther
-                        ),
+                    RequestTimeout =
+                        wait && values.Count == 1
+                            ? config.SyncPostRequestTimeout
+                            : config.OtherRequestTimeout,
                     TimeoutIsDefault = config.RequestTimeout is null,
                     MaxRetries = config.MaxRetries,
                     MaxRetryWait = config.MaxRetryWait,
@@ -745,16 +769,16 @@ public sealed class AlsoAskedClient : IDisposable
                 }
             }
 
-            var configured = config.RequestTimeout ?? Defaults.RequestTimeoutOther;
+            // waitForSearch's first GET waits for its headers as long as any request; later polls stop at the bound.
+            var configured = config.OtherRequestTimeout;
             var outcome = await loop.RequestAsync(
                     new RequestSpec
                     {
                         Method = "GET",
                         Path = Paths.Search(searchId),
-                        RequestTimeout =
-                            atOnce && bound.Expired()
-                                ? configured
-                                : Math.Min(configured, bound.Remaining()),
+                        RequestTimeout = atOnce
+                            ? configured
+                            : Math.Min(configured, bound.Remaining()),
                         TimeoutIsDefault = false,
                         MaxRetries = config.MaxRetries,
                         MaxRetryWait = config.MaxRetryWait,
@@ -780,6 +804,7 @@ public sealed class AlsoAskedClient : IDisposable
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
+        ThrowIfClosed();
         var page = firstPage;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var more = true;

@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
@@ -131,13 +132,17 @@ internal sealed class HttpClientTransport : IAttemptTransport
         return pairs;
     }
 
-    // The values as received: the typed headers re-format a date, so an obsolete Retry-After form would read as a valid one.
+    // The values as received, one pair per value, so a repeated header stays repeated (and counts as missing): the
+    // typed headers re-format a date, so an obsolete Retry-After form would read as a valid one.
     private static void AddRawHeaders(List<KeyValuePair<string, string>> pairs, HttpHeaders headers)
     {
 #if NET6_0_OR_GREATER
         foreach (var header in headers.NonValidated)
         {
-            pairs.Add(new KeyValuePair<string, string>(header.Key, header.Value.ToString()));
+            foreach (var value in header.Value)
+            {
+                pairs.Add(new KeyValuePair<string, string>(header.Key, value));
+            }
         }
 #else
         if (TryAddNonValidated(NonValidatedProperty?.GetValue(headers), pairs))
@@ -209,12 +214,19 @@ internal sealed class HttpClientTransport : IAttemptTransport
                 return false;
             }
 
-            found.Add(
-                new KeyValuePair<string, string>(
-                    name,
-                    properties[1].GetValue(item)?.ToString() ?? string.Empty
-                )
-            );
+            var given = properties[1].GetValue(item);
+            if (given is IEnumerable<string> values)
+            {
+                found.AddRange(
+                    values.Select(single => new KeyValuePair<string, string>(name, single))
+                );
+            }
+            else
+            {
+                found.Add(
+                    new KeyValuePair<string, string>(name, given?.ToString() ?? string.Empty)
+                );
+            }
         }
 
         pairs.AddRange(found);

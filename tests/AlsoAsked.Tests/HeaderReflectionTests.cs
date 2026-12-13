@@ -22,6 +22,46 @@ public sealed class HeaderReflectionTests
     }
 
     [Fact]
+    public void EachValueOfARepeatedHeaderIsItsOwnPair()
+    {
+        var pairs = new List<KeyValuePair<string, string>>();
+        object collection = new[]
+        {
+            new KeyValuePair<string, string[]>("X-Request-Id", ["req_1", "req_2"]),
+            new KeyValuePair<string, string[]>("CF-Ray", ["8f00000000000001-LHR"]),
+        };
+
+        Assert.True(HttpClientTransport.TryAddNonValidated(collection, pairs));
+
+        Assert.Equal(
+            [
+                new("X-Request-Id", "req_1"),
+                new("X-Request-Id", "req_2"),
+                new KeyValuePair<string, string>("CF-Ray", "8f00000000000001-LHR"),
+            ],
+            pairs
+        );
+    }
+
+    [Fact]
+    public void AValueThatIsNotAListOfStringsIsReadAsText()
+    {
+        var pairs = new List<KeyValuePair<string, string>>();
+        object collection = new[]
+        {
+            new KeyValuePair<string, object?>("Retry-After", 30),
+            new KeyValuePair<string, object?>("Date", null),
+        };
+
+        Assert.True(HttpClientTransport.TryAddNonValidated(collection, pairs));
+
+        Assert.Equal(
+            [new("Retry-After", "30"), new KeyValuePair<string, string>("Date", string.Empty)],
+            pairs
+        );
+    }
+
+    [Fact]
     public void AnItemTypeWithoutKeyAndValueLeavesTheCallerToTheParsedValues()
     {
         var pairs = new List<KeyValuePair<string, string>>();

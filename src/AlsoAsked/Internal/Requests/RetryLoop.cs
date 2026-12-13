@@ -38,6 +38,7 @@ internal sealed class RetryLoop
             spec.CancellationToken.ThrowIfCancellationRequested();
             exchange.AttemptNumber++;
             var sent = await attempts.SendAsync(exchange).ConfigureAwait(false);
+            exchange.LastSent = sent;
             exchange.LastAttemptAt = sent.SentAt;
             if (sent.Kind != SentKind.None && sent.Reply is { } reply)
             {

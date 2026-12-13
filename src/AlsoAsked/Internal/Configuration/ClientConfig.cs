@@ -1,8 +1,9 @@
 using System;
+using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 
 namespace AlsoAsked.Internal.Configuration;
 
@@ -18,6 +19,15 @@ internal sealed class ClientConfig
 
     /// <summary>Gets the configured request timeout in milliseconds, or null for the per-request defaults.</summary>
     internal double? RequestTimeout { get; init; }
+
+    /// <summary>Gets the time to headers of a synchronous POST /search, in milliseconds: the option or its default.</summary>
+    internal double SyncPostRequestTimeout => RequestTimeout ?? Defaults.RequestTimeoutSyncPost;
+
+    /// <summary>Gets the time to headers of every other request, in milliseconds: the option or its default.</summary>
+    internal double OtherRequestTimeout => RequestTimeout ?? Defaults.RequestTimeoutOther;
+
+    /// <summary>Gets the wait timeout of a call that doesn't give one, in milliseconds.</summary>
+    internal double WaitTimeout { get; init; } = Defaults.WaitTimeout;
 
     internal int MaxRetries { get; init; }
 
@@ -173,69 +183,162 @@ internal sealed class ClientConfig
         return given;
     }
 
-    private static bool IsLoopback(Uri uri)
+    // Loopback is decided on the host as written: localhost, a four-part dotted-decimal 127.x.y.z or [::1]. Uri.Host
+    // reads 127.1 as 127.0.0.1, so the host comes from the text.
+    private static bool IsLoopback(string host)
     {
-        var host = uri.Host;
-        if (
-            host.StartsWith("[", StringComparison.Ordinal)
-            && host.EndsWith("]", StringComparison.Ordinal)
-        )
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) || host == "[::1]")
         {
-            host = host.Substring(1, host.Length - 2);
+            return true;
         }
 
-        return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
-            || host == "::1"
-            || Regex.IsMatch(
-                host,
-                @"^127(?:\.[0-9]{1,3}){3}\z",
-                RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-                TimeSpan.FromSeconds(1)
+        var parts = host.Split('.');
+        return parts.Length == 4
+            && parts[0] == "127"
+            && parts.All(part =>
+                part.Length is > 0 and <= 3
+                && part.All(character => character is >= '0' and <= '9')
+                && (part.Length == 1 || part[0] != '0')
+                && int.Parse(part, NumberStyles.None, CultureInfo.InvariantCulture) <= 255
             );
     }
 
+    /// <summary>Returns the authority of an absolute URL as written: what follows <c>//</c>, up to the path.</summary>
+    private static string AuthorityAsWritten(string text)
+    {
+        var start = text.IndexOf("//", StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return string.Empty;
+        }
+
+        start += 2;
+        var end = text.IndexOfAny(['/', '?', '#'], start);
+        return end < 0 ? text.Substring(start) : text.Substring(start, end - start);
+    }
+
+    /// <summary>Returns the host of an authority as written, without userinfo or port; an IPv6 host keeps its brackets.</summary>
+    private static string HostAsWritten(string authority)
+    {
+        var host = authority.Substring(authority.LastIndexOf('@') + 1);
+        if (host.StartsWith("[", StringComparison.Ordinal))
+        {
+            var close = host.IndexOf(']');
+            return close < 0 ? host : host.Substring(0, close + 1);
+        }
+
+        var colon = host.IndexOf(':');
+        return colon < 0 ? host : host.Substring(0, colon);
+    }
+
+    // The rules of CONTRACT.md, "Requests": checked on the text as given (Uri trims whitespace and normalises the
+    // host), after one trailing slash is removed. No message repeats userinfo or holds the key, and the base URL is
+    // quoted only once userinfo is ruled out.
     private static string ValidateBaseUrl(Uri baseUrl)
     {
+        var original = baseUrl.OriginalString;
+        if (original.Length == 0 || IsSpace(original[0]) || IsSpace(original[original.Length - 1]))
+        {
+            throw Failure("BaseUrl must not have leading or trailing whitespace.");
+        }
+
         if (!baseUrl.IsAbsoluteUri)
         {
             throw Failure("BaseUrl must be an absolute https URL, except to a loopback host.");
         }
 
-        var text = baseUrl.AbsoluteUri;
-        var candidate = text.EndsWith("/", StringComparison.Ordinal)
-            ? text.Substring(0, text.Length - 1)
-            : text;
         if (baseUrl.Scheme != Uri.UriSchemeHttps && baseUrl.Scheme != Uri.UriSchemeHttp)
         {
             throw Failure("BaseUrl must be an https URL, except to a loopback host.");
         }
 
-        if (!string.IsNullOrEmpty(baseUrl.UserInfo))
-        {
-            throw Failure(
-                "BaseUrl must not hold a user name or password; the API key goes in the apiKey argument."
-            );
-        }
+        var authority = AuthorityAsWritten(original);
+        var host = ValidateAuthority(baseUrl, authority);
+        var text = baseUrl.AbsoluteUri;
+        var candidate = text.EndsWith("/", StringComparison.Ordinal)
+            ? text.Substring(0, text.Length - 1)
+            : text;
 
-        if (baseUrl.Query.Length > 0 || baseUrl.Fragment.Length > 0)
-        {
-            throw Failure("BaseUrl must not have a query or a fragment.");
-        }
-
-        if (baseUrl.AbsolutePath is "/" or "")
-        {
-            throw Failure(
-                $"The base URL {candidate} has no path. Include the API version, for example {Defaults.LiveBaseUrl}."
-            );
-        }
-
-        if (baseUrl.Scheme == Uri.UriSchemeHttp && !IsLoopback(baseUrl))
+        // The path as written: Uri may tidy it, and the rules are about what the caller gave.
+        var path = original.Substring(
+            original.IndexOf("//", StringComparison.Ordinal) + 2 + authority.Length
+        );
+        ValidatePath(path, candidate);
+        if (baseUrl.Scheme == Uri.UriSchemeHttp && !IsLoopback(host))
         {
             throw Failure("Plain http base URLs are allowed only to a loopback host.");
         }
 
         return candidate;
     }
+
+    /// <summary>Refuses userinfo, a query or a fragment, a host that is empty or not ASCII, and a port outside 1 to 65535; returns the host as written.</summary>
+    private static string ValidateAuthority(Uri baseUrl, string authority)
+    {
+        var original = baseUrl.OriginalString;
+        if (!string.IsNullOrEmpty(baseUrl.UserInfo) || authority.IndexOf('@') >= 0)
+        {
+            throw Failure(
+                "BaseUrl must not hold a user name or password; the API key goes in the apiKey argument."
+            );
+        }
+
+        if (
+            baseUrl.Query.Length > 0
+            || baseUrl.Fragment.Length > 0
+            || original.IndexOfAny(['?', '#']) >= 0
+        )
+        {
+            throw Failure("BaseUrl must not have a query or a fragment.");
+        }
+
+        var host = HostAsWritten(authority);
+        if (host.Length == 0 || baseUrl.Host.Length == 0 || host.Any(character => character > '~'))
+        {
+            throw Failure(
+                "BaseUrl must name a host in ASCII; use the punycode (xn--) form of a host."
+            );
+        }
+
+        if (baseUrl.Port is < 1 or > 65535)
+        {
+            throw Failure("BaseUrl must give a port from 1 to 65535.");
+        }
+
+        return host;
+    }
+
+    /// <summary>Refuses a path that is empty, has an empty segment or ends in <c>v1</c>, once one trailing slash is removed.</summary>
+    private static void ValidatePath(string path, string candidate)
+    {
+        var trimmedPath = path.EndsWith("/", StringComparison.Ordinal)
+            ? path.Substring(0, path.Length - 1)
+            : path;
+        if (trimmedPath.Length == 0)
+        {
+            throw Failure(
+                $"The base URL {candidate} has no path. Include the API version, for example {Defaults.LiveBaseUrl}."
+            );
+        }
+
+        var segments = trimmedPath.Substring(1).Split('/');
+        if (segments.Any(segment => segment.Length == 0))
+        {
+            throw Failure($"The base URL {candidate} has an empty path segment (//).");
+        }
+
+        if (segments[segments.Length - 1] == "v1")
+        {
+            throw Failure(
+                $"The base URL {candidate} points at API v1, which this SDK doesn't support. Use /v1.1 instead, for example {Defaults.LiveBaseUrl}."
+            );
+        }
+    }
+
+    // Uri ignores surrounding whitespace, which the SDK never trims: a space, a tab, a line break or any other
+    // whitespace or control character at either end is refused.
+    private static bool IsSpace(char character) =>
+        char.IsWhiteSpace(character) || char.IsControl(character);
 
     private static string BuildUserAgent(string? suffix)
     {

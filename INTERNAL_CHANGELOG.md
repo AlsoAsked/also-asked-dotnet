@@ -8,10 +8,6 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
-- A test that five slow requests at once on the client the SDK creates all reach the server at the same time. The
-  reviewer expected .NET Framework's default of two connections per server to queue them (C1 of the external review);
-  the net481 workflow passed the test without any change (run 49049784484, on `199dc80`), so the handler is left as it
-  is and the test stays as a guard.
 - The implementation behind the stub's signatures: the client with its eight methods, retries, waiting, the history
   iterator, errors and messages from the contract's templates, source-generated System.Text.Json wire shapes with
   mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and
@@ -66,11 +62,16 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The netstandard2.0 build's shared client sets `MaxConnectionsPerServer` to `int.MaxValue`, because .NET Framework
+  limits a server to two connections and exempts loopback, so a test against the mock server can't show the limit
+  (C1 of the external review). A probe test that connected to loopback proved nothing and is removed; the change rests
+  on .NET Framework's documented default, and no test of it exists.
 - xunit.v3 moves from 4.0.3 to 4.0.4, released 2026-12-04, past the cooldown (E2 of the external review).
 - `WaitForSearchAsync` and the two stream `VerifyAsync` overloads put an argument error in the returned task, as
   every other asynchronous method does, instead of throwing before they return one (G6 of the external review). The
-  stream form sizes its buffer from the stream's length when the stream can seek, so the doubling growth can't take
-  twice the body (D4).
+  stream form sizes its buffer from the stream's length, but only for a stream that can seek, so it helps a file or
+  memory stream and not ASP.NET Core's request body. It deliberately doesn't use `Content-Length`: that header arrives
+  before the signature check, so an unauthenticated request could force a large allocation (D4).
 - The package's `FileVersion` follows `<Version>`, its description says `using AlsoAsked`, `Directory.Packages.props`
   names the advisories behind the two System.Text.Json pins taken inside the cooldown, `NuGet.config` clears the
   package sources to nuget.org and maps every id to it, the trimmer's IL2075 suppression is an

@@ -604,6 +604,16 @@ public sealed class AlsoAskedClient : IDisposable
         };
 #else
         var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        try
+        {
+            // .NET Framework limits a server to two connections, except on loopback, so two slow searches would hold
+            // up every other call to the API.
+            handler.MaxConnectionsPerServer = int.MaxValue;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // .NET Framework before 4.7.1 has no such setting; the default stays.
+        }
 #endif
         return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }

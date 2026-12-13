@@ -96,6 +96,11 @@ internal static class WebhookDecode
                 switch (name)
                 {
                     case "event_id":
+                        if (text is null)
+                        {
+                            throw new DecodeException("The body's event_id is not a string.");
+                        }
+
                         hasEventId = true;
                         eventId = text;
                         break;

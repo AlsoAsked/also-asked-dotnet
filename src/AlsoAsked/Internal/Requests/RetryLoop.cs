@@ -166,7 +166,7 @@ internal sealed class RetryLoop
         }
     }
 
-    /// <summary>After a retried DELETE's typed not_found, confirms the deletion with one GET.</summary>
+    /// <summary>After a retried DELETE's typed not_found, confirms the deletion with a GET that has its own retry budget.</summary>
     private async Task<bool> ConfirmedDeletedAsync(
         Exchange exchange,
         Reply reply,
@@ -195,7 +195,7 @@ internal sealed class RetryLoop
                         Path = Paths.Search(searchId),
                         RequestTimeout = requestTimeout,
                         TimeoutIsDefault = false,
-                        MaxRetries = 0,
+                        MaxRetries = spec.MaxRetries,
                         MaxRetryWait = spec.MaxRetryWait,
                         CancellationToken = spec.CancellationToken,
                         WaitBound = spec.WaitBound,

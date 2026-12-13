@@ -125,6 +125,79 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task AZeroWaitSendsOnePollAndThenTimesOut()
+    {
+        using var running = Create(List(Exchange("GET", Path, 200, TestClients.RunningSearchJson)));
+
+        var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
+            running.Client.WaitForSearchAsync(
+                SearchId,
+                TimeSpan.Zero,
+                TestContext.Current.CancellationToken
+            )
+        );
+        Assert.NotNull(error.LastSearch);
+
+        using var complete = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
+        var search = await complete.Client.WaitForSearchAsync(
+            SearchId,
+            TimeSpan.Zero,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(search.IsComplete);
+    }
+
+    [Fact]
+    public async Task AnAttemptThatEndsTheCallDrawsNoJitter()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(
+                Exchange("GET", "/account", 429, limited, headers: ",[\"Retry-After\",\"1\"]"),
+                Exchange("GET", "/account", 429, limited, headers: ",[\"Retry-After\",\"1\"]"),
+                Exchange("GET", "/account", 500)
+            ),
+            options => options.MaxRetries = 1,
+            0,
+            0,
+            0.5
+        );
+
+        await Assert.ThrowsAsync<RateLimitException>(() =>
+            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+        );
+        var before = scripted.Clock.Mono;
+        await Assert.ThrowsAnyAsync<ApiException>(() =>
+            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+        );
+
+        // The second 429 ended the first call without a draw, so the second call's backoff takes the 0 draw: 0.5 s.
+        Assert.Equal(500, scripted.Clock.Mono - before, 3);
+    }
+
+    [Fact]
+    public async Task ASleepReturningLateAfterA429StillEndsInThe429sRateLimitError()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"10\"]")),
+            null,
+            0.5
+        );
+        scripted.Clock.SleepOverrun = 5;
+
+        var error = await Assert.ThrowsAsync<RateLimitException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                waitTimeout: TimeSpan.FromMilliseconds(10_502),
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(TimeSpan.FromSeconds(10), error.RetryAfter);
+    }
+
+    [Fact]
     public async Task AnArgumentErrorFromAnAsyncMethodIsInTheReturnedTask()
     {
         using var scripted = Create(List());

@@ -720,6 +720,7 @@ public sealed class AlsoAskedClient : IDisposable
         while (true)
         {
             double gap = 0;
+            var atOnce = first;
             if (first)
             {
                 first = false;
@@ -733,11 +734,15 @@ public sealed class AlsoAskedClient : IDisposable
                 pollIndex++;
             }
 
-            var (sleep, cut) = Policy.BoundedDelay(gap, [bound]);
-            await seams.Sleep(sleep, cancellationToken).ConfigureAwait(false);
-            if (cut)
+            // The first poll of a wait is sent at once, even when the wait timeout is zero.
+            if (!atOnce)
             {
-                throw SearchFlow.WaitTimedOut(errors, state, searchId);
+                var (sleep, cut) = Policy.BoundedDelay(gap, [bound]);
+                await seams.Sleep(sleep, cancellationToken).ConfigureAwait(false);
+                if (cut)
+                {
+                    throw SearchFlow.WaitTimedOut(errors, state, searchId);
+                }
             }
 
             var configured = config.RequestTimeout ?? Defaults.RequestTimeoutOther;
@@ -746,13 +751,17 @@ public sealed class AlsoAskedClient : IDisposable
                     {
                         Method = "GET",
                         Path = Paths.Search(searchId),
-                        RequestTimeout = Math.Min(configured, bound.Remaining()),
+                        RequestTimeout =
+                            atOnce && bound.Expired()
+                                ? configured
+                                : Math.Min(configured, bound.Remaining()),
                         TimeoutIsDefault = false,
                         MaxRetries = config.MaxRetries,
                         MaxRetryWait = config.MaxRetryWait,
                         Search = SearchCall.PollOf(state),
                         MetaIdempotencyKey = state.IdempotencyKey,
                         WaitBound = bound,
+                        FirstAttemptAtOnce = atOnce,
                         CancellationToken = cancellationToken,
                     }
                 )

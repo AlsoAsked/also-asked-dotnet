@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 
 namespace AlsoAsked.Internal.Decoding;
@@ -50,7 +51,7 @@ internal static class Mapper
 
         return new SearchPage
         {
-            Results = results,
+            Results = results.AsReadOnly(),
             Total = dto.Total ?? 0,
             Page = dto.Page ?? 0,
             Meta = meta,
@@ -89,7 +90,7 @@ internal static class Mapper
             CreatedAt = dto.CreatedAt ?? Epoch,
             UpdatedAt = dto.UpdatedAt ?? Epoch,
             CachedAt = dto.CachedAt,
-            Queries = queries,
+            Queries = queries.AsReadOnly(),
             QueriesPresent = dto.Queries is not null,
             Meta = meta,
         };
@@ -116,7 +117,7 @@ internal static class Mapper
             CreatedAt = dto.CreatedAt ?? Epoch,
             UpdatedAt = dto.UpdatedAt ?? Epoch,
             CachedAt = dto.CachedAt,
-            Terms = terms,
+            Terms = terms.AsReadOnly(),
         };
     }
 
@@ -130,7 +131,7 @@ internal static class Mapper
             Results = ToResults(dto.Results),
         };
 
-    private static List<Result> ToResults(List<ResultDto?>? source)
+    private static ReadOnlyCollection<Result> ToResults(List<ResultDto?>? source)
     {
         var results = new List<Result>();
         foreach (var item in source ?? [])
@@ -144,7 +145,7 @@ internal static class Mapper
                 new Result
                 {
                     Question = item.Question ?? string.Empty,
-                    Position = item.Position ?? [],
+                    Position = (item.Position ?? []).AsReadOnly(),
                     AnswerExcerpt = item.AnswerExcerpt,
                     AnswerHref = item.AnswerHref,
                     AnswerPageTitle = item.AnswerPageTitle,
@@ -156,10 +157,10 @@ internal static class Mapper
             );
         }
 
-        return results;
+        return results.AsReadOnly();
     }
 
-    private static List<string> Strings(List<string?>? source)
+    private static ReadOnlyCollection<string> Strings(List<string?>? source)
     {
         var list = new List<string>();
         foreach (var item in source ?? [])
@@ -167,7 +168,7 @@ internal static class Mapper
             list.Add(item ?? string.Empty);
         }
 
-        return list;
+        return list.AsReadOnly();
     }
 
     private static Coordinates? ToCoordinates(double? latitude, double? longitude) =>

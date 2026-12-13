@@ -161,11 +161,19 @@ internal sealed class HttpClientTransport : IAttemptTransport
     /// <param name="nonValidated">The value of the <c>HttpHeaders.NonValidated</c> property, or null.</param>
     /// <param name="pairs">Receives the header names and values.</param>
     /// <returns>Whether the collection was read.</returns>
+#if NET5_0_OR_GREATER
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2075:Unrecognized reflection pattern",
+        Justification = "A trimmed-away member makes the lookup return null, and the caller then reads the parsed values."
+    )]
+#else
     [SuppressMessage(
         "Trimming",
         "IL2075:Unrecognized reflection pattern",
         Justification = "A trimmed-away member makes the lookup return null, and the caller then reads the parsed values."
     )]
+#endif
     internal static bool TryAddNonValidated(
         object? nonValidated,
         List<KeyValuePair<string, string>> pairs

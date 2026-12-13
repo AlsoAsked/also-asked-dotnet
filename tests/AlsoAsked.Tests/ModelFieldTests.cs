@@ -24,6 +24,17 @@ public sealed class ModelFieldTests
         ("Account", typeof(Account), typeof(AccountDto)),
     ];
 
+    [Fact]
+    public void CoordinatesWithTheSameValuesAreEqual()
+    {
+        Assert.Equal(new Coordinates(51.5072, -0.1276), new Coordinates(51.5072, -0.1276));
+        Assert.Equal(
+            new Coordinates(51.5072, -0.1276).GetHashCode(),
+            new Coordinates(51.5072, -0.1276).GetHashCode()
+        );
+        Assert.NotEqual(new Coordinates(51.5072, -0.1276), new Coordinates(51.5072, 0.1276));
+    }
+
     public static TheoryData<string> ModelNames() => [.. Models.Select(model => model.Model)];
 
     [Theory]

@@ -1,9 +1,11 @@
 <Project>
   <!-- Every package version in the repo, except the examples' framework and job libraries
        (examples/Directory.Packages.props), which never enter this file (contract). Each pin was released
-       at least 7 days before it was taken (contract). -->
+       at least 7 days before it was taken (contract), except the two System.Text.Json pins below. -->
   <ItemGroup>
-    <!-- Runtime dependencies of the netstandard2.0 build only. -->
+    <!-- Runtime dependencies of the netstandard2.0 build only. 10.0.16 is inside the 7-day cooldown on purpose: 10.0.15
+         has two high-severity advisories (GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89), a security exception recorded
+         in the changelog. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <!-- Analyzers. -->

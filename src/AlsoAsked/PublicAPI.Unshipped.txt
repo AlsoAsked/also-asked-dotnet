@@ -70,6 +70,8 @@ AlsoAsked.Coordinates
 AlsoAsked.Coordinates.Coordinates(double latitude, double longitude) -> void
 AlsoAsked.Coordinates.Latitude.get -> double
 AlsoAsked.Coordinates.Longitude.get -> double
+override AlsoAsked.Coordinates.Equals(object? obj) -> bool
+override AlsoAsked.Coordinates.GetHashCode() -> int
 AlsoAsked.FieldError
 AlsoAsked.FieldError.Field.get -> string?
 AlsoAsked.FieldError.Message.get -> string!

@@ -8,6 +8,7 @@ The consumer is a throwaway console project outside the repository (net10.0, NuG
 lock file, no central package management, its own package folder so a cached copy never stands in for the file under
 test). Its Program.cs is examples/core/Quickstart/Program.cs. The conformance mock server runs in `example` mode on
 loopback and the consumer reaches it through ALSOASKED_BASE_URL; its output must equal examples/expected/quickstart.txt.
+It is then published with Native AOT (warnings as errors) and the binary must print the same.
 Also checks that both strong-named assemblies of a local package carry the public key token of AlsoAsked.snk.
 The package's other contents are tools/check_package.py's. Needs Python 3.11 or later and the .NET SDK of global.json;
 standard library only.
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -159,6 +161,55 @@ def restore_consumer(consumer: Path, *, from_registry: bool) -> subprocess.Compl
     return completed
 
 
+def runtime_identifier() -> str:
+    """Return the .NET runtime identifier of this machine, for a Native AOT publish."""
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in {"arm64", "aarch64"} else "x64"
+    system = {"linux": "linux", "darwin": "osx", "win32": "win"}.get(sys.platform, "linux")
+    return f"{system}-{arch}"
+
+
+def publish_native(consumer: Path, url: str, expected: str) -> list[str]:
+    """Publish the consumer with Native AOT, warnings as errors, then run it against a mock session."""
+    rid = runtime_identifier()
+    published = subprocess.run(  # noqa: S603, S607 - fixed arguments
+        [
+            "dotnet",
+            "publish",
+            str(consumer),
+            "-c",
+            "Release",
+            "-r",
+            rid,
+            "-p:PublishAot=true",
+            "-p:TreatWarningsAsErrors=true",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=1200,
+        check=False,
+        env=dotnet_env(),
+    )
+    if published.returncode != 0:
+        return [f"the Native AOT publish failed:\n{published.stdout}{published.stderr}"]
+    suffix = ".exe" if rid.startswith("win") else ""
+    binary = consumer / "bin" / "Release" / "net10.0" / rid / "publish" / f"consumer{suffix}"
+    base = run_examples.open_session(url, "quickstart")
+    completed = subprocess.run(  # noqa: S603 - the binary just published
+        [str(binary)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+        env=dotnet_env({"ALSOASKED_API_KEY": run_examples.SANDBOX_KEY, "ALSOASKED_BASE_URL": base}),
+    )
+    if completed.returncode != 0:
+        return [f"the Native AOT binary exited {completed.returncode}:\n{completed.stdout}{completed.stderr}"]
+    if completed.stdout != expected:
+        return [f"the Native AOT binary's output differs from examples/expected/quickstart.txt:\n{completed.stdout}"]
+    return []
+
+
 def main(argv: list[str]) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -210,6 +261,9 @@ def main(argv: list[str]) -> int:
                     }
                 ),
             )
+            expected = (ROOT / "examples" / "expected" / "quickstart.txt").read_text(encoding="utf-8")
+            if completed.returncode == 0 and completed.stdout == expected:
+                problems.extend(publish_native(consumer, url, expected))
         finally:
             if mock is not None:
                 mock.kill()

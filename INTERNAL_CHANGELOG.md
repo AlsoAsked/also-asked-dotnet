@@ -156,6 +156,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- `X-AlsoAsked-Credits`, `X-RateLimit-Limit` and `X-RateLimit-Remaining` beyond 2^53 - 1, `X-RateLimit-Reset` beyond
+  253402300799, and credits that aren't digits (a negative number) count as missing headers, so the whole `RateLimit`
+  or `Credits` is absent instead of a clamped value.
 - A typed error body proves no search exists after a lost POST /search only on its own status (400 `invalid_body`, 402
   `insufficient_credits`, 422 `validation` or `idempotency_key_mismatch`): `invalid_body` on a 503 or
   `insufficient_credits` on a 404 now leave `SearchOutcomeUnknownError`, as in `startSearch` and `performSearch`.

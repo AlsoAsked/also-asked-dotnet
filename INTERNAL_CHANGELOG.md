@@ -166,6 +166,12 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- Webhooks follow contract v1.3.0: a v1 body keeps every query when the search's status is `success` (a query
+  without results has a null status, which decodes to `""`), and other statuses keep `[]` or null; top-level copies
+  are removed by multiset subtraction from the largest subtree down, so a root equal to a result nested under another
+  root stays (a `HashSet` of nested results removed it); the signing key is refused when it is empty or its first or
+  last character is a space or outside printable ASCII (`string.Trim` missed a BOM and U+001C); and a timestamp or
+  signature header that is empty once trimmed is `missing_header`.
 - A bound that passes right after a 429's sleep ends the call with that 429's `RateLimitException`, even when the sleep
   returned late and wasn't cut (B1); an attempt that ends the call draws no jitter, because the policy now draws only
   when the retry is slept (B2); `WaitForSearchAsync(id, TimeSpan.Zero)` sends one GET, then raises

@@ -101,7 +101,9 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">The signing key is empty or has surrounding whitespace.</exception>
+    /// <exception cref="ConfigurationException">
+    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
+    /// </exception>
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     public static WebhookEvent Verify<TValues>(
@@ -188,7 +190,9 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">The signing key is empty or has surrounding whitespace.</exception>
+    /// <exception cref="ConfigurationException">
+    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
+    /// </exception>
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     public static WebhookEvent Verify(
@@ -318,7 +322,9 @@ public static class Webhooks
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">The signing key is empty or has surrounding whitespace.</exception>
+    /// <exception cref="ConfigurationException">
+    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
+    /// </exception>
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
@@ -466,7 +472,9 @@ public static class Webhooks
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">The signing key is empty or has surrounding whitespace.</exception>
+    /// <exception cref="ConfigurationException">
+    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
+    /// </exception>
     /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
     /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
@@ -560,6 +568,7 @@ public static class Webhooks
         };
     }
 
+    // The first element, trimmed; an empty result counts as a missing header.
     private static string FirstElement(string value)
     {
         var comma = value.IndexOf(',');
@@ -581,7 +590,7 @@ public static class Webhooks
         Signing.ValidateSigningKey(signingKey);
         var timestamp = header(Signing.TimestampHeader);
         var signature = header(Signing.SignatureHeader);
-        if (timestamp is null || signature is null)
+        if (string.IsNullOrEmpty(timestamp) || string.IsNullOrEmpty(signature))
         {
             throw Reject(
                 WebhookVerificationReason.MissingHeader,
@@ -589,7 +598,7 @@ public static class Webhooks
             );
         }
 
-        if (!IsTimestamp(timestamp))
+        if (!IsTimestamp(timestamp!))
         {
             throw Reject(
                 WebhookVerificationReason.InvalidTimestamp,
@@ -597,7 +606,7 @@ public static class Webhooks
             );
         }
 
-        if (!IsHex96(signature))
+        if (!IsHex96(signature!))
         {
             throw Reject(
                 WebhookVerificationReason.InvalidSignatureFormat,
@@ -605,7 +614,7 @@ public static class Webhooks
             );
         }
 
-        if (!Signing.Matches(rawBody, signingKey, timestamp, signature))
+        if (!Signing.Matches(rawBody, signingKey, timestamp!, signature!))
         {
             throw Reject(
                 WebhookVerificationReason.SignatureMismatch,

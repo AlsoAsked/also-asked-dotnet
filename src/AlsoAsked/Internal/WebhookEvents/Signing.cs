@@ -18,16 +18,25 @@ internal static class Signing
     private const int MacChunkLength = 81_920;
 #endif
 
-    /// <summary>Rejects a signing key that is empty or has leading or trailing whitespace.</summary>
+    /// <summary>
+    /// Rejects a signing key that is empty or whose first or last character is a space or outside printable ASCII
+    /// (a control character, a byte order mark): the same set in every SDK, not the language's trim.
+    /// </summary>
     internal static void ValidateSigningKey(string? signingKey)
     {
-        if (string.IsNullOrEmpty(signingKey) || signingKey!.Trim() != signingKey)
+        if (
+            string.IsNullOrEmpty(signingKey)
+            || !IsPrintable(signingKey![0])
+            || !IsPrintable(signingKey[signingKey.Length - 1])
+        )
         {
             throw new ConfigurationException(
-                "The webhook signing key is empty or has leading or trailing whitespace."
+                "The webhook signing key is empty, or starts or ends with a space or a character outside printable ASCII."
             );
         }
     }
+
+    private static bool IsPrintable(char character) => character is > ' ' and <= '~';
 
     /// <summary>Returns the signature of a body as lowercase hexadecimal.</summary>
     internal static string Sign(ReadOnlySpan<byte> body, string signingKey, string timestamp)

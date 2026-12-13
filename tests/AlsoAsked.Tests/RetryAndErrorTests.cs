@@ -529,6 +529,57 @@ public sealed class RetryAndErrorTests
         }
     }
 
+    [Theory]
+    [InlineData(503, """{"status":"invalid_body","message":"Bad body."}""")]
+    [InlineData(404, """{"status":"insufficient_credits","message":"No credits."}""")]
+    public async Task ATypedBodyOnTheWrongStatusAfterALostPostLeavesTheOutcomeUnknown(
+        int status,
+        string body
+    )
+    {
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 200, fault: "reset-after-write"),
+                Exchange("POST", "/search", status, body)
+            ),
+            options => options.MaxRetries = 1
+        );
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(Key, error.IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task ATypedBodyOnItsOwnStatusAfterALostPostProvesNoSearchExists()
+    {
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 200, fault: "reset-after-write"),
+                Exchange(
+                    "POST",
+                    "/search",
+                    402,
+                    """{"status":"insufficient_credits","message":"No credits."}"""
+                )
+            )
+        );
+
+        await Assert.ThrowsAsync<InsufficientCreditsException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+    }
+
     private sealed class ResetStream : Stream
     {
         public override bool CanRead => true;

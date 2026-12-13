@@ -27,12 +27,12 @@ internal static class ErrorTypes
         new(
             "insufficient_credits",
             (message, detail, _, _) => new InsufficientCreditsException(message, detail),
-            ProvesNoSearch: true
+            ProvesNoSearchAt: 402
         ),
         new(
             "invalid_body",
             (message, detail, _, _) => new BadRequestException(message, detail),
-            ProvesNoSearch: true
+            ProvesNoSearchAt: 400
         ),
         new("not_found", (message, detail, _, _) => new NotFoundException(message, detail)),
         new("unknown_endpoint", (message, detail, _, _) =>
@@ -44,12 +44,12 @@ internal static class ErrorTypes
         new(
             "validation",
             (message, detail, _, body) => new ValidationException(message, detail, body.Errors),
-            ProvesNoSearch: true
+            ProvesNoSearchAt: 422
         ),
         new(
             "idempotency_key_mismatch",
             (message, detail, _, _) => new IdempotencyKeyMismatchException(message, detail),
-            ProvesNoSearch: true
+            ProvesNoSearchAt: 422
         ),
         new(
             "rate_limit_exceeded",

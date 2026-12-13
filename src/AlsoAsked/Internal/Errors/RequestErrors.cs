@@ -131,7 +131,7 @@ internal sealed class RequestErrors
             spec.IteratorPage
         );
         var error = Create(known, message, detail, shown, body);
-        if (pending is not null && known is not { ProvesNoSearch: true })
+        if (pending is not null && known?.ProvesNoSearchAt != reply.Status)
         {
             return OutcomeUnknown(exchange, pending, reply, error, identity);
         }

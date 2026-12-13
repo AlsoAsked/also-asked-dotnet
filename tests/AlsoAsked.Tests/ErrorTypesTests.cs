@@ -93,6 +93,10 @@ public sealed class ErrorTypesTests
                 .Select(type => type.Wire)
                 .Order(StringComparer.Ordinal)
         );
+        Assert.Equal(400, ErrorTypes.Find("invalid_body")!.ProvesNoSearchAt);
+        Assert.Equal(402, ErrorTypes.Find("insufficient_credits")!.ProvesNoSearchAt);
+        Assert.Equal(422, ErrorTypes.Find("validation")!.ProvesNoSearchAt);
+        Assert.Equal(422, ErrorTypes.Find("idempotency_key_mismatch")!.ProvesNoSearchAt);
     }
 
     [Fact]

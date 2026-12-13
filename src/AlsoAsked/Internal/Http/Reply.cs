@@ -206,12 +206,19 @@ internal sealed class Reply
             var value = Header("Content-Encoding")?.Trim();
             return
                 value is { Length: > 0 }
-                && value.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) < 0
+                && !IsGzip(value)
                 && !string.Equals(value, "identity", StringComparison.OrdinalIgnoreCase)
                 ? value
                 : null;
         }
     }
+
+    /// <summary>Returns whether a <c>Content-Encoding</c> value is gzip alone; a layered one such as <c>gzip, br</c> isn't.</summary>
+    /// <param name="value">The header value.</param>
+    /// <returns>Whether the SDK decodes it.</returns>
+    internal static bool IsGzip(string value) =>
+        string.Equals(value.Trim(), "gzip", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value.Trim(), "x-gzip", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets a value indicating whether the status is a 3xx, which the SDK never follows.</summary>
     internal bool IsRedirect => Status is >= 300 and < 400;

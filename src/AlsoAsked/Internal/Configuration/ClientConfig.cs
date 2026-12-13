@@ -264,6 +264,10 @@ internal sealed class ClientConfig
             original.IndexOf("//", StringComparison.Ordinal) + 2 + authority.Length
         );
         ValidatePath(path, candidate);
+
+        // Requests go to the path Uri rewrote (a dot segment, an escaped letter, a backslash), so the rules hold for
+        // that one too.
+        ValidatePath(baseUrl.AbsolutePath, candidate);
         if (baseUrl.Scheme == Uri.UriSchemeHttp && !IsLoopback(host))
         {
             throw Failure("Plain http base URLs are allowed only to a loopback host.");

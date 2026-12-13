@@ -260,7 +260,7 @@ public sealed class AlsoAskedClient : IDisposable
         var valid = Arguments.SearchId(searchId);
         var outcome = await SendAsync(
                 "GET",
-                "/search/" + Uri.EscapeDataString(valid),
+                Paths.Search(valid),
                 cancellationToken: cancellationToken
             )
             .ConfigureAwait(false);
@@ -294,7 +294,7 @@ public sealed class AlsoAskedClient : IDisposable
         var valid = Arguments.SearchId(searchId);
         var outcome = await SendAsync(
                 "DELETE",
-                "/search/" + Uri.EscapeDataString(valid),
+                Paths.Search(valid),
                 deleteSearchId: valid,
                 cancellationToken: cancellationToken
             )
@@ -734,7 +734,7 @@ public sealed class AlsoAskedClient : IDisposable
                     new RequestSpec
                     {
                         Method = "GET",
-                        Path = "/search/" + Uri.EscapeDataString(searchId),
+                        Path = Paths.Search(searchId),
                         RequestTimeout = Math.Min(configured, bound.Remaining()),
                         TimeoutIsDefault = false,
                         MaxRetries = config.MaxRetries,

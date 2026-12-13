@@ -182,6 +182,7 @@ internal sealed class AccountDto
 
 [JsonSourceGenerationOptions(
     AllowDuplicateProperties = false,
+    Converters = [typeof(UtcTimestampConverter)],
     PropertyNameCaseInsensitive = false,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip
 )]

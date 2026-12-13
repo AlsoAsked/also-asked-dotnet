@@ -107,6 +107,42 @@ public sealed class RetryAndErrorTests
         Assert.Equal(Key, error.IdempotencyKey);
     }
 
+    [Fact]
+    public async Task ADecodedListCantBeCastAndChanged()
+    {
+        using var scripted = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
+
+        var search = await scripted.Client.GetSearchAsync(
+            SearchId,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(search.Queries is System.Collections.Generic.List<Query>);
+        Assert.Throws<NotSupportedException>(() =>
+            ((System.Collections.Generic.IList<Query>)search.Queries).Add(search.Queries[0])
+        );
+        Assert.Same(search.Queries, search.WithMeta(null).Queries);
+    }
+
+    [Fact]
+    public async Task ATimestampWithoutAnOffsetIsReadAsUtc()
+    {
+        var json =
+            "{\"id\":\""
+            + SearchId
+            + "\",\"status\":\"running\",\"deleted\":false,"
+            + "\"created_at\":\"2026-12-01T12:00:00\",\"updated_at\":\"2026-12-01T12:00:00Z\"}";
+        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+
+        var search = await scripted.Client.GetSearchAsync(
+            SearchId,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(TimeSpan.Zero, search.CreatedAt.Offset);
+        Assert.Equal(search.UpdatedAt, search.CreatedAt);
+    }
+
     [Theory]
     [InlineData("queueing")]
     [InlineData("pending")]

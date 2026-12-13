@@ -62,6 +62,15 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The package's `FileVersion` follows `<Version>`, its description says `using AlsoAsked`, `Directory.Packages.props`
+  names the advisories behind the two System.Text.Json pins taken inside the cooldown, `NuGet.config` clears the
+  package sources to nuget.org and maps every id to it, the trimmer's IL2075 suppression is an
+  `UnconditionalSuppressMessage`, the webhook overloads take their body cap from `Defaults`, and the search path is
+  built in one place (E2, F1, F2, F8, F10, G3 and G4 of the external review).
+- The packaging test publishes the consumer with Native AOT, warnings as errors, and runs the binary against the mock
+  session (F6 of the external review). The injected-client timeout test allows 15 s rather than 5 s (F13).
+- The README says what the `netstandard2.0` build can't do about DNS and what a resilience handler does to `Retry-After`
+  (C2 and C3 of the external review).
 - The memory budget is removed: `tools/MemoryBudget`, `tools/memory_budget.py`, the `memory-budget` and
   `health:memory` tasks and the release verify step. The over-limit delivery runs on a push to main that touches the
   examples, the library, the tools or the build files, instead of weekly.
@@ -134,17 +143,19 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- A timestamp with no offset is read as UTC, not in the machine's local time (`UtcTimestampConverter`); `Coordinates`
+  has value equality; the lists on decoded models are read-only collections, so a caller can't cast one to `List<T>`
+  and change what `WithMeta` shares with its copy; `WebhookSigner.SignWebhookForTesting` refuses a time before 1970,
+  which `Webhooks.Verify` never accepts (D1, D5, D7 and D8 of the external review).
 - An error without a response of its own (a timeout, a connection error, an unknown search outcome or a wait that ran
   out) takes the Ray ID, credits, rate limit and `Retry-After` of the request's last response, and `RequestId` is the
   last request ID the request saw even when the last response had none, as CONTRACT.md says; `Exchange` keeps that
   response and `RequestErrors.Answer` reads it in one place (A1 of the external review).
 - `Search.IsComplete` is false for a `queueing`, `pending`, `running` or `fetching` search even when the server sent
   `queries`; only an unknown status falls back to whether they were sent (A2 of the external review).
-
 - The constant-time MAC bans in `BannedSymbols.txt` named the generic `SequenceEqual` methods with single backticks,
   which the analyzer can't resolve, so a `SequenceEqual` on a MAC compiled without a warning; they use the
   double-backtick form now, and the file no longer calls the clock seam a `TimeProvider` (A3 of the external review).
-
 - The README no longer says every method throws `NotImplementedException`, a sentence left from the signature-only
   build that the package page would have shown (Q2 of review 08). The README keeps only the pre-release line, because
   it ships as the nuget.org page, where "nothing is published yet" would be false (fix check Q2).

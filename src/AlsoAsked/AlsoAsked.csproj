@@ -6,14 +6,14 @@
     <!-- Versions: AssemblyVersion stays at the major for strong-named binding (plan section 3). The package version
          is <Version> in Directory.Build.props, which the release task reads. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</FileVersion>
     <!-- Package. Published only by release.yml (plan section 4.3). -->
     <IsPackable>true</IsPackable>
     <PackageId>AlsoAsked</PackageId>
     <Authors>AlsoAsked</Authors>
     <Company>Arasaka Corporation Limited</Company>
     <Copyright>Copyright (c) 2026 Arasaka Corporation Limited</Copyright>
-    <Description>Package AlsoAsked, import AlsoAsked. The .NET client for the AlsoAsked API.</Description>
+    <Description>Package AlsoAsked, using AlsoAsked. The .NET client for the AlsoAsked API.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://developers.alsoasked.com</PackageProjectUrl>
     <RepositoryUrl>https://github.com/AlsoAsked/also-asked-dotnet</RepositoryUrl>

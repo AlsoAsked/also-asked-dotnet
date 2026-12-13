@@ -450,6 +450,14 @@ public sealed class WebhooksTests
     }
 
     [Fact]
+    public void SignerRefusesATimeBefore1970BecauseVerifyNeverAcceptsIt()
+    {
+        Assert.Throws<InvalidArgumentException>(() =>
+            WebhookSigner.SignWebhookForTesting(Body, Key, DateTimeOffset.FromUnixTimeSeconds(-1))
+        );
+    }
+
+    [Fact]
     public void SignerIsDeterministicAndReturnsLowercaseHeaders()
     {
         var at = DateTimeOffset.FromUnixTimeSeconds(1_796_126_400);

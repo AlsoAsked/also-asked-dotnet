@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
@@ -193,7 +192,7 @@ internal sealed class RetryLoop
                     new RequestSpec
                     {
                         Method = "GET",
-                        Path = "/search/" + Uri.EscapeDataString(searchId),
+                        Path = Paths.Search(searchId),
                         RequestTimeout = requestTimeout,
                         TimeoutIsDefault = false,
                         MaxRetries = 0,

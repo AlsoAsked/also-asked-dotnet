@@ -372,6 +372,8 @@ var account = await client.GetAccountAsync();
 Console.WriteLine($"Credits: {account.Credits}");
 ```
 
+On .NET 8 and 9 and on .NET Framework, the `netstandard2.0` build has no pooled connection lifetime, so the client the SDK creates keeps its connections, and its DNS lookups, for the life of the process. If your server's address can change, pass an `HttpClient` built as above. Don't put a retry or resilience handler (Polly, `Microsoft.Extensions.Http.Resilience`) on that client: the SDK retries by the API's own rules, and a handler that reads `Retry-After` first makes .NET rewrite the header, so the SDK can see a date form the API never sends.
+
 ## Testing
 
 Use a sandbox key and `Environment = ApiEnvironment.Sandbox`, so a test can never spend live credits. To test without

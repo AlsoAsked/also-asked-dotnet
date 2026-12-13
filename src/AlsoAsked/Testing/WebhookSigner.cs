@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using AlsoAsked.Internal.Validation;
 using AlsoAsked.Internal.WebhookEvents;
 
 namespace AlsoAsked.Testing;
@@ -59,6 +60,14 @@ public static class WebhookSigner
     )
     {
         Signing.ValidateSigningKey(signingKey);
+        if (timestamp.ToUnixTimeSeconds() < 0)
+        {
+            throw Arguments.Invalid(
+                nameof(timestamp),
+                "The signing time is before 1970, which Webhooks.Verify never accepts."
+            );
+        }
+
         var stamp = timestamp.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {

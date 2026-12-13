@@ -46,7 +46,8 @@ internal sealed class MockServer : IDisposable
             if (ReadPort(portFile) is { } port)
             {
                 BaseUrl = $"http://127.0.0.1:{port}";
-                // The proxy case reads HTTPS_PROXY, which the HTTP stack takes once, before its first use.
+                // The proxy case reads HTTPS_PROXY, which .NET takes once per process, before its first request. If an
+                // earlier test in the process sent one, the case's recorded count is 0; the scenario only records it.
                 Environment.SetEnvironmentVariable("HTTPS_PROXY", BaseUrl);
                 return;
             }

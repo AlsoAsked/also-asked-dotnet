@@ -333,7 +333,7 @@ public static class Webhooks
         Stream body,
         IEnumerable<KeyValuePair<string, TValues>> headers,
         string signingKey,
-        long maxBodyBytes = 1_073_741_824,
+        long maxBodyBytes = Defaults.WebhookMaxBodyBytes,
         CancellationToken cancellationToken = default
     )
         where TValues : IEnumerable<string?>
@@ -480,7 +480,7 @@ public static class Webhooks
         Stream body,
         IEnumerable<KeyValuePair<string, string>> headers,
         string signingKey,
-        long maxBodyBytes = 1_073_741_824,
+        long maxBodyBytes = Defaults.WebhookMaxBodyBytes,
         CancellationToken cancellationToken = default
     )
     {

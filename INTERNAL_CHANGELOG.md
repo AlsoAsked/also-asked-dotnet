@@ -75,7 +75,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
-- The conformance submodule moves to the contract-v1.3.2 tag, and the runner adopts its rules: a `requires` condition
+- The conformance submodule moves to the contract-v1.3.3 tag (one added scenario, `startSearch` has no wait bound,
+  which `cd91d3f` makes pass), and the runner adopts its rules: a `requires` condition
   leaves out only the passes the manifest's `conditions` give it (today the socket pass), reported as
   `notApplicable: {"socket": reason}`, so the in-process pass of every scenario and negative control runs, the 31
   cases .NET Framework used to drop and `requests/secrets-redaction#injected` included; the `method.close` and

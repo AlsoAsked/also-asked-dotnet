@@ -56,7 +56,6 @@ PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 """
 
-# AlsoAsked maps to the one source under test, everything else to nuget.org, so a lookalike can't stand in for it.
 NUGET_CONFIG = """<?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
@@ -64,18 +63,26 @@ NUGET_CONFIG = """<?xml version="1.0" encoding="utf-8"?>
     {sources}
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="under-test">
-      <package pattern="AlsoAsked" />
-    </packageSource>
-    <packageSource key="nuget.org">
-      <package pattern="*" />
-    </packageSource>
+    {mapping}
   </packageSourceMapping>
 </configuration>
 """
 
+# AlsoAsked maps to the one source under test, everything else to nuget.org, so a lookalike can't stand in for it.
 LOCAL_SOURCE = '<add key="under-test" value="{feed}" />\n    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />'
-REGISTRY_SOURCE = '<add key="under-test" value="https://api.nuget.org/v3/index.json" />\n    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />'
+LOCAL_MAPPING = """<packageSource key="under-test">
+      <package pattern="AlsoAsked" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>"""
+
+# From the registry the source under test is nuget.org itself. A second source with the same URL would be merged into
+# the first, leaving the `*` mapping without a source, so the Native AOT toolchain packages couldn't restore.
+REGISTRY_SOURCE = '<add key="nuget.org" value="https://api.nuget.org/v3/index.json" />'
+REGISTRY_MAPPING = """<packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>"""
 
 
 def public_key_token() -> str:
@@ -246,8 +253,13 @@ def main(argv: list[str]) -> int:
                 version=version, packages=(work / "packages").as_posix(), framework=options.framework
             ), encoding="utf-8"
         )
-        sources = REGISTRY_SOURCE if nupkg is None else LOCAL_SOURCE.format(feed=nupkg.parent.as_posix())
-        (consumer / "nuget.config").write_text(NUGET_CONFIG.format(sources=sources), encoding="utf-8")
+        if nupkg is None:
+            sources, mapping = REGISTRY_SOURCE, REGISTRY_MAPPING
+        else:
+            sources, mapping = LOCAL_SOURCE.format(feed=nupkg.parent.as_posix()), LOCAL_MAPPING
+        (consumer / "nuget.config").write_text(
+            NUGET_CONFIG.format(sources=sources, mapping=mapping), encoding="utf-8"
+        )
         shutil.copy(ROOT / "global.json", work / "global.json")
         shutil.copy(ROOT / "examples" / "core" / "Quickstart" / "Program.cs", consumer / "Program.cs")
         restored = restore_consumer(consumer, from_registry=nupkg is None)

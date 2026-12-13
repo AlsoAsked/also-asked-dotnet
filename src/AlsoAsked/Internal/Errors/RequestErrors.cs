@@ -283,10 +283,19 @@ internal sealed class RequestErrors
         RequestIdentity? identity,
         ResponseMeta? meta,
         double? retryAfter
+    ) => WaitTimeout(searchId, key, lastSearch, identity?.Scrubbed(Scrub), meta, retryAfter);
+
+    private SearchWaitTimeoutException WaitTimeout(
+        string searchId,
+        string? key,
+        Search? lastSearch,
+        RequestIdentity? scrubbed,
+        ResponseMeta? meta,
+        double? retryAfter
     ) =>
         new(
-            Messages.WaitTimeout(searchId, identity?.Scrubbed(Scrub), now()),
-            Context(meta, retryAfter, searchId, requestId: identity?.LastRequestId),
+            Messages.WaitTimeout(searchId, scrubbed, now()),
+            Context(meta, retryAfter, searchId, requestId: scrubbed?.LastRequestId),
             lastSearch,
             key
         );
@@ -298,12 +307,15 @@ internal sealed class RequestErrors
         RequestIdentity identity,
         ResponseMeta meta,
         bool whileWaiting
-    ) =>
-        new(
-            Messages.Deleted(searchId, identity.Scrubbed(Scrub), whileWaiting, now()),
-            Context(meta, null, searchId, requestId: identity.LastRequestId),
+    )
+    {
+        var scrubbed = identity.Scrubbed(Scrub);
+        return new(
+            Messages.Deleted(searchId, scrubbed, whileWaiting, now()),
+            Context(meta, null, searchId, requestId: scrubbed.LastRequestId),
             key
         );
+    }
 
     private static (ResponseMeta Meta, RequestIdentity Identity) WithBodyRayId(
         ResponseMeta meta,

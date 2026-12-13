@@ -148,14 +148,28 @@ public sealed class RetryAndErrorTests
         await Assert.ThrowsAsync<InvalidArgumentException>(() => verify);
     }
 
-    [Fact]
-    public async Task ATimestampWithoutAnOffsetIsReadAsUtc()
+    [Theory]
+    [InlineData("2026-12-01T12:00:00", "12:00", 0)]
+    [InlineData("2026-12-01T12:00:00Z", "12:00", 0)]
+    [InlineData("2026-12-01T12:00:00+00:00", "12:00", 0)]
+    [InlineData("2026-12-01T12:00:00+00", "12:00", 0)]
+    [InlineData("2026-12-01T12:00:00+05", "07:00", 300)]
+    [InlineData("2026-12-01T12:00:00+05:30", "06:30", 330)]
+    [InlineData("2026-12-01T12:00:00\\u002B05:30", "06:30", 330)]
+    [InlineData("2026-12-01T12:00:00-08:00", "20:00", -480)]
+    public async Task ATimestampKeepsItsOffsetAndOneWithoutAnOffsetIsUtc(
+        string text,
+        string utcTime,
+        int offsetMinutes
+    )
     {
         var json =
             "{\"id\":\""
             + SearchId
             + "\",\"status\":\"running\",\"deleted\":false,"
-            + "\"created_at\":\"2026-12-01T12:00:00\",\"updated_at\":\"2026-12-01T12:00:00Z\"}";
+            + "\"created_at\":\""
+            + text
+            + "\",\"updated_at\":\"2026-12-01T12:00:00Z\"}";
         using var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
         var search = await scripted.Client.GetSearchAsync(
@@ -163,8 +177,14 @@ public sealed class RetryAndErrorTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(TimeSpan.Zero, search.CreatedAt.Offset);
-        Assert.Equal(search.UpdatedAt, search.CreatedAt);
+        Assert.Equal(TimeSpan.FromMinutes(offsetMinutes), search.CreatedAt.Offset);
+        Assert.Equal(
+            utcTime,
+            search.CreatedAt.UtcDateTime.ToString(
+                "HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture
+            )
+        );
     }
 
     [Theory]

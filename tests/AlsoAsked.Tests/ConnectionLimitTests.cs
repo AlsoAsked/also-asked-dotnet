@@ -42,11 +42,11 @@ public sealed class ConnectionLimitTests
             {
                 if (listener.Pending())
                 {
-                    accepted.Add(await listener.AcceptTcpClientAsync().ConfigureAwait(false));
+                    accepted.Add(listener.AcceptTcpClient());
                 }
                 else
                 {
-                    await Task.Delay(20).ConfigureAwait(false);
+                    await Task.Delay(20, TestContext.Current.CancellationToken);
                 }
             }
 
@@ -54,7 +54,7 @@ public sealed class ConnectionLimitTests
             cancel.Cancel();
             foreach (var call in calls)
             {
-                await Assert.ThrowsAnyAsync<Exception>(() => call).ConfigureAwait(false);
+                await Assert.ThrowsAnyAsync<Exception>(() => call);
             }
         }
         finally

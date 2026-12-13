@@ -156,6 +156,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- A typed error body proves no search exists after a lost POST /search only on its own status (400 `invalid_body`, 402
+  `insufficient_credits`, 422 `validation` or `idempotency_key_mismatch`): `invalid_body` on a 503 or
+  `insufficient_credits` on a 404 now leave `SearchOutcomeUnknownError`, as in `startSearch` and `performSearch`.
 - A timestamp with no offset is read as UTC, not in the machine's local time (`UtcTimestampConverter`); `Coordinates`
   has value equality; the lists on decoded models are read-only collections, so a caller can't cast one to `List<T>`
   and change what `WithMeta` shares with its copy; `WebhookSigner.SignWebhookForTesting` refuses a time before 1970,

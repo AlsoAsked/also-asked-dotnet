@@ -156,6 +156,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- A webhook body whose `event_id` isn't a JSON string is a `WebhookMalformedBodyException`, like one whose `id` isn't.
 - The GET that confirms a retried DELETE's `not_found` follows the GET retry policy with the call's `maxRetries`
   budget, so a 5xx or a reset on it is retried and a later `deleted: true` confirms the deletion.
 - A 2xx whose `Content-Encoding` is neither gzip nor identity is an `UnexpectedResponseException` naming the encoding

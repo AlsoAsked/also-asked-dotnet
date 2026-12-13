@@ -66,6 +66,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- xunit.v3 moves from 4.0.3 to 4.0.4, released 2026-12-04, past the cooldown (E2 of the external review).
 - `WaitForSearchAsync` and the two stream `VerifyAsync` overloads put an argument error in the returned task, as
   every other asynchronous method does, instead of throwing before they return one (G6 of the external review). The
   stream form sizes its buffer from the stream's length when the stream can seek, so the doubling growth can't take

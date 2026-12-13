@@ -261,12 +261,11 @@ public sealed class ConformanceTests
             Assert.Skip(skipped);
         }
 
-        if (Corpus.UnmetRequirement(entry, caseEntry) is { } requirement)
+        // A runtime condition leaves out only the passes the manifest's conditions give it (the socket pass): the
+        // in-process pass of every scenario, and every pass of a negative control, always runs.
+        if (Corpus.LeftOutPasses(entry, caseEntry).TryGetValue(pass, out var leftOut))
         {
-            ConformanceResults.Record(
-                key,
-                new RunResult("not-applicable", [], $"{requirement}: doesn't hold on this runtime")
-            );
+            ConformanceResults.Record(key, RunResult.LeftOut(pass, leftOut));
             return;
         }
 

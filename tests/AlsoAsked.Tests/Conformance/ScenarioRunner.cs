@@ -87,14 +87,13 @@ internal static class ScenarioRunner
         failures.AddRange(CheckPlayed(setup, played, fake));
         if (fake is not null)
         {
-            failures.AddRange(CheckFake(fake, played.Cancels));
+            failures.AddRange(CheckFake(fake));
         }
 
         if (setup.SessionId is not null && server is not null)
         {
             failures.AddRange(
-                await CheckServerAsync(server, setup.SessionId, played.Cancels)
-                    .ConfigureAwait(false)
+                await CheckServerAsync(server, setup.SessionId).ConfigureAwait(false)
             );
             if (expected.Has("proxySawConnect"))
             {
@@ -214,8 +213,8 @@ internal static class ScenarioRunner
     private static List<string> ConstructFailures(Setup setup, JsonNode expected)
     {
         var failures = new List<string>();
-        string? baseUrl = null;
-        setup.Seams.Probe = new ConfigProbe(config => baseUrl = config.BaseUrl);
+        ClientConfig? resolved = null;
+        setup.Seams.Probe = new ConfigProbe(config => resolved = config);
         AlsoAskedClient client;
         try
         {
@@ -251,8 +250,8 @@ internal static class ScenarioRunner
             var value = new JsonObject
             {
                 ["environment"] = client.Environment,
-                ["baseUrl"] = baseUrl,
-                ["defaults"] = DefaultsDump(),
+                ["baseUrl"] = resolved?.BaseUrl,
+                ["defaults"] = resolved is null ? null : DefaultsDump(resolved, setup.Seams),
             };
             failures.AddRange(Matcher.Missing(value, expected.At("value"), "construct"));
             if (
@@ -271,24 +270,28 @@ internal static class ScenarioRunner
         return failures;
     }
 
-    private static JsonObject DefaultsDump() =>
+    /// <summary>
+    /// The resolved options of the client the runner built (CONTRACT.md, "Runners"): what its constructor resolved,
+    /// read from the configuration it handed the probe, and the limits it runs with. Durations are in seconds.
+    /// </summary>
+    private static JsonObject DefaultsDump(ClientConfig config, Seams seams) =>
         new()
         {
             ["requestTimeout"] = new JsonObject
             {
-                ["synchronousPerformSearchPost"] = Defaults.RequestTimeoutSyncPost / 1000,
-                ["other"] = Defaults.RequestTimeoutOther / 1000,
+                ["synchronousPerformSearchPost"] = config.SyncPostRequestTimeout / 1000,
+                ["other"] = config.OtherRequestTimeout / 1000,
             },
-            ["maxRetries"] = Defaults.MaxRetries,
-            ["maxRetryWait"] = Defaults.MaxRetryWait / 1000,
-            ["waitTimeout"] = Defaults.WaitTimeout / 1000,
+            ["maxRetries"] = config.MaxRetries,
+            ["maxRetryWait"] = config.MaxRetryWait / 1000,
+            ["waitTimeout"] = config.WaitTimeout / 1000,
             ["backoffBase"] = Defaults.BackoffBase / 1000,
             ["backoffCap"] = Defaults.BackoffCap / 1000,
             ["retryAfterJitter"] = new JsonArray(0, Defaults.RetryAfterJitter / 1000),
             ["conflictMinimumWait"] = Defaults.ConflictMinimumWait / 1000,
             ["conflictIntervalCap"] = Defaults.ConflictIntervalCap / 1000,
             ["startSearchConflictBudget"] = Defaults.StartSearchConflictBudget / 1000,
-            ["bodyInactivityLimit"] = Defaults.BodyInactivityLimit / 1000,
+            ["bodyInactivityLimit"] = seams.BodyInactivityLimit / 1000,
             ["serverSynchronousWait"] = Defaults.ServerSynchronousWait / 1000,
             ["asyncFirstMargin"] = Defaults.AsyncFirstMargin / 1000,
             ["pollGaps"] = new JsonArray([
@@ -381,7 +384,6 @@ internal static class ScenarioRunner
 
         return new Played(
             steps,
-            cancels,
             sources,
             problems,
             (clock.Mono - startMono) / 1000,
@@ -454,15 +456,11 @@ internal static class ScenarioRunner
     }
 
     /// <summary>Checks the in-process transport: every scripted exchange was used, and each request matched its expectations.</summary>
-    private static List<string> CheckFake(
-        InProcessTransport fake,
-        IReadOnlyCollection<JsonNode?> cancels
-    )
+    private static List<string> CheckFake(InProcessTransport fake)
     {
         var failures = new List<string>();
-        // A cancelled call leaves the exchanges of its unsent attempts unconsumed, so only a scenario without a
-        // cancel must use every one; the requests that were sent are checked either way.
-        if (fake.Remaining > 0 && cancels.Count == 0)
+        // A cancelled step excuses neither an unconsumed reply nor an unexpected request (CONTRACT.md, "Runners").
+        if (fake.Remaining > 0)
         {
             failures.Add($"unconsumed exchanges: {fake.Remaining}");
         }
@@ -486,18 +484,12 @@ internal static class ScenarioRunner
             : failure;
     }
 
-    private static async Task<List<string>> CheckServerAsync(
-        MockServer server,
-        string sessionId,
-        IReadOnlyCollection<JsonNode?> cancels
-    )
+    private static async Task<List<string>> CheckServerAsync(MockServer server, string sessionId)
     {
         var verdict = await server.VerdictAsync(sessionId).ConfigureAwait(false);
         // The mock server opens a failure with "exchange x1: "; the runner moves the ID to the end so a reason opens with its key.
         var failures = verdict.At("failures").Strings().Select(MoveExchangeId).ToList();
-        var allCancelsAtZero =
-            cancels.Count > 0 && cancels.All(cancel => (cancel.At("at").Num() ?? 0) <= 0);
-        if (verdict.At("unconsumed").Items().Any() && !allCancelsAtZero)
+        if (verdict.At("unconsumed").Items().Any())
         {
             failures.Add($"unconsumed {verdict.At("unconsumed").Compact()}");
         }
@@ -585,7 +577,6 @@ internal static class ScenarioRunner
     /// <summary>What the steps produced: each step's value or error, and the time they took.</summary>
     private sealed record Played(
         Dictionary<string, object?> Steps,
-        IReadOnlyList<JsonNode?> Cancels,
         Dictionary<string, CancellationTokenSource> Sources,
         List<string> Problems,
         double Elapsed,

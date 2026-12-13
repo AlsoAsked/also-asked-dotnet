@@ -75,6 +75,15 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The conformance submodule moves to the contract-v1.3.0 tag, and the runner adopts its rules: a `requires` condition
+  leaves out only the passes the manifest's `conditions` give it (today the socket pass), reported as
+  `notApplicable: {"socket": reason}`, so the in-process pass of every scenario and negative control runs, the 31
+  cases .NET Framework used to drop and `requests/secrets-redaction#injected` included; the `method.close` and
+  `helper.sampleWebhookBody` steps; a required request header sent more than once fails; `hasCause` and
+  `searchInputsOmit` are checked, while `serialisedKeeps` and `serialisedDrops` aren't (.NET errors have no
+  serialisation round trip); the defaults dump reads the resolved configuration of the client the runner built;
+  a cancelled step no longer excuses an unconsumed exchange, in process or on the mock server; and the normalised
+  dump truncates times to milliseconds. `ci-passed` now needs the `conformance results` job.
 - The netstandard2.0 build's shared client sets `MaxConnectionsPerServer` to `int.MaxValue`, because .NET Framework
   limits a server to two connections and exempts loopback, so a test against the mock server can't show the limit
   (C1 of the external review). A probe test that connected to loopback proved nothing and is removed; the change rests

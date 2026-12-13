@@ -317,6 +317,7 @@ jobs:
     needs:
       - lint
       - test
+      - conformance
       - names
       - examples
       - smoke

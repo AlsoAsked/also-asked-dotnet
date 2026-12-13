@@ -5,14 +5,27 @@ using System.Text.Json.Nodes;
 
 namespace AlsoAsked.Tests.Conformance;
 
-/// <summary>The result entry of one scenario or case: its status, the passes it ran and why it failed.</summary>
+/// <summary>
+/// The result entry of one scenario or case: its status, the passes it ran, the passes a runtime condition left out
+/// and why it failed.
+/// </summary>
 internal sealed class RunResult
 {
-    internal RunResult(string status, IEnumerable<string> pass, string? reason = null)
+    internal RunResult(
+        string status,
+        IEnumerable<string> pass,
+        string? reason = null,
+        IReadOnlyDictionary<string, string>? notApplicable = null
+    )
     {
         Status = status;
         Pass = [.. pass];
         Reason = reason;
+        NotApplicable = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, why) in notApplicable ?? new Dictionary<string, string>())
+        {
+            NotApplicable[name] = why;
+        }
     }
 
     internal string Status { get; }
@@ -20,6 +33,9 @@ internal sealed class RunResult
     internal List<string> Pass { get; }
 
     internal string? Reason { get; }
+
+    /// <summary>Gets the passes a <c>requires</c> condition left out on this runtime, each with its reason.</summary>
+    internal Dictionary<string, string> NotApplicable { get; }
 
     /// <summary>Gets or sets the normalised trace of an in-process run that passed.</summary>
     internal JsonNode? Trace { get; set; }
@@ -31,20 +47,44 @@ internal sealed class RunResult
             ? new RunResult("failed", [pass], string.Join("; ", failures.Take(8)))
             : new RunResult("passed", [pass]);
 
-    /// <summary>Combines the results of a scenario's passes: failed if either failed, with both passes listed.</summary>
+    /// <summary>The result of a pass a runtime condition leaves out: nothing ran, and the pass is not applicable.</summary>
+    internal static RunResult LeftOut(string pass, string reason) =>
+        new("not-applicable", [], reason, new Dictionary<string, string> { [pass] = reason });
+
+    /// <summary>
+    /// Combines the results of a scenario's passes: failed if either failed, with the passes that ran listed and the
+    /// passes left out kept under <c>notApplicable</c>.
+    /// </summary>
     internal static RunResult Merge(RunResult? earlier, RunResult outcome)
     {
-        if (earlier is null || earlier.Status is "skipped" or "not-applicable")
+        if (earlier is null || earlier.Status == "skipped")
         {
             return earlier ?? outcome;
         }
 
-        var failed = earlier.Failed || outcome.Failed;
-        var reason = earlier.Failed ? earlier.Reason : outcome.Reason;
+        var notApplicable = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, why) in earlier.NotApplicable.Concat(outcome.NotApplicable))
+        {
+            notApplicable[name] = why;
+        }
+
+        var passes = earlier.Pass.Concat(outcome.Pass).Distinct(StringComparer.Ordinal).ToList();
+        if (passes.Count == 0)
+        {
+            return new RunResult(
+                "not-applicable",
+                [],
+                earlier.Reason ?? outcome.Reason,
+                notApplicable
+            );
+        }
+
+        var ran = new[] { earlier, outcome }.Where(result => result.Pass.Count > 0).ToList();
         return new RunResult(
-            failed ? "failed" : "passed",
-            earlier.Pass.Concat(outcome.Pass).Distinct(StringComparer.Ordinal),
-            reason
+            ran.Any(result => result.Failed) ? "failed" : "passed",
+            passes,
+            ran.FirstOrDefault(result => result.Failed)?.Reason,
+            notApplicable
         )
         {
             Trace = earlier.Trace ?? outcome.Trace,
@@ -66,6 +106,22 @@ internal sealed class RunResult
         }
 
         node["pass"] = passes;
+        if (Status != "not-applicable" && NotApplicable.Count > 0)
+        {
+            var leftOut = new JsonObject();
+            foreach (
+                var (pass, reason) in NotApplicable.OrderBy(
+                    pair => pair.Key,
+                    StringComparer.Ordinal
+                )
+            )
+            {
+                leftOut[pass] = reason;
+            }
+
+            node["notApplicable"] = leftOut;
+        }
+
         if (Trace is not null && !Failed)
         {
             node["trace"] = Trace.DeepClone();

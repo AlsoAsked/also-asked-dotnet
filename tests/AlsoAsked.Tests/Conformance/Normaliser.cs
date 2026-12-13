@@ -33,12 +33,15 @@ internal static class Normaliser
         "maxBodyBytes",
     ];
 
-    /// <summary>Formats a time as RFC 3339 in UTC with <c>Z</c> and no fractional part unless it is non-zero.</summary>
+    /// <summary>
+    /// Formats a time as RFC 3339 in UTC with <c>Z</c>, truncated to milliseconds, with a fraction only when it isn't
+    /// zero and no trailing zeros (CONTRACT.md, "Normalised values").
+    /// </summary>
     internal static string Rfc3339(DateTimeOffset value)
     {
         var utc = value.ToUniversalTime();
         var head = utc.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-        var fraction = utc.ToString("fffffff", CultureInfo.InvariantCulture).TrimEnd('0');
+        var fraction = utc.ToString("fff", CultureInfo.InvariantCulture).TrimEnd('0');
         return fraction.Length == 0 ? head + "Z" : $"{head}.{fraction}Z";
     }
 
@@ -283,6 +286,8 @@ internal static class Normaliser
                 };
             case ResponseMeta meta:
                 return Meta(meta);
+            case JsonNode node:
+                return node.DeepClone();
             case IReadOnlyDictionary<string, IReadOnlyList<string>> headers:
                 var dump = new JsonObject();
                 foreach (var (name, values) in headers)

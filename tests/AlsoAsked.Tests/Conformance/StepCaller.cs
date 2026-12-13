@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -145,6 +146,16 @@ internal static class StepCaller
         };
     }
 
+    /// <summary>The lowercase hexadecimal SHA-256 of some bytes, the normalised value of a body (CONTRACT.md, "Normalised values").</summary>
+    private static string Sha256Hex(byte[] bytes)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter
+            .ToString(sha.ComputeHash(bytes))
+            .Replace("-", string.Empty)
+            .ToLowerInvariant();
+    }
+
     /// <summary>Makes one call and returns its value; an exception is the caller's to catch.</summary>
     internal static async Task<object?> CallAsync(
         string call,
@@ -215,6 +226,16 @@ internal static class StepCaller
             case "helper.newIdempotencyKey":
                 Expect(args);
                 return client.NewIdempotencyKey();
+            case "method.close":
+                Expect(args);
+                client.Dispose();
+                return null;
+            case "helper.sampleWebhookBody":
+                Expect(args);
+                return new JsonObject
+                {
+                    ["sha256"] = Sha256Hex(WebhookSigner.SampleBody.ToArray()),
+                };
             case "helper.verifyWebhook":
             case "helper.verifyWebhook.request":
                 Expect(args, "vector");

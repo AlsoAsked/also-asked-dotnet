@@ -31,63 +31,79 @@ public sealed class RequirementTests
     }
 
     [Fact]
-    public void TheManifestsConditionsMakeExactlyTheExpectedCasesNotApplicable()
+    public void TheManifestsConditionsLeaveOutExactlyTheExpectedSocketPasses()
     {
         Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
-        List<string> NotApplicable(bool netFramework) =>
+        List<string> LeftOut(bool netFramework) =>
             Corpus
                 .Manifest.SelectMany(entry =>
                     (entry.Cases.Count == 0 ? [null] : entry.Cases.Select(c => (ManifestCase?)c))
                         .Where(c =>
-                            Corpus.UnmetRequirement(entry, c, netFramework) is not null
-                            && (entry.OnlyFor?.Contains("dotnet") ?? true)
+                            (entry.OnlyFor?.Contains("dotnet") ?? true)
                             && (c?.OnlyFor?.Contains("dotnet") ?? true)
                         )
-                        .Select(c => c is null ? entry.Id : $"{entry.Id}#{c.Name}")
+                        .SelectMany(c =>
+                            Corpus
+                                .LeftOutPasses(entry, c, netFramework)
+                                .Keys.Select(pass =>
+                                    $"{(c is null ? entry.Id : $"{entry.Id}#{c.Name}")} {pass}"
+                                )
+                        )
                 )
                 .Order(System.StringComparer.Ordinal)
                 .ToList();
 
-        var dotnet = NotApplicable(false);
-        var framework = NotApplicable(true);
+        var dotnet = LeftOut(false);
+        var framework = LeftOut(true);
 
-        Assert.Equal(["requests/secrets-redaction#injected"], dotnet);
+        // A condition leaves out only the socket pass: the in-process pass, and every negative control, always run.
+        Assert.Equal(["requests/secrets-redaction#injected socket"], dotnet);
         Assert.Equal(
             [
-                "controls/wrong-credits",
-                "controls/wrong-rate-limit",
-                "controls/wrong-retryable",
-                "edge/reset-on-get-search",
-                "faults/failures-on-delete-search#429-then-two-lost",
-                "faults/failures-on-delete-search#three-lost",
-                "faults/failures-on-delete-search#typed-500-then-two-lost",
-                "faults/failures-on-get-search#429-then-two-lost",
-                "faults/failures-on-get-search#three-lost",
-                "faults/failures-on-get-search#typed-500-then-two-lost",
-                "faults/failures-on-iterate-searches-page-2#429-then-two-lost",
-                "faults/failures-on-iterate-searches-page-2#three-lost",
-                "faults/failures-on-iterate-searches-page-2#typed-500-then-two-lost",
-                "faults/failures-on-list-searches#429-then-two-lost",
-                "faults/failures-on-list-searches#three-lost",
-                "faults/failures-on-list-searches#typed-500-then-two-lost",
-                "faults/failures-on-perform-search-poll#three-lost",
-                "faults/failures-on-perform-search-poll#typed-500-then-two-lost",
-                "faults/reset-after-answered-attempt",
-                "faults/reset-before-write",
-                "idempotency/first-request-never-arrived",
-                "lifecycle/delete-confirming-get-retried#get-reset-then-deleted",
-                "lifecycle/poll-fails-after-retried-post#three-resets",
-                "lifecycle/poll-faults-after-success",
-                "rate-limits/malformed-retry-after#asctime",
-                "rate-limits/malformed-retry-after#imf-fixdate-without-gmt",
-                "rate-limits/malformed-retry-after#rfc850",
-                "requests/secrets-redaction#injected",
-                "requests/secrets-redaction#readme-form",
-                "requests/secrets-redaction#sdk",
-                "wire/reset-after-write",
-                "wire/reset-before-write",
+                "edge/reset-on-get-search socket",
+                "faults/failures-on-delete-search#429-then-two-lost socket",
+                "faults/failures-on-delete-search#three-lost socket",
+                "faults/failures-on-delete-search#typed-500-then-two-lost socket",
+                "faults/failures-on-get-search#429-then-two-lost socket",
+                "faults/failures-on-get-search#three-lost socket",
+                "faults/failures-on-get-search#typed-500-then-two-lost socket",
+                "faults/failures-on-iterate-searches-page-2#429-then-two-lost socket",
+                "faults/failures-on-iterate-searches-page-2#three-lost socket",
+                "faults/failures-on-iterate-searches-page-2#typed-500-then-two-lost socket",
+                "faults/failures-on-list-searches#429-then-two-lost socket",
+                "faults/failures-on-list-searches#three-lost socket",
+                "faults/failures-on-list-searches#typed-500-then-two-lost socket",
+                "faults/failures-on-perform-search-poll#three-lost socket",
+                "faults/failures-on-perform-search-poll#typed-500-then-two-lost socket",
+                "faults/reset-after-answered-attempt socket",
+                "faults/reset-before-write socket",
+                "idempotency/first-request-never-arrived socket",
+                "lifecycle/delete-confirming-get-retried#get-reset-then-deleted socket",
+                "lifecycle/poll-fails-after-retried-post#three-resets socket",
+                "lifecycle/poll-faults-after-success socket",
+                "rate-limits/malformed-retry-after#asctime socket",
+                "rate-limits/malformed-retry-after#imf-fixdate-without-gmt socket",
+                "rate-limits/malformed-retry-after#impossible-date socket",
+                "rate-limits/malformed-retry-after#rfc850 socket",
+                "rate-limits/malformed-retry-after#wrong-weekday socket",
+                "requests/secrets-redaction#injected socket",
+                "requests/secrets-redaction#readme-form socket",
+                "requests/secrets-redaction#sdk socket",
+                "wire/reset-after-write socket",
+                "wire/reset-before-write socket",
             ],
             framework
         );
+    }
+
+    [Fact]
+    public void ANegativeControlLeavesOutNoPassEvenWithAnUnmetCondition()
+    {
+        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        ManifestEntry Entry(string tag) =>
+            new("controls/example", "example.json", [tag], null, NoRedirect, []);
+
+        Assert.Equal(["socket"], Corpus.LeftOutPasses(Entry("synthetic"), null).Keys);
+        Assert.Empty(Corpus.LeftOutPasses(Entry("negative-control"), null));
     }
 }

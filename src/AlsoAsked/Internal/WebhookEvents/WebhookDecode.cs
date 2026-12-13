@@ -230,18 +230,44 @@ internal static class WebhookDecode
         return results;
     }
 
+    // Removes v1's top-level copies of nested results by multiset subtraction (CONTRACT.md, "Webhooks"): the top-level
+    // results are taken from the largest subtree down, and among equal sizes from the last listed back, so a root
+    // comes before every copy of its descendants. One that a kept root still owes is a copy and pays one occurrence;
+    // any other is a root, kept, and owes each of its strict descendants once. The roots keep v1's order.
     private static List<JsonObject> V1Roots(List<JsonObject> results)
     {
-        var nested = new HashSet<string>(
-            results.SelectMany(Descendants).Select(Canonical),
-            StringComparer.Ordinal
-        );
-        var roots = new List<JsonObject>();
-        var index = 0;
-        foreach (var result in results.Where(result => !nested.Contains(Canonical(result))))
+        var canonical = results.Select(Canonical).ToList();
+        var descendants = results.Select(result => Descendants(result).ToList()).ToList();
+        var owed = new Dictionary<string, int>(StringComparer.Ordinal);
+        var kept = new HashSet<int>();
+        var order = Enumerable
+            .Range(0, results.Count)
+            .OrderByDescending(index => descendants[index].Count)
+            .ThenByDescending(index => index);
+        foreach (var index in order)
         {
-            index++;
-            roots.Add(WithPositions(result, [index]));
+            if (owed.TryGetValue(canonical[index], out var count) && count > 0)
+            {
+                owed[canonical[index]] = count - 1;
+                continue;
+            }
+
+            kept.Add(index);
+            foreach (var descendant in descendants[index].Select(Canonical))
+            {
+                owed[descendant] = owed.TryGetValue(descendant, out var already) ? already + 1 : 1;
+            }
+        }
+
+        var roots = new List<JsonObject>();
+        var position = 0;
+        for (var index = 0; index < results.Count; index++)
+        {
+            if (kept.Contains(index))
+            {
+                position++;
+                roots.Add(WithPositions(results[index], [position]));
+            }
         }
 
         return roots;
@@ -271,18 +297,15 @@ internal static class WebhookDecode
             normalised.Add(copy);
         }
 
-        var wholeSuccess =
-            AsText(body["status"]) == "success"
-            && normalised.Count > 0
-            && normalised.All(query => AsText(query["status"]) == "success");
-        JsonNode? decoded = new JsonArray();
-        if (wholeSuccess)
+        // The server lists v1 queries for a successful search only, and then every one of them; null stays null (an
+        // incomplete search), so IsComplete reads the same as for the raw body.
+        JsonNode? decoded = null;
+        if (queries is not null)
         {
-            decoded = new JsonArray(normalised.Select(query => (JsonNode)query).ToArray());
-        }
-        else if (queries is null)
-        {
-            decoded = null;
+            decoded =
+                AsText(body["status"]) == "success"
+                    ? new JsonArray(normalised.Select(query => (JsonNode)query).ToArray())
+                    : new JsonArray();
         }
 
         var result = Clone(body);

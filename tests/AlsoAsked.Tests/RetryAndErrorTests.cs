@@ -797,6 +797,27 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task StartSearchSleepsThroughARateLimitLongerThanTheWaitLimit()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"1500\"]"),
+                Exchange("POST", "/search", 200, TestClients.RunningSearchJson)
+            ),
+            options => options.MaxRetryWait = TimeSpan.FromHours(1)
+        );
+
+        var search = await scripted.Client.StartSearchAsync(
+            ["broad beans"],
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.False(search.IsComplete);
+        Assert.True(scripted.Clock.Mono >= 1_500_000);
+    }
+
+    [Fact]
     public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
     {
         using var scripted = Create(

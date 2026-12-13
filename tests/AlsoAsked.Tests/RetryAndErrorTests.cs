@@ -580,6 +580,30 @@ public sealed class RetryAndErrorTests
         );
     }
 
+    [Fact]
+    public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
+    {
+        using var scripted = Create(
+            List(
+                Exchange(
+                    "GET",
+                    Path,
+                    200,
+                    """{"id":"k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg","status":"success"}""",
+                    headers: ",[\"Content-Encoding\",\"br\"]"
+                )
+            )
+        );
+
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("br", error.Message, StringComparison.Ordinal);
+        Assert.False(error.Retryable);
+        Assert.Equal(1, error.Attempts);
+    }
+
     private sealed class ResetStream : Stream
     {
         public override bool CanRead => true;

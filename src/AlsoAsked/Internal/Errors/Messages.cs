@@ -156,24 +156,28 @@ internal static class Messages
         return text + RequestSuffix(identity, now);
     }
 
-    /// <summary>Builds the message of a response whose body doesn't decode.</summary>
+    /// <summary>Builds the message of a response whose body doesn't decode, or whose encoding the SDK can't read.</summary>
     internal static string DecodeFailure(
         int status,
         RequestIdentity identity,
         string? resendKey,
-        DateTimeOffset now
+        DateTimeOffset now,
+        string? encoding = null
     )
     {
         var code = status.ToString(CultureInfo.InvariantCulture);
+        var problem = encoding is null
+            ? "a body that doesn't decode"
+            : $"a Content-Encoding the SDK can't decode ({encoding})";
         if (resendKey is not null)
         {
             var hours = (Defaults.IdempotencyKeyRetention / MillisecondsPerHour).ToString(
                 CultureInfo.InvariantCulture
             );
-            return $"POST /search returned {code} with a body that doesn't decode, after an attempt whose outcome was unknown. The search may have been created and charged. To get it without paying twice, call {PerformWithKey(resendKey)} again within {hours} hours of the first attempt, with the same terms in the same order and the same options.{RequestSuffix(identity, now)}";
+            return $"POST /search returned {code} with {problem}, after an attempt whose outcome was unknown. The search may have been created and charged. To get it without paying twice, call {PerformWithKey(resendKey)} again within {hours} hours of the first attempt, with the same terms in the same order and the same options.{RequestSuffix(identity, now)}";
         }
 
-        return $"The AlsoAsked API returned HTTP {code} with a body that doesn't decode.{RequestSuffix(identity, now)}";
+        return $"The AlsoAsked API returned HTTP {code} with {problem}.{RequestSuffix(identity, now)}";
     }
 
     private static string AttemptsPhrase(int attempts) =>

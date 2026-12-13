@@ -156,6 +156,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- A 2xx whose `Content-Encoding` is neither gzip nor identity is an `UnexpectedResponseException` naming the encoding
+  (never retried, and carrying the resend advice after an ambiguous POST), whatever the HTTP stack did with the bytes.
 - `X-AlsoAsked-Credits`, `X-RateLimit-Limit` and `X-RateLimit-Remaining` beyond 2^53 - 1, `X-RateLimit-Reset` beyond
   253402300799, and credits that aren't digits (a negative number) count as missing headers, so the whole `RateLimit`
   or `Credits` is absent instead of a clamped value.

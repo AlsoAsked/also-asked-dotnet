@@ -219,15 +219,13 @@ internal sealed class Reply
 /// <summary>Reads the metadata the headers carry.</summary>
 internal static class ReplyReader
 {
+    private const long MaxSafeInteger = 9_007_199_254_740_991;
+    private const long MaxResetSeconds = 253_402_300_799;
+
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
     private static readonly Regex Digits = new(
         "^[0-9]+\\z",
-        RegexOptions.CultureInvariant,
-        RegexTimeout
-    );
-    private static readonly Regex Integer = new(
-        "^-?[0-9]+\\z",
         RegexOptions.CultureInvariant,
         RegexTimeout
     );
@@ -283,18 +281,10 @@ internal static class ReplyReader
     {
         var requestId = reply.Header("X-Request-Id");
         var rayId = reply.Header("CF-Ray");
-        long? credits =
-            long.TryParse(
-                reply.Header("X-AlsoAsked-Credits"),
-                NumberStyles.AllowLeadingSign,
-                CultureInfo.InvariantCulture,
-                out var creditsValue
-            ) && Integer.IsMatch(reply.Header("X-AlsoAsked-Credits") ?? string.Empty)
-                ? creditsValue
-                : null;
-        var limit = DigitsHeader(reply, "X-RateLimit-Limit");
-        var remaining = DigitsHeader(reply, "X-RateLimit-Remaining");
-        var reset = DigitsHeader(reply, "X-RateLimit-Reset");
+        long? credits = DigitsHeader(reply, "X-AlsoAsked-Credits", MaxSafeInteger);
+        var limit = DigitsHeader(reply, "X-RateLimit-Limit", MaxSafeInteger);
+        var remaining = DigitsHeader(reply, "X-RateLimit-Remaining", MaxSafeInteger);
+        var reset = DigitsHeader(reply, "X-RateLimit-Reset", MaxResetSeconds);
         RateLimit? rateLimit = null;
         if (limit is not null && remaining is not null && reset is not null)
         {
@@ -302,9 +292,7 @@ internal static class ReplyReader
             {
                 Limit = limit.Value,
                 Remaining = remaining.Value,
-                ResetAt = DateTimeOffset.FromUnixTimeSeconds(
-                    Math.Min(reset.Value, 253_402_300_799)
-                ),
+                ResetAt = DateTimeOffset.FromUnixTimeSeconds(reset.Value),
             };
         }
 
@@ -319,13 +307,15 @@ internal static class ReplyReader
         };
     }
 
-    private static long? DigitsHeader(Reply reply, string name)
+    // A header that is not digits or is beyond the bound counts as missing, never as a clamped value.
+    private static long? DigitsHeader(Reply reply, string name, long max)
     {
         var value = reply.Header(name);
         return
             value is not null
             && Digits.IsMatch(value)
             && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            && parsed <= max
             ? parsed
             : null;
     }

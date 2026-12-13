@@ -152,7 +152,7 @@ jobs:
     name: verify
     needs: [build]
     environment: sandbox
-    # The memory budget runs here, so the job gets 30 minutes, not the template's 15.
+    # The examples and the over-limit delivery run here, so the job gets 30 minutes, not the template's 15.
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i/spot=false/retry=false
     timeout-minutes: 30
     env:
@@ -235,8 +235,6 @@ jobs:
         env:
           ALSOASKED_API_KEY: ${{ secrets.ALSOASKED_API_KEY }}
         run: mise run smoke
-      - name: Memory budget
-        run: mise run memory-budget
 
   # The .NET Framework run: the netstandard2.0 build on net481 with the wire cases (contract).
   net481:

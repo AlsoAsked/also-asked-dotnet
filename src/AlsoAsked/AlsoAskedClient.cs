@@ -466,7 +466,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// </exception>
     /// <exception cref="SearchDeletedException">The search was deleted.</exception>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
-    public Task<Search> WaitForSearchAsync(
+    public async Task<Search> WaitForSearchAsync(
         string searchId,
         TimeSpan? waitTimeout = null,
         CancellationToken cancellationToken = default
@@ -476,7 +476,8 @@ public sealed class AlsoAskedClient : IDisposable
         var limit = Arguments.WaitTimeout(waitTimeout);
         var state = SearchState.Resume(valid, seams.Now());
         var bound = new Bound(limit ?? Defaults.WaitTimeout, seams.Monotonic);
-        return WaitAsync(valid, state, bound, pollFirstAtOnce: true, cancellationToken);
+        return await WaitAsync(valid, state, bound, pollFirstAtOnce: true, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

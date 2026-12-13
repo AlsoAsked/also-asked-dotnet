@@ -451,7 +451,8 @@ public sealed class AlsoAskedClient : IDisposable
     ///
     /// try
     /// {
-    ///     // Production: leave waitTimeout at its default of 20 minutes; zero shows the timeout path here.
+    ///     // Production: leave waitTimeout at its default of 20 minutes. Zero reads the search once, then throws if it is
+    ///     // still running.
     ///     search = await client.WaitForSearchAsync(search.Id, waitTimeout: TimeSpan.Zero);
     /// }
     /// catch (SearchWaitTimeoutException e) when (e.SearchId is not null)

@@ -180,11 +180,12 @@ internal static class Corpus
             return false;
         }
 
-        // HttpWebRequest under .NET Framework's HttpClientHandler resends a request after a reset and hands over a
-        // re-formatted Retry-After.
+        // HttpWebRequest under .NET Framework's HttpClientHandler resends a request after a reset, and its headers,
+        // with no NonValidated view, hand over a re-formatted Retry-After and Date.
         if (
             requirement.Contains("doesn't resend a request", StringComparison.Ordinal)
             || requirement.Contains("gives the raw Retry-After", StringComparison.Ordinal)
+            || requirement.Contains("gives the raw Date", StringComparison.Ordinal)
         )
         {
             return !netFramework;

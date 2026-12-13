@@ -60,6 +60,7 @@ public sealed class RequirementTests
         Assert.Equal(["requests/secrets-redaction#injected socket"], dotnet);
         Assert.Equal(
             [
+                "clock/429-sleep-returns-late-after-ambiguous-post socket",
                 "edge/reset-on-get-search socket",
                 "faults/failures-on-delete-search#429-then-two-lost socket",
                 "faults/failures-on-delete-search#three-lost socket",
@@ -86,6 +87,7 @@ public sealed class RequirementTests
                 "rate-limits/malformed-retry-after#impossible-date socket",
                 "rate-limits/malformed-retry-after#rfc850 socket",
                 "rate-limits/malformed-retry-after#wrong-weekday socket",
+                "rate-limits/retry-after-with-malformed-date-header#rfc850-date socket",
                 "requests/secrets-redaction#injected socket",
                 "requests/secrets-redaction#readme-form socket",
                 "requests/secrets-redaction#sdk socket",

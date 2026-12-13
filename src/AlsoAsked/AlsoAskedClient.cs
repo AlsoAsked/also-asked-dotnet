@@ -744,7 +744,6 @@ public sealed class AlsoAskedClient : IDisposable
         var first = pollFirstAtOnce;
         while (true)
         {
-            ThrowIfClosed();
             double gap = 0;
             var atOnce = first;
             if (first)
@@ -772,7 +771,6 @@ public sealed class AlsoAskedClient : IDisposable
             }
 
             // waitForSearch's first GET waits for its headers as long as any request; later polls stop at the bound.
-            ThrowIfClosed();
             var configured = config.OtherRequestTimeout;
             var outcome = await loop.RequestAsync(
                     new RequestSpec

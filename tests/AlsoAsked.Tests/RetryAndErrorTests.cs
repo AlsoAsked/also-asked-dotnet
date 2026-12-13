@@ -778,22 +778,22 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task AWaitInProgressStopsPollingWhenTheClientIsDisposed()
+    public async Task APerformSearchRunningWhenTheClientIsDisposedStillReturnsThePaidForSearch()
     {
         using var scripted = Create(
-            List(Exchange("GET", Path, 200, TestClients.RunningSearchJson))
+            List(
+                Exchange("POST", "/search", 200, TestClients.RunningSearchJson),
+                Exchange("GET", Path, 200, TestClients.SearchJson)
+            )
         );
         scripted.Clock.At(2_000, scripted.Client.Dispose);
 
-        var error = await Assert.ThrowsAsync<ConfigurationException>(() =>
-            scripted.Client.WaitForSearchAsync(
-                SearchId,
-                TimeSpan.FromMinutes(1),
-                TestContext.Current.CancellationToken
-            )
+        var search = await scripted.Client.PerformSearchAsync(
+            ["broad beans"],
+            cancellationToken: TestContext.Current.CancellationToken
         );
 
-        Assert.Contains("closed", error.Message, StringComparison.Ordinal);
+        Assert.True(search.IsComplete);
     }
 
     [Fact]

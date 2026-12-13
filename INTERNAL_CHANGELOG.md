@@ -176,8 +176,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 ### Fixed
 
 - The base URL's path rules also run on the path `Uri` rewrote (`/v1/.`, `/%761` and `/v1.1\\v1` all became `/v1`
-  paths that were accepted). `WaitForSearchAsync` and `IterateSearchesAsync` stop at the next poll or page once the
-  client is disposed, because the closed check now runs there too. A `Content-Encoding` that only contains `gzip`
+  paths that were accepted). `IterateSearchesAsync` stops at the next page once the client is disposed. A wait doesn't:
+  `PerformSearchAsync` polls through the same loop, and a check there would lose a search the caller has already paid
+  for when the client is disposed during the POST. A `Content-Encoding` that only contains `gzip`
   (`gzip, br`) is named in the unexpected-response message instead of being read as gzip. A bound that passes after a
   429 asks whether the last attempt was a whole 429 (`LastSent`), not whether any earlier response was; no scenario can
   tell the two apart, because every bounded request is an ambiguous POST or a poll of a known search, which are

@@ -8,6 +8,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
+- A test that five slow requests at once on the client the SDK creates all reach the server at the same time. On .NET
+  Framework the handler's default is two connections per server, so the net481 workflow should fail on it before
+  `MaxConnectionsPerServer` is set (C1 of the external review, probed first because the reviewer marked it
+  unverified).
 - The implementation behind the stub's signatures: the client with its eight methods, retries, waiting, the history
   iterator, errors and messages from the contract's templates, source-generated System.Text.Json wire shapes with
   mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and

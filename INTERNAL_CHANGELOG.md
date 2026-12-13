@@ -75,7 +75,7 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
-- The conformance submodule moves to the contract-v1.3.1 tag, and the runner adopts its rules: a `requires` condition
+- The conformance submodule moves to the contract-v1.3.2 tag, and the runner adopts its rules: a `requires` condition
   leaves out only the passes the manifest's `conditions` give it (today the socket pass), reported as
   `notApplicable: {"socket": reason}`, so the in-process pass of every scenario and negative control runs, the 31
   cases .NET Framework used to drop and `requests/secrets-redaction#injected` included; the `method.close` and
@@ -175,6 +175,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- The conformance runner maps contract-v1.3.2's "the HTTP stack gives the raw Date header text" to .NET Framework,
+  whose headers rewrite an RFC 850 `Date`, so on .NET Framework it leaves out the socket passes of
+  `rate-limits/retry-after-with-malformed-date-header#rfc850-date` and, under the resend condition,
+  `clock/429-sleep-returns-late-after-ambiguous-post`.
 - `WaitForSearchAsync`'s doc-comment example has the `wait_timeout` region's new comment, so the doc example
   test passes again.
 - Webhooks follow contract v1.3.0: a v1 body keeps every query when the search's status is `success` (a query

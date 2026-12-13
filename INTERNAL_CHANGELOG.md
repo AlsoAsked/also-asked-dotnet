@@ -175,6 +175,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- `WaitForSearchAsync`'s doc-comment example has the `wait_timeout` region's new comment, so the doc example
+  test passes again.
 - Webhooks follow contract v1.3.0: a v1 body keeps every query when the search's status is `success` (a query
   without results has a null status, which decodes to `""`), and other statuses keep `[]` or null; top-level copies
   are removed by multiset subtraction from the largest subtree down, so a root equal to a result nested under another

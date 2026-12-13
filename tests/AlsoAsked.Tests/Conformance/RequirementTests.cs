@@ -76,6 +76,7 @@ public sealed class RequirementTests
                 "faults/reset-before-write",
                 "idempotency/first-request-never-arrived",
                 "lifecycle/delete-confirming-get-retried#get-reset-then-deleted",
+                "lifecycle/poll-fails-after-retried-post#three-resets",
                 "lifecycle/poll-faults-after-success",
                 "rate-limits/malformed-retry-after#asctime",
                 "rate-limits/malformed-retry-after#imf-fixdate-without-gmt",

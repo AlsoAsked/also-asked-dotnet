@@ -45,9 +45,20 @@ internal static class Corpus
 
     internal static IReadOnlyList<ManifestEntry> Manifest => LazyManifest.Value;
 
-    /// <summary>Gets the name of every webhook vector the manifest lists, whether or not a scenario names it.</summary>
+    /// <summary>Gets the name of every webhook vector this SDK owes a result for, whether or not a scenario names it.</summary>
     internal static IReadOnlyList<string> VectorNames =>
-        [.. JsonUtil.ReadFile(ManifestPath).At("vectors").Strings()];
+        [
+            .. JsonUtil
+                .ReadFile(ManifestPath)
+                .At("vectors")
+                .Items()
+                .Where(item =>
+                    AppliesToLanguage(
+                        item.At("onlyFor").Strings().ToList() is { Count: > 0 } only ? only : null
+                    )
+                )
+                .Select(item => item.At("name").Str()!),
+        ];
 
     internal static bool InCi =>
         string.Equals(

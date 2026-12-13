@@ -16,8 +16,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
   `present`, `absent`, `messageNotContains`) and a failure reason opens with the key it failed on; `secretsAbsent` also
   searches the trimmed API key and the signing key of a step's webhook vector, and a step's value; the `marker-header`
   injected client in both passes; `scenarios/checker-vectors.json` runs through the runner's own checks; every file of
-  `webhooks/vectors/` is reported as `webhook-vector/<name>`, with the two TypeScript-only request-overload vectors in
-  `conformance-skips.json`; the manifest's reset cases that .NET Framework can't hold are `requires` cases.
+  `webhooks/vectors/` this SDK owes (the manifest's `vectors` with `onlyFor`) is reported as `webhook-vector/<name>`;
+  the manifest's reset cases that .NET Framework can't hold are `requires` cases.
 - The net481 workflow packs the library and runs the quickstart from the package in a .NET Framework 4.8.1 consumer
   (`tools/packaging_test.py --framework net481`), so the `netstandard2.0` asset is installed and run as a user gets it
   (F5 of the external review).

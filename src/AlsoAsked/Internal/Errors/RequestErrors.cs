@@ -71,23 +71,48 @@ internal sealed class RequestErrors
     /// <summary>Replaces the client's own API key in text that came from outside the SDK.</summary>
     private string Scrub(string text) => Messages.Scrub(text, apiKey);
 
-    /// <summary>Returns the response's metadata, with the search's key and whether the server replayed it.</summary>
+    /// <summary>
+    /// Returns the response's metadata, with the search's key and whether the server replayed it: only an
+    /// <c>Idempotent-Replayed</c> that is <c>true</c>, trimmed of spaces and tabs and in any case, counts.
+    /// </summary>
     internal static ResponseMeta MetaOf(Reply reply, string? key) =>
         ReplyReader.BuildMeta(
             reply,
             key,
-            string.Equals(reply.Header("Idempotent-Replayed"), "true", StringComparison.Ordinal)
+            string.Equals(
+                reply.Header("Idempotent-Replayed")?.Trim(' ', '\t'),
+                "true",
+                StringComparison.OrdinalIgnoreCase
+            )
         );
 
     /// <summary>Returns the parsed Retry-After, in milliseconds.</summary>
     internal double? RetryAfter(Reply reply) => ReplyReader.ParseRetryAfter(reply, now());
 
-    /// <summary>Builds the contract's error for a response that isn't a success.</summary>
+    /// <summary>
+    /// Builds the contract's error for a response that isn't a success: after an ambiguous POST /search, the
+    /// outcome-unknown error with the response's own error as its cause, unless the response proves no search exists.
+    /// </summary>
     internal Exception ErrorFor(Reply reply, Exchange exchange)
+    {
+        var (error, identity, provesNoSearch) = ResponseError(reply, exchange);
+        var pending = exchange.AmbiguousPost;
+        return pending is null || provesNoSearch
+            ? error
+            : OutcomeUnknown(exchange, pending, reply, error, identity);
+    }
+
+    /// <summary>
+    /// Builds a response's own error, never wrapped: the error, the identity it reports and whether the response
+    /// proves that a POST /search created no search.
+    /// </summary>
+    private (Exception Error, RequestIdentity Identity, bool ProvesNoSearch) ResponseError(
+        Reply reply,
+        Exchange exchange
+    )
     {
         var spec = exchange.Spec;
         var identity = exchange.Identity();
-        var pending = exchange.AmbiguousPost;
         if (reply.IsRedirect)
         {
             var redirect = Unexpected(
@@ -95,9 +120,7 @@ internal sealed class RequestErrors
                 exchange,
                 new UnexpectedDetail { Identity = identity }
             );
-            return pending is null
-                ? redirect
-                : OutcomeUnknown(exchange, pending, reply, redirect, identity);
+            return (redirect, identity, false);
         }
 
         // The server's text is shown scrubbed of the client's key; what decides the error (its type, status and
@@ -131,12 +154,7 @@ internal sealed class RequestErrors
             spec.IteratorPage
         );
         var error = Create(known, message, detail, shown, body);
-        if (pending is not null && known?.ProvesNoSearchAt != reply.Status)
-        {
-            return OutcomeUnknown(exchange, pending, reply, error, identity);
-        }
-
-        return error;
+        return (error, identity, known?.ProvesNoSearchAt == reply.Status);
     }
 
     /// <summary>Builds the error for a response the SDK can't use: a 3xx, or a body that doesn't decode.</summary>
@@ -204,7 +222,7 @@ internal sealed class RequestErrors
         var pending = exchange.AmbiguousPost;
         if (pending is not null)
         {
-            return OutcomeUnknown(exchange, pending, reply, null);
+            return OutcomeUnknown(exchange, pending, reply, LastAttemptError(exchange));
         }
 
         if (reply is { Status: 429 })
@@ -227,8 +245,29 @@ internal sealed class RequestErrors
         );
     }
 
+    /// <summary>
+    /// Returns the error the last attempt ended with, the cause of an outcome-unknown error that a bound ends: its
+    /// response's own error, or the connection error of an attempt that got no whole response.
+    /// </summary>
+    private Exception LastAttemptError(Exchange exchange)
+    {
+        // An ambiguous POST has sent at least one attempt.
+        var sent = exchange.LastSent!;
+        return sent.Kind == SentKind.Whole
+            ? ResponseError(sent.Reply!, exchange).Error
+            : ConnectionError(exchange, sent);
+    }
+
     /// <summary>Builds the error of an attempt that got no whole response, once the retries are used up.</summary>
     internal Exception Connection(Exchange exchange, Sent sent)
+    {
+        var failure = ConnectionError(exchange, sent);
+        var pending = exchange.AmbiguousPost;
+        return pending is null ? failure : OutcomeUnknown(exchange, pending, null, failure);
+    }
+
+    /// <summary>Builds the connection or timeout error of an attempt that got no whole response, never wrapped.</summary>
+    private ApiConnectionException ConnectionError(Exchange exchange, Sent sent)
     {
         var spec = exchange.Spec;
         var (meta, retryAfter) = Answer(exchange, null, spec.MetaIdempotencyKey);
@@ -242,11 +281,9 @@ internal sealed class RequestErrors
             requestId: identity.LastRequestId
         );
         var history = HistoryOf(identity, exchange, spec.MetaIdempotencyKey);
-        ApiConnectionException failure = sent.TimedOut
+        return sent.TimedOut
             ? new ApiTimeoutException(message, context, history, sent.Error)
             : new ApiConnectionException(message, context, history, sent.Error);
-        var pending = exchange.AmbiguousPost;
-        return pending is null ? failure : OutcomeUnknown(exchange, pending, null, failure);
     }
 
     /// <summary>Wraps the last error of an ambiguous POST /search in the outcome-unknown error.</summary>
@@ -356,7 +393,8 @@ internal sealed class RequestErrors
 
     private static bool IsRetryable(Reply reply, string? bodyType, ErrorType? known)
     {
-        if (bodyType is null)
+        // Every 429 is a rate limit, whatever its body says.
+        if (bodyType is null || reply.Status == 429)
         {
             return reply.Status == 429 || Policy.IsRetryableServerStatus(reply.Status);
         }
@@ -373,14 +411,16 @@ internal sealed class RequestErrors
         TypedBody body
     )
     {
-        if (known is not null)
+        // A 429 is a RateLimitException whatever its type: none, one the SDK doesn't know, or another known type
+        // (errors.json statusClasses); the type stays as the body gave it.
+        if (reply.Status == 429)
         {
-            return known.Create(message, detail, reply, body);
+            return new RateLimitException(message, detail);
         }
 
-        return reply.Status == 429 && body.Type is null
-            ? new RateLimitException(message, detail)
-            : new ApiException(message, detail);
+        return known is null
+            ? new ApiException(message, detail)
+            : known.Create(message, detail, reply, body);
     }
 
     private string? ScrubOrNull(string? text) => text is null ? null : Scrub(text);
@@ -396,7 +436,7 @@ internal sealed class RequestErrors
         if (body.IsObject && body.StatusIsNumber)
         {
             var code = body.ErrorCode ?? "unknown";
-            var ray = reply.Header("CF-Ray") ?? body.RayId ?? "unknown";
+            var ray = reply.RayId ?? body.RayId ?? "unknown";
             if (status == 429 && retryAfter is { } wait)
             {
                 return $"Cloudflare returned error {code} ({text}). Ray ID {ray}. Retry after {Seconds(wait)} seconds.";
@@ -436,8 +476,7 @@ internal sealed class RequestErrors
         double? retryAfter
     )
     {
-        var rateLimited =
-            bodyType is "rate_limit_exceeded" || (bodyType is null && reply.Status == 429);
+        var rateLimited = bodyType is "rate_limit_exceeded" || reply.Status == 429;
         if (!rateLimited)
         {
             return string.Empty;

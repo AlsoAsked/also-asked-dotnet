@@ -28,6 +28,9 @@ internal sealed class Exchange
 
     internal DateTimeOffset? LastResponseAt { get; set; }
 
+    /// <summary>Gets or sets what the last attempt produced: an outcome-unknown error a deadline ends takes it as its cause.</summary>
+    internal Sent? LastSent { get; set; }
+
     /// <summary>Gets the request's last response, whole or not: an error without a response of its own takes its metadata.</summary>
     internal Reply? LastReply { get; private set; }
 
@@ -68,16 +71,14 @@ internal sealed class Exchange
     internal void Record(Reply reply)
     {
         LastReply = reply;
-        var requestId = reply.Header("X-Request-Id");
-        var rayId = reply.Header("CF-Ray");
-        if (!string.IsNullOrEmpty(requestId))
+        if (reply.RequestId is { } requestId)
         {
-            RequestIds.Add(requestId!);
+            RequestIds.Add(requestId);
         }
 
-        if (!string.IsNullOrEmpty(rayId))
+        if (reply.RayId is { } rayId)
         {
-            RayIds.Add(rayId!);
+            RayIds.Add(rayId);
         }
     }
 

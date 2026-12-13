@@ -184,11 +184,20 @@ internal sealed class Attempts
             Reply = new Reply(status, headers, body, seams.Now()),
         };
 
+    /// <summary>
+    /// Returns the wait bound of this attempt: none for <c>waitForSearch</c>'s first attempt, whose time to headers is
+    /// the request timeout and whose body read the wait timeout doesn't cut.
+    /// </summary>
+    private static Bound? AttemptBound(Exchange exchange) =>
+        exchange.Spec.FirstAttemptAtOnce && exchange.AttemptNumber == 1
+            ? null
+            : exchange.Spec.WaitBound;
+
     /// <summary>Returns the body to send and the time to headers: shortened to the wait bound and, for an async POST, to the default.</summary>
     private static (byte[]? Body, double Timeout) Prepare(Exchange exchange)
     {
         var spec = exchange.Spec;
-        var remaining = spec.WaitBound?.Remaining();
+        var remaining = AttemptBound(exchange)?.Remaining();
         var timeout = Math.Max(
             1,
             remaining is null ? spec.RequestTimeout : Math.Min(spec.RequestTimeout, remaining.Value)
@@ -236,7 +245,7 @@ internal sealed class Attempts
         using var stream = new InactivityStream(
             response.Body,
             seams,
-            spec.WaitBound,
+            AttemptBound(exchange),
             spec.CancellationToken
         );
         using var buffer = new MemoryStream();

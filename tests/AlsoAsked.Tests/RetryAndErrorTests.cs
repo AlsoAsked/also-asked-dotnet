@@ -222,19 +222,27 @@ public sealed class RetryAndErrorTests
     }
 
     [Theory]
-    [InlineData("2026-12-01T12:00:00", "12:00", 0)]
-    [InlineData("2026-12-01T12:00:00Z", "12:00", 0)]
-    [InlineData("2026-12-01T12:00:00+00:00", "12:00", 0)]
-    [InlineData("2026-12-01T12:00:00+00", "12:00", 0)]
-    [InlineData("2026-12-01T12:00:00+05", "07:00", 300)]
-    [InlineData("2026-12-01T12:00:00+05:30", "06:30", 330)]
-    [InlineData("2026-12-01T12:00:00\\u002B05:30", "06:30", 330)]
-    [InlineData("2026-12-01T12:00:00-08:00", "20:00", -480)]
-    public async Task ATimestampKeepsItsOffsetAndOneWithoutAnOffsetIsUtc(
-        string text,
-        string utcTime,
-        int offsetMinutes
-    )
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T12:00:00.0000000")]
+    [InlineData("2026-12-01t12:00:00z", "2026-12-01T12:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00+00:00", "2026-12-01T12:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00+05:30", "2026-12-01T06:30:00.0000000")]
+    [InlineData("2026-12-01T12:00:00\\u002B05:30", "2026-12-01T06:30:00.0000000")]
+    [InlineData("2026-12-01T12:00:00-08:00", "2026-12-01T20:00:00.0000000")]
+    [InlineData("2026-12-01T23:00:00-23:59", "2026-12-02T22:59:00.0000000")]
+    [InlineData("2026-12-01T12:00:00.123456789Z", "2026-12-01T12:00:00.1234567")]
+    [InlineData("2026-12-01T12:00:00.5Z", "2026-12-01T12:00:00.5000000")]
+    [InlineData("0001-01-01T00:30:00+01:00", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00+00", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00+0530", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01 12:00:00Z", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-02-29T12:00:00Z", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T24:00:00Z", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:60Z", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00+24:00", "1970-01-01T00:00:00.0000000")]
+    [InlineData("2026-12-01T12:00:00.Z", "1970-01-01T00:00:00.0000000")]
+    public async Task ATimestampDecodesOnlyFromRfc3339WithAnOffsetAndIsUtc(string text, string utc)
     {
         var json =
             "{\"id\":\""
@@ -242,7 +250,9 @@ public sealed class RetryAndErrorTests
             + "\",\"status\":\"running\",\"deleted\":false,"
             + "\"created_at\":\""
             + text
-            + "\",\"updated_at\":\"2026-12-01T12:00:00Z\"}";
+            + "\",\"updated_at\":\"2026-12-01T12:00:00Z\",\"cached_at\":\""
+            + text
+            + "\"}";
         using var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
         var search = await scripted.Client.GetSearchAsync(
@@ -250,14 +260,42 @@ public sealed class RetryAndErrorTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(TimeSpan.FromMinutes(offsetMinutes), search.CreatedAt.Offset);
+        Assert.Equal(TimeSpan.Zero, search.CreatedAt.Offset);
         Assert.Equal(
-            utcTime,
+            utc,
             search.CreatedAt.UtcDateTime.ToString(
-                "HH:mm",
+                "yyyy-MM-dd'T'HH:mm:ss.fffffff",
                 System.Globalization.CultureInfo.InvariantCulture
             )
         );
+        Assert.Equal(utc.StartsWith("1970", StringComparison.Ordinal), search.CachedAt is null);
+    }
+
+    [Theory]
+    [InlineData("1796126400")]
+    [InlineData("null")]
+    [InlineData("{\"at\":\"2026-12-01T12:00:00Z\"}")]
+    [InlineData("[\"2026-12-01T12:00:00Z\"]")]
+    public async Task ATimestampThatIsNotAStringDecodesAsMissing(string value)
+    {
+        var json =
+            "{\"id\":\""
+            + SearchId
+            + "\",\"status\":\"running\",\"deleted\":false,\"created_at\":"
+            + value
+            + ",\"updated_at\":\"2026-12-01T12:00:00Z\",\"cached_at\":"
+            + value
+            + "}";
+        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+
+        var search = await scripted.Client.GetSearchAsync(
+            SearchId,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(0), search.CreatedAt);
+        Assert.Null(search.CachedAt);
+        Assert.Equal(2026, search.UpdatedAt.Year);
     }
 
     [Theory]

@@ -38,7 +38,10 @@ internal sealed class RequestSpec
     /// <summary>Gets the wait-timeout bound of a perform, wait or poll.</summary>
     internal Bound? WaitBound { get; init; }
 
-    /// <summary>Gets a value indicating whether the first attempt is sent even when the wait bound has passed.</summary>
+    /// <summary>
+    /// Gets a value indicating whether this is <c>waitForSearch</c>'s first GET: its first attempt is sent even when
+    /// the wait bound has passed, and the wait bound cuts neither its time to headers nor its body read.
+    /// </summary>
     internal bool FirstAttemptAtOnce { get; init; }
 
     /// <summary>Gets the search POST or poll this request is, or null.</summary>

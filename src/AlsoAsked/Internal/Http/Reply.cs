@@ -216,18 +216,40 @@ internal sealed class Reply
     /// <summary>Gets a value indicating whether the status is a 3xx, which the SDK never follows.</summary>
     internal bool IsRedirect => Status is >= 300 and < 400;
 
-    /// <summary>Returns the first value of a header, matched case-insensitively, or null.</summary>
+    /// <summary>Gets the <c>X-Request-Id</c>, or null when it is missing, empty or holds a comma (repeats joined).</summary>
+    internal string? RequestId => Identifier("X-Request-Id");
+
+    /// <summary>Gets the <c>CF-Ray</c>, or null when it is missing, empty or holds a comma (repeats joined).</summary>
+    internal string? RayId => Identifier("CF-Ray");
+
+    /// <summary>
+    /// Returns the value of a header, matched case-insensitively, or null when it is missing or occurs more than once:
+    /// a repeated header counts as missing (CONTRACT.md, "Responses").
+    /// </summary>
     internal string? Header(string name)
     {
+        string? found = null;
         foreach (var pair in Headers)
         {
             if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
             {
-                return pair.Value;
+                if (found is not null)
+                {
+                    return null;
+                }
+
+                found = pair.Value;
             }
         }
 
-        return null;
+        return found;
+    }
+
+    // A stack that joins a repeated header gives one value with a comma, which no request or Ray ID holds.
+    private string? Identifier(string name)
+    {
+        var value = Header(name);
+        return string.IsNullOrEmpty(value) || value!.IndexOf(',') >= 0 ? null : value;
     }
 }
 
@@ -236,6 +258,9 @@ internal static class ReplyReader
 {
     private const long MaxSafeInteger = 9_007_199_254_740_991;
     private const long MaxResetSeconds = 253_402_300_799;
+
+    // Every Retry-After delay is clamped to 365 days before it is used or reported.
+    private const long MaxRetryAfterSeconds = 31_536_000;
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
@@ -251,8 +276,9 @@ internal static class ReplyReader
     );
 
     /// <summary>
-    /// Parses <c>Retry-After</c> as seconds or an HTTP date relative to the response's <c>Date</c>. Returns the wait
-    /// in milliseconds, or null when the header is missing or unusable.
+    /// Parses <c>Retry-After</c> as seconds or an IMF-fixdate relative to the response's <c>Date</c> (the local clock
+    /// when <c>Date</c> is missing or isn't an IMF-fixdate itself). Returns the wait in milliseconds, clamped to 0 …
+    /// 365 days, or null when the header is missing or unusable.
     /// </summary>
     internal static double? ParseRetryAfter(Reply reply, DateTimeOffset now)
     {
@@ -264,19 +290,7 @@ internal static class ReplyReader
 
         if (Digits.IsMatch(value))
         {
-            return double.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) * 1000;
-        }
-
-        var dateHeader = reply.Header("Date");
-        DateTimeOffset? date = dateHeader is null ? null : ParseHttpDate(dateHeader);
-        if (dateHeader is not null && date is null)
-        {
-            return null;
-        }
-
-        if (!HttpDate.IsMatch(value))
-        {
-            return null;
+            return ClampedSeconds(value) * 1000;
         }
 
         var retryAt = ParseHttpDate(value);
@@ -285,7 +299,26 @@ internal static class ReplyReader
             return null;
         }
 
-        return Math.Max(0, (retryAt.Value - (date ?? now)).TotalMilliseconds);
+        var dateHeader = reply.Header("Date");
+        var date = dateHeader is null ? null : ParseHttpDate(dateHeader);
+        var wait = (retryAt.Value - (date ?? now)).TotalMilliseconds;
+        return Math.Min(Math.Max(0, wait), MaxRetryAfterSeconds * 1000d);
+    }
+
+    // Delta-seconds of any length, read as text so no digit string overflows, clamped to a year.
+    private static long ClampedSeconds(string digits)
+    {
+        var significant = digits.TrimStart('0');
+        return
+            significant.Length <= 9
+            && long.TryParse(
+                significant.Length == 0 ? "0" : significant,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var seconds
+            )
+            ? Math.Min(seconds, MaxRetryAfterSeconds)
+            : MaxRetryAfterSeconds;
     }
 
     /// <summary>
@@ -294,8 +327,8 @@ internal static class ReplyReader
     /// </summary>
     internal static ResponseMeta BuildMeta(Reply reply, string? idempotencyKey, bool replayed)
     {
-        var requestId = reply.Header("X-Request-Id");
-        var rayId = reply.Header("CF-Ray");
+        var requestId = reply.RequestId;
+        var rayId = reply.RayId;
         long? credits = DigitsHeader(reply, "X-AlsoAsked-Credits", MaxSafeInteger);
         var limit = DigitsHeader(reply, "X-RateLimit-Limit", MaxSafeInteger);
         var remaining = DigitsHeader(reply, "X-RateLimit-Remaining", MaxSafeInteger);
@@ -313,8 +346,8 @@ internal static class ReplyReader
 
         return new ResponseMeta
         {
-            RequestId = string.IsNullOrEmpty(requestId) ? null : requestId,
-            RayId = string.IsNullOrEmpty(rayId) ? null : rayId,
+            RequestId = requestId,
+            RayId = rayId,
             Credits = credits,
             RateLimit = rateLimit,
             IdempotencyKey = idempotencyKey,
@@ -335,8 +368,11 @@ internal static class ReplyReader
             : null;
     }
 
+    // A strict IMF-fixdate: the grammar, then a date that exists and whose weekday is its own (TryParseExact checks
+    // both).
     private static DateTimeOffset? ParseHttpDate(string value) =>
-        DateTimeOffset.TryParseExact(
+        HttpDate.IsMatch(value)
+        && DateTimeOffset.TryParseExact(
             value,
             "r",
             CultureInfo.InvariantCulture,

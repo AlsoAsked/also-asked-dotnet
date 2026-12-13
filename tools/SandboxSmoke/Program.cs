@@ -168,6 +168,11 @@ internal static class Program
             return 0;
         }
 
+        // The sandbox finishes [timeout] 120 s after the POST, so it starts first and is waited for last, with headroom
+        // for scheduling; the other checks run inside those 120 s.
+        var slow = await client.StartSearchAsync(["[timeout]"]);
+        created.Add(slow.Id);
+
         await ErrorTermsAsync(client, counter);
         await RateLimitTermsAsync(key, http, client, counter);
         await ReplayAsync(client, created);
@@ -177,11 +182,6 @@ internal static class Program
             created.Add((await client.StartSearchAsync([term])).Id);
         }
 
-        var slow = await client.StartSearchAsync(["[timeout]"]);
-        created.Add(slow.Id);
-        // The sandbox finishes [timeout] 120 s after the POST; leave headroom for scheduling.
-        var waited = await client.WaitForSearchAsync(slow.Id, TimeSpan.FromSeconds(150));
-        Check(waited.IsComplete, "[timeout] eventually completes");
         var seen = 0;
         await foreach (var unused in client.IterateSearchesAsync(count: 100))
         {
@@ -191,6 +191,9 @@ internal static class Program
                 break;
             }
         }
+
+        var waited = await client.WaitForSearchAsync(slow.Id, TimeSpan.FromSeconds(150));
+        Check(waited.IsComplete, "[timeout] eventually completes");
 
         Log("sandbox smoke suite passed");
         return 0;

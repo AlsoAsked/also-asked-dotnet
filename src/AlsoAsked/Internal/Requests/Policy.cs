@@ -31,10 +31,13 @@ internal enum ActionKind
     Retry,
 }
 
-/// <summary>The policy's decision, with the retry's delay and kind.</summary>
+/// <summary>
+/// The policy's decision, with the retry's kind and how long it sleeps. The delay takes the jitter draw as its
+/// argument, so the draw is made only for an attempt that retries.
+/// </summary>
 internal readonly record struct PolicyAction(
     ActionKind Kind,
-    double Delay = 0,
+    Func<double, double>? DelayFor = null,
     bool Ambiguous = false,
     bool Conflict = false,
     bool RateLimited = false
@@ -72,8 +75,8 @@ internal static class Policy
         return cap * (0.5 + (0.5 * draw));
     }
 
-    /// <summary>Classifies one response; <paramref name="draw"/> gives a value in [0, 1) for jitter.</summary>
-    internal static PolicyAction Classify(Classification input, Func<double> draw)
+    /// <summary>Classifies one response; a retry's delay is given the jitter draw, a value in [0, 1), when it is slept.</summary>
+    internal static PolicyAction Classify(Classification input)
     {
         var status = input.Status;
         if (status is >= 200 and < 300)
@@ -93,7 +96,9 @@ internal static class Policy
                 * Math.Pow(2, input.ConflictAttempt - 1);
             return new PolicyAction(
                 ActionKind.Retry,
-                Math.Min(raw, Defaults.ConflictIntervalCap) + (draw() * Defaults.RetryAfterJitter),
+                draw =>
+                    Math.Min(raw, Defaults.ConflictIntervalCap)
+                    + (draw * Defaults.RetryAfterJitter),
                 Ambiguous: true,
                 Conflict: true
             );
@@ -106,9 +111,9 @@ internal static class Policy
                 return new PolicyAction(ActionKind.Raise);
             }
 
-            var delay = input.RetryAfter is { } retryAfter
-                ? retryAfter + (draw() * Defaults.RetryAfterJitter)
-                : Backoff(input.RetryNumber, draw());
+            Func<double, double> delay = input.RetryAfter is { } retryAfter
+                ? draw => retryAfter + (draw * Defaults.RetryAfterJitter)
+                : draw => Backoff(input.RetryNumber, draw);
             return new PolicyAction(ActionKind.Retry, delay, RateLimited: true);
         }
 
@@ -116,7 +121,7 @@ internal static class Policy
         {
             return new PolicyAction(
                 ActionKind.Retry,
-                Backoff(input.RetryNumber, draw()),
+                draw => Backoff(input.RetryNumber, draw),
                 Ambiguous: input.IsPost && input.TypedStatus != "internal_server"
             );
         }

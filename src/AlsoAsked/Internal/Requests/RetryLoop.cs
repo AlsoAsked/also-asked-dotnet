@@ -26,7 +26,15 @@ internal sealed class RetryLoop
         var exchange = new Exchange(spec);
         while (true)
         {
-            RaiseIfBounded(exchange, null);
+            if (!(spec.FirstAttemptAtOnce && exchange.AttemptNumber == 0))
+            {
+                // A bound that passed after a 429's sleep ended the call at that 429, whether or not the sleep was cut.
+                RaiseIfBounded(
+                    exchange,
+                    exchange.LastReply is { Status: 429 } ? exchange.LastReply : null
+                );
+            }
+
             spec.CancellationToken.ThrowIfCancellationRequested();
             exchange.AttemptNumber++;
             var sent = await attempts.SendAsync(exchange).ConfigureAwait(false);
@@ -96,8 +104,7 @@ internal sealed class RetryLoop
                 exchange.RetryNumber + 1,
                 exchange.ConflictAttempt + 1,
                 exchange.Spec.MaxRetryWait
-            ),
-            seams.Random
+            )
         );
 
     private async Task RetryAsync(Exchange exchange, PolicyAction action, Reply reply)
@@ -130,7 +137,7 @@ internal sealed class RetryLoop
             bounds.Add(search?.ConflictBound);
         }
 
-        var (sleep, cut) = Policy.BoundedDelay(action.Delay, bounds);
+        var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
         await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
         if (cut)
         {

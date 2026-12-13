@@ -166,6 +166,12 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Fixed
 
+- A bound that passes right after a 429's sleep ends the call with that 429's `RateLimitException`, even when the sleep
+  returned late and wasn't cut (B1); an attempt that ends the call draws no jitter, because the policy now draws only
+  when the retry is slept (B2); `WaitForSearchAsync(id, TimeSpan.Zero)` sends one GET, then raises
+  `SearchWaitTimeoutException`, or returns a search that is already complete (B4). The runner's virtual clock reads
+  `clock.sleepOverrun`. Tested against the four new scenarios on conformance `main` (`a12a404`), which the
+  pin (v1.2.0) doesn't have yet, so unit tests cover them until the pin moves.
 - The `UnknownEndpointError` message is the body's message alone: the SDK no longer appends its own base-URL advice,
   which the API's message already gives.
 - A webhook body whose `event_id` isn't a JSON string is a `WebhookMalformedBodyException`, like one whose `id` isn't.

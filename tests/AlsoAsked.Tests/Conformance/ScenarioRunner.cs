@@ -140,7 +140,8 @@ internal static class ScenarioRunner
             clockSpec.At("start").Str() is { } start
                 ? Corpus.ParseTime(start)
                 : Corpus.DefaultClockStart,
-            clockSpec.At("serverOffset").Num() ?? 0
+            clockSpec.At("serverOffset").Num() ?? 0,
+            (clockSpec.At("sleepOverrun").Num() ?? 0) * 1000
         );
         IReadOnlyDictionary<string, string> placeholders = InProcessPlaceholders;
         string? sessionId = null;

@@ -12,8 +12,13 @@ internal sealed class VirtualClock
     private readonly List<Timer> timers = [];
     private int nextId = 1;
 
-    internal VirtualClock(double startSeconds, double serverOffsetSeconds)
+    internal VirtualClock(
+        double startSeconds,
+        double serverOffsetSeconds,
+        double sleepOverrunMilliseconds = 0
+    )
     {
+        SleepOverrun = sleepOverrunMilliseconds;
         Wall = startSeconds * 1000;
         ServerOffset = serverOffsetSeconds * 1000;
     }
@@ -25,6 +30,9 @@ internal sealed class VirtualClock
     internal double Mono { get; private set; }
 
     internal double ServerOffset { get; }
+
+    /// <summary>Gets how late every positive sleep returns, as the scenario's <c>clock.sleepOverrun</c> says.</summary>
+    internal double SleepOverrun { get; set; }
 
     internal List<double> Sleeps { get; } = [];
 
@@ -71,7 +79,7 @@ internal sealed class VirtualClock
     {
         var wait = Math.Max(0, ms);
         Sleeps.Add(wait);
-        Advance(wait, token);
+        Advance(wait > 0 ? wait + SleepOverrun : wait, token);
         return token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;
     }
 

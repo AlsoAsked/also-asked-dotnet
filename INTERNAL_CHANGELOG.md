@@ -8,6 +8,13 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
+- The conformance runner follows the corpus of contract v1.1.x plus its unreleased additions: an expected `$absent`
+  matches a missing key or a null at every level; a construction error is compared like a step error (`retryable`,
+  `present`, `absent`, `messageNotContains`) and a failure reason opens with the key it failed on; `secretsAbsent` also
+  searches the trimmed API key and the signing key of a step's webhook vector, and a step's value; the `marker-header`
+  injected client in both passes; `scenarios/checker-vectors.json` runs through the runner's own checks; every file of
+  `webhooks/vectors/` is reported as `webhook-vector/<name>`, with the two TypeScript-only request-overload vectors in
+  `conformance-skips.json`; the manifest's reset cases that .NET Framework can't hold are `requires` cases.
 - The net481 workflow packs the library and runs the quickstart from the package in a .NET Framework 4.8.1 consumer
   (`tools/packaging_test.py --framework net481`), so the `netstandard2.0` asset is installed and run as a user gets it
   (F5 of the external review).

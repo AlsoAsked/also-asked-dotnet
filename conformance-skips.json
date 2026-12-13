@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "webhook-vector/request-over-cap-chunked",
+    "reason": "TypeScript's Request overload only (onlyFor typescript): the .NET overloads take a stream or an ASP.NET request, which the scenario webhooks/typescript-request-overload-cap doesn't cover either."
+  },
+  {
+    "id": "webhook-vector/request-over-cap-content-length",
+    "reason": "TypeScript's Request overload only (onlyFor typescript): it refuses a Content-Length over the cap before any read, and a .NET stream has no Content-Length to read."
+  }
+]

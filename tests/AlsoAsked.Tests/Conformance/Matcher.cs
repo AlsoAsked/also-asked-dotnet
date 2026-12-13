@@ -14,6 +14,8 @@ internal static class Matcher
         RegexOptions.CultureInvariant
     );
 
+    internal static bool IsUuid4(string? text) => text is not null && Uuid4.IsMatch(text);
+
     private static bool IsString(JsonNode? node, out string text)
     {
         text = node.Str() ?? string.Empty;
@@ -50,7 +52,10 @@ internal static class Matcher
             case JsonObject wantedObject:
                 return actual is JsonObject haveObject
                     && wantedObject.All(pair =>
-                        haveObject.ContainsKey(pair.Key) && Match(haveObject[pair.Key], pair.Value)
+                        Match(
+                            haveObject.TryGetPropertyValue(pair.Key, out var item) ? item : null,
+                            pair.Value
+                        )
                     );
             default:
                 return Equal(actual, expected);
@@ -94,7 +99,7 @@ internal static class Matcher
                 {
                     output.AddRange(Missing(haveObject[key], value, $"{path}.{key}"));
                 }
-                else
+                else if (!Match(null, value))
                 {
                     output.Add($"{path}.{key} missing");
                 }

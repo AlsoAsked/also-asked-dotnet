@@ -43,6 +43,7 @@ internal static class OutcomeChecker
         "error",
         "cancelled",
         "stringFormsOmit",
+        "secretsAbsent",
     ];
 
     private static readonly Regex SentenceBreak = new(
@@ -88,6 +89,23 @@ internal static class OutcomeChecker
             }
         }
     }
+
+    /// <summary>Returns the first secret that appears, raw or trimmed, in one of the forms, or null.</summary>
+    internal static string? LeakedSecret(
+        IEnumerable<string> secrets,
+        IReadOnlyCollection<string> forms
+    ) =>
+        secrets.FirstOrDefault(secret =>
+            new[] { secret, secret.Trim() }
+                .Where(text => text.Length > 0)
+                .Any(text => forms.Any(form => form.Contains(text, StringComparison.Ordinal)))
+        );
+
+    /// <summary>Returns the first text that a string form shows, or null.</summary>
+    internal static string? FirstShown(IEnumerable<string> texts, IEnumerable<string> forms) =>
+        texts.FirstOrDefault(text =>
+            text.Length > 0 && forms.Any(form => form.Contains(text, StringComparison.Ordinal))
+        );
 
     internal static List<string> RepeatedSentences(string message)
     {
@@ -137,7 +155,7 @@ internal static class OutcomeChecker
         object? actual,
         JsonNode want,
         IReadOnlyDictionary<string, string> values,
-        string secret
+        IReadOnlyCollection<string> secrets
     )
     {
         if (actual is not Exception error)
@@ -205,22 +223,21 @@ internal static class OutcomeChecker
 
         foreach (var name in want.At("present").Strings().Where(name => dump[name] is null))
         {
-            failures.Add($"{stepId}: {name} missing");
+            failures.Add($"{stepId}: present {name} missing");
         }
 
         foreach (var name in want.At("absent").Strings().Where(name => dump[name] is not null))
         {
-            failures.Add($"{stepId}: {name} present");
+            failures.Add($"{stepId}: absent {name} present");
         }
 
         failures.AddRange(CheckMessage(stepId, error, dump, want, values));
         if (
             want.At("secretsAbsent").Bool() == true
-            && secret.Length > 0
-            && SecretForms(error).Any(form => form.Contains(secret, StringComparison.Ordinal))
+            && LeakedSecret(secrets, SecretForms(error)) is not null
         )
         {
-            failures.Add($"{stepId}: API key appears in error forms");
+            failures.Add($"{stepId}: secretsAbsent a secret appears in error forms");
         }
 
         return failures;
@@ -248,7 +265,8 @@ internal static class OutcomeChecker
 
         foreach (var text in want.At("messageNotContains").Strings())
         {
-            if (message.Contains(Corpus.Fill(text, stepValues), StringComparison.Ordinal))
+            var forbidden = Corpus.Fill(text, stepValues);
+            if (FirstShown([forbidden], [message]) is not null)
             {
                 failures.Add($"{stepId}: message contains {JsonValue.Create(text).Compact()}");
             }
@@ -320,7 +338,12 @@ internal static class OutcomeChecker
         }
     }
 
-    private static List<string> CheckValue(string stepId, object? actual, JsonNode expected)
+    private static List<string> CheckValue(
+        string stepId,
+        object? actual,
+        JsonNode expected,
+        IReadOnlyCollection<string> secrets
+    )
     {
         var failures = Matcher.Missing(Normaliser.Value(actual), expected.At("value"), stepId);
         foreach (var name in expected.At("stringFormsOmit").Strings())
@@ -330,15 +353,19 @@ internal static class OutcomeChecker
                 actual is null ? null : Read(actual, property),
                 CultureInfo.InvariantCulture
             ) ?? string.Empty;
-            if (
-                text.Length > 0
-                && actual is not null
-                && StringForms(actual, property)
-                    .Any(form => form.Contains(text, StringComparison.Ordinal))
-            )
+            if (actual is not null && FirstShown([text], StringForms(actual, property)) is not null)
             {
-                failures.Add($"{stepId}: {name} appears in a string form");
+                failures.Add($"{stepId}: stringFormsOmit {name} appears in a string form");
             }
+        }
+
+        if (
+            expected.At("secretsAbsent").Bool() == true
+            && actual is not null
+            && LeakedSecret(secrets, SecretForms(actual)) is not null
+        )
+        {
+            failures.Add($"{stepId}: secretsAbsent a secret appears in the value's forms");
         }
 
         return failures;
@@ -366,7 +393,7 @@ internal static class OutcomeChecker
                 actual,
                 expected.At("error")!,
                 values,
-                Corpus.ApiKeyOf(scenario)
+                Corpus.SecretsOf(scenario)
             );
         }
 
@@ -394,7 +421,7 @@ internal static class OutcomeChecker
 
         if (expected.Has("value"))
         {
-            failures.AddRange(CheckValue(stepId, actual, expected));
+            failures.AddRange(CheckValue(stepId, actual, expected, Corpus.SecretsOf(scenario)));
         }
 
         return failures;

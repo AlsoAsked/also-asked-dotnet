@@ -156,7 +156,7 @@
       "aspnetcoreminimalapi": {
         "type": "Project",
         "dependencies": {
-          "AlsoAsked": "[1.0.0-beta.1, )"
+          "AlsoAsked": "[1.0.0, )"
         }
       },
       "Microsoft.Bcl.AsyncInterfaces": {

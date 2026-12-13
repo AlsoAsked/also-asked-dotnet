@@ -75,6 +75,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The README drops its pre-release notice for 1.0.0, and `mise run lint` runs `readme_check.py` without
+  `--pre-release`.
 - The conformance submodule moves to the contract-v1.3.3 tag (one added scenario, `startSearch` has no wait bound,
   which `cd91d3f` makes pass), and the runner adopts its rules: a `requires` condition
   leaves out only the passes the manifest's `conditions` give it (today the socket pass), reported as

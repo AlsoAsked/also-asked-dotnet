@@ -22,8 +22,9 @@
     <PackageTags>alsoasked;people-also-ask;api-client</PackageTags>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Package validation: both assets must expose identical APIs; the 1.0.0 baseline is added at 1.0.0. -->
+    <!-- Package validation: both assets must expose identical APIs, and the package must stay compatible with 1.0.0. -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
     <!-- Dependency advisories fail this project's restore (contract, review). -->
     <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsAsErrors>

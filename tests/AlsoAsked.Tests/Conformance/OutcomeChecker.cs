@@ -34,6 +34,10 @@ internal static class OutcomeChecker
         "secretsAbsent",
         "bodyExcerptLength",
         "argument",
+        "hasCause",
+        "serialisedKeeps",
+        "serialisedDrops",
+        "searchInputsOmit",
     };
 
     private static readonly string[] StepKeys =
@@ -231,6 +235,7 @@ internal static class OutcomeChecker
             failures.Add($"{stepId}: absent {name} present");
         }
 
+        failures.AddRange(CheckCause(stepId, error, dump, want));
         failures.AddRange(CheckMessage(stepId, error, dump, want, values));
         if (
             want.At("secretsAbsent").Bool() == true
@@ -238,6 +243,41 @@ internal static class OutcomeChecker
         )
         {
             failures.Add($"{stepId}: secretsAbsent a secret appears in error forms");
+        }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// Checks the cause and serialisation keys (CONTRACT.md, "Scenario sources"): <c>hasCause</c> against the error's
+    /// <c>InnerException</c>, the <c>errorField.cause</c> row, and <c>searchInputsOmit</c> against the JSON of the
+    /// normalised <c>searchInputs</c>. .NET errors have no serialisation round trip, so <c>serialisedKeeps</c> and
+    /// <c>serialisedDrops</c> are not checked.
+    /// </summary>
+    private static List<string> CheckCause(
+        string stepId,
+        Exception error,
+        JsonObject dump,
+        JsonNode want
+    )
+    {
+        var failures = new List<string>();
+        if (
+            want.At("hasCause").Bool() is { } hasCause
+            && hasCause != (error.InnerException is not null)
+        )
+        {
+            failures.Add(
+                $"{stepId}: hasCause {(error.InnerException is not null ? "true" : "false")} != {(hasCause ? "true" : "false")}"
+            );
+        }
+
+        var inputs = dump["searchInputs"].Compact();
+        if (FirstShown(want.At("searchInputsOmit").Strings(), [inputs]) is { } shown)
+        {
+            failures.Add(
+                $"{stepId}: searchInputsOmit {JsonValue.Create(shown).Compact()} appears in searchInputs"
+            );
         }
 
         return failures;

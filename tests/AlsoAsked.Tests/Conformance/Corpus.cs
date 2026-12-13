@@ -21,6 +21,9 @@ internal static class Corpus
     );
     private static readonly Lazy<Dictionary<string, string>> Symbols = new(LoadSymbols);
     private static readonly Lazy<IReadOnlyList<ManifestEntry>> LazyManifest = new(LoadManifest);
+    private static readonly Lazy<IReadOnlyDictionary<string, Condition>> LazyConditions = new(
+        LoadConditions
+    );
 
     internal static string Root { get; } = FindRoot();
 
@@ -117,6 +120,24 @@ internal static class Corpus
         return entries;
     }
 
+    /// <summary>
+    /// Loads the manifest's <c>conditions</c> (contract/requires.json): each <c>requires</c> with the passes it may
+    /// leave out and, where it names them, the languages that may claim it.
+    /// </summary>
+    private static IReadOnlyDictionary<string, Condition> LoadConditions() =>
+        JsonUtil
+            .ReadFile(ManifestPath)
+            .At("conditions")
+            .Items()
+            .ToDictionary(
+                item => item.At("requires").Str()!,
+                item => new Condition(
+                    item.At("passes").Strings().ToList(),
+                    item.Has("languages") ? item.At("languages").Strings().ToList() : null
+                ),
+                StringComparer.Ordinal
+            );
+
     private static Dictionary<string, string> LoadSymbols()
     {
         var names = JsonUtil.ReadFile(Path.Combine(ConformanceDir, "contract", "names.json"));
@@ -185,6 +206,44 @@ internal static class Corpus
         new[] { entry.Requires, caseEntry?.Requires }.FirstOrDefault(requirement =>
             requirement is not null && !RuntimeMeets(requirement, netFramework ?? IsNet481)
         );
+
+    /// <summary>
+    /// Returns the passes a scenario or case leaves out here, each with its reason: those the manifest's
+    /// <c>conditions</c> let an unmet <c>requires</c> leave out for this language (today only the socket pass). The
+    /// in-process pass and every negative control always run (CONTRACT.md, "Runners").
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> LeftOutPasses(
+        ManifestEntry entry,
+        ManifestCase? caseEntry,
+        bool? netFramework = null
+    )
+    {
+        var leftOut = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (entry.Tags.Contains("negative-control"))
+        {
+            return leftOut;
+        }
+
+        foreach (var requirement in new[] { entry.Requires, caseEntry?.Requires })
+        {
+            if (
+                requirement is null
+                || RuntimeMeets(requirement, netFramework ?? IsNet481)
+                || !LazyConditions.Value.TryGetValue(requirement, out var condition)
+                || !(condition.Languages?.Contains(Language) ?? true)
+            )
+            {
+                continue;
+            }
+
+            foreach (var pass in condition.Passes)
+            {
+                leftOut.TryAdd(pass, $"{requirement}: doesn't hold on this runtime");
+            }
+        }
+
+        return leftOut;
+    }
 
     private static readonly Regex Placeholder = new(
         @"\{(?<name>[A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}",

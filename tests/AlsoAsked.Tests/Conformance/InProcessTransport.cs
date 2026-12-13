@@ -306,6 +306,12 @@ internal sealed class InProcessTransport : IAttemptTransport
         foreach (var (name, wantedValue) in expected.At("headers").At("required").Entries())
         {
             headers.TryGetValue(name.ToLowerInvariant(), out var actual);
+            // A required header sent more than once fails even when its first value is right.
+            if (actual is { Count: > 1 })
+            {
+                problems.Add($"header {name} was sent {actual.Count} times");
+            }
+
             problems.AddRange(HeaderProblems(name, actual?.FirstOrDefault(), wantedValue));
         }
 

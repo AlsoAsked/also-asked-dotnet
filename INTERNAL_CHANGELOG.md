@@ -8,6 +8,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Added
 
+- The net481 workflow packs the library and runs the quickstart from the package in a .NET Framework 4.8.1 consumer
+  (`tools/packaging_test.py --framework net481`), so the `netstandard2.0` asset is installed and run as a user gets it
+  (F5 of the external review).
 - The implementation behind the stub's signatures: the client with its eight methods, retries, waiting, the history
   iterator, errors and messages from the contract's templates, source-generated System.Text.Json wire shapes with
   mappers, the webhook check (constant-time compare per target framework) with v1 body normalisation, and

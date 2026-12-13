@@ -4,7 +4,8 @@ Usage:
     python3 tools/packaging_test.py artifacts/package                    # the built .nupkg, from a local feed
     python3 tools/packaging_test.py --from-registry 1.0.0-beta.1         # the published package, from nuget.org
 
-The consumer is a throwaway console project outside the repository (net10.0, NuGet audit on, no repository props, no
+The consumer is a throwaway console project outside the repository (net10.0; with --framework net481, on Windows, a
+.NET Framework 4.8.1 one that loads the package's netstandard2.0 asset). It has NuGet audit on, no repository props, no
 lock file, no central package management, its own package folder so a cached copy never stands in for the file under
 test). Its Program.cs is examples/core/Quickstart/Program.cs. The conformance mock server runs in `example` mode on
 loopback and the consumer reaches it through ALSOASKED_BASE_URL; its output must equal examples/expected/quickstart.txt.
@@ -39,7 +40,8 @@ REGISTRY_WAIT_SECONDS = 10
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>{framework}</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <NuGetAudit>true</NuGetAudit>
@@ -214,6 +216,12 @@ def main(argv: list[str]) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("directory", nargs="?", help="the directory holding the built AlsoAsked.<version>.nupkg")
+    parser.add_argument(
+        "--framework",
+        default="net10.0",
+        choices=["net10.0", "net481"],
+        help="the consumer's target framework; net481 runs on Windows and gets the netstandard2.0 asset",
+    )
     parser.add_argument("--from-registry", metavar="VERSION", help="restore this version from nuget.org instead")
     options = parser.parse_args(argv)
     if (options.directory is None) == (options.from_registry is None):
@@ -230,11 +238,13 @@ def main(argv: list[str]) -> int:
         version = options.from_registry
     with tempfile.TemporaryDirectory(prefix="alsoasked-package-") as directory:
         work = Path(directory)
-        problems = check_tokens(nupkg, work) if nupkg is not None else []
+        problems = check_tokens(nupkg, work) if nupkg is not None and options.framework == "net10.0" else []
         consumer = work / "consumer"
         consumer.mkdir()
         (consumer / "consumer.csproj").write_text(
-            PROJECT.format(version=version, packages=(work / "packages").as_posix()), encoding="utf-8"
+            PROJECT.format(
+                version=version, packages=(work / "packages").as_posix(), framework=options.framework
+            ), encoding="utf-8"
         )
         sources = REGISTRY_SOURCE if nupkg is None else LOCAL_SOURCE.format(feed=nupkg.parent.as_posix())
         (consumer / "nuget.config").write_text(NUGET_CONFIG.format(sources=sources), encoding="utf-8")
@@ -262,7 +272,7 @@ def main(argv: list[str]) -> int:
                 ),
             )
             expected = (ROOT / "examples" / "expected" / "quickstart.txt").read_text(encoding="utf-8")
-            if completed.returncode == 0 and completed.stdout == expected:
+            if options.framework == "net10.0" and completed.returncode == 0 and completed.stdout == expected:
                 problems.extend(publish_native(consumer, url, expected))
         finally:
             if mock is not None:

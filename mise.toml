@@ -62,6 +62,16 @@ description = "Unit tests on the net10.0 build and, through AlsoAsked.Tests.NetS
 env = { CI = "true" }
 run = "dotnet test --solution AlsoAsked.slnx -c Release"
 
+[tasks.conformance]
+description = "Run the conformance scenarios in process and through the mock server on both builds, then check each results file with conformance/tools/check_results.py (the release gate's conformance job)"
+env = { CI = "true" }
+run = [
+  "rm -f artifacts/conformance-net10.0.json artifacts/conformance-netstandard2.0.json",
+  "dotnet test --project tests/AlsoAsked.Tests -c Release --filter-class AlsoAsked.Tests.Conformance.ConformanceTests",
+  "dotnet test --project tests/AlsoAsked.Tests.NetStandard -c Release --filter-class AlsoAsked.Tests.Conformance.ConformanceTests",
+  '''version="$(python3 -c "import re; print(re.search(r'<Version>([^<]+)</Version>', open('Directory.Build.props').read()).group(1))")"; contract="$(git -C conformance describe --tags --exact-match)"; for build in net10.0 netstandard2.0; do python3 conformance/tools/check_results.py "artifacts/conformance-$build.json" --language dotnet --skips conformance-skips.json --sdk-version "$version" --contract "$contract" --socket-pass || exit 1; done''',
+]
+
 [tasks.coverage]
 description = "Run both test projects with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files. It is the whole suite, so `check` and CI run it instead of `test`"
 env = { CI = "true" }

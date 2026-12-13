@@ -100,19 +100,9 @@ public sealed class CheckerVectorTests
                     wanted.Strings(),
                     [actual.At("searchInputs").Compact()]
                 ),
-                "absentFields" => Matcher.Match(
-                    actual.At("object"),
-                    new JsonObject(
-                        wanted
-                            .Strings()
-                            .Select(name => new KeyValuePair<string, JsonNode?>(
-                                name,
-                                JsonValue.Create("$absent")
-                            ))
-                    )
-                )
+                "match" => Matcher.Match(actual.At("value"), wanted)
                     ? null
-                    : "a field that must be absent holds a value",
+                    : "the value doesn't match the expectation",
                 _ => OutcomeChecker
                     .Check(
                         "s1",

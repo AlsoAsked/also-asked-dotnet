@@ -16,6 +16,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
   has the `SearchId`, and its message gains the sentence "Search {id} was created. To keep waiting for it, call
   `WaitForSearchAsync("{id}")`; don't perform it again." before the request-ID sentence. `WaitForSearchAsync` and every
   other call keep the exception type's own `Retryable`.
+- A `BaseUrl` with an empty port (`https://host:/v1.1`) now throws `ConfigurationException`, where `System.Uri` read
+  it as the scheme's default port.
 
 ## [1.0.0] - 2026-12-13
 

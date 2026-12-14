@@ -304,13 +304,17 @@ internal sealed class ClientConfig
             );
         }
 
-        if (baseUrl.Port is < 1 or > 65535)
+        if (baseUrl.Port is < 1 or > 65535 || HasEmptyPort(authority, host))
         {
             throw Failure("BaseUrl must give a port from 1 to 65535.");
         }
 
         return host;
     }
+
+    // System.Uri accepts "host:" and reports the scheme's default port, so the port is read from the text as given.
+    private static bool HasEmptyPort(string authority, string host) =>
+        authority.Substring(authority.LastIndexOf('@') + 1) == host + ":";
 
     /// <summary>Refuses a path that is empty, has an empty segment or ends in <c>v1</c>, once one trailing slash is removed.</summary>
     private static void ValidatePath(string path, string candidate)

@@ -6,6 +6,12 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ## [Unreleased]
 
+### Changed
+
+- A poll's 429 without a usable `Retry-After` now backs off by the number of 429s that poll has had in a row, so the
+  wait doubles from about a second up to 8 seconds instead of staying at about a second for the whole wait. The count
+  restarts after any other response, and a poll's 429s still don't count against `MaxRetries`.
+
 ## [1.0.0] - 2026-12-13
 
 The first stable release of the .NET SDK, built against the AlsoAsked API v1.1 and `contract-v1.3.3`. Nothing in the

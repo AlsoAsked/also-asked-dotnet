@@ -21,6 +21,9 @@ internal sealed class Exchange
 
     internal int ConflictAttempt { get; set; }
 
+    /// <summary>Gets or sets how many 429s in a row this request has had, restarting after any other response.</summary>
+    internal int RateLimitRun { get; set; }
+
     /// <summary>Gets or sets a value indicating whether any earlier attempt ended with an unknown outcome.</summary>
     internal bool SawUncertainFailure { get; set; }
 

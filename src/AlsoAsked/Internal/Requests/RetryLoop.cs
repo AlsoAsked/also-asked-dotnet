@@ -71,6 +71,7 @@ internal sealed class RetryLoop
     {
         var reply = sent.Reply!;
         var whole = sent.Kind == SentKind.Whole;
+        exchange.RateLimitRun = reply.Status == 429 ? exchange.RateLimitRun + 1 : 0;
         if (
             whole
             && await ConfirmedDeletedAsync(exchange, reply, sent.Timeout).ConfigureAwait(false)
@@ -106,6 +107,7 @@ internal sealed class RetryLoop
                 exchange.IsPoll,
                 errors.RetryAfter(reply),
                 exchange.RetryNumber + 1,
+                exchange.RateLimitRun,
                 exchange.ConflictAttempt + 1,
                 exchange.Spec.MaxRetryWait
             )

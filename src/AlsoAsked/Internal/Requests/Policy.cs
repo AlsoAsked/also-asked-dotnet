@@ -51,6 +51,7 @@ internal readonly record struct Classification(
     bool Poll,
     double? RetryAfter,
     int RetryNumber,
+    int RateLimitRun,
     int ConflictAttempt,
     double MaxRetryWait
 );
@@ -113,7 +114,7 @@ internal static class Policy
 
             Func<double, double> delay = input.RetryAfter is { } retryAfter
                 ? draw => retryAfter + (draw * Defaults.RetryAfterJitter)
-                : draw => Backoff(input.RetryNumber, draw);
+                : draw => Backoff(input.Poll ? input.RateLimitRun : input.RetryNumber, draw);
             return new PolicyAction(ActionKind.Retry, delay, RateLimited: true);
         }
 

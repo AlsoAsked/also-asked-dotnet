@@ -148,6 +148,33 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task APollsBackoffAfterA429RestartsAfterAnyOtherResponse()
+    {
+        var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
+        using var scripted = Create(
+            List(
+                Exchange("GET", Path, 429, limited),
+                Exchange("GET", Path, 429, limited),
+                Exchange("GET", Path, 500),
+                Exchange("GET", Path, 429, limited),
+                Exchange("GET", Path, 200, TestClients.SearchJson)
+            ),
+            null,
+            0
+        );
+
+        var search = await scripted.Client.WaitForSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        // Zero draws give half the backoff: 0.5 s and 1 s for the first two 429s, 0.5 s for the 500's first retry, and
+        // 0.5 s again for the 429 that follows it, whose run of 429s began anew.
+        Assert.True(search.IsComplete);
+        Assert.Equal(2500, scripted.Clock.Mono, 3);
+    }
+
+    [Fact]
     public async Task AnAttemptThatEndsTheCallDrawsNoJitter()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";

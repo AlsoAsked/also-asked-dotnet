@@ -4,7 +4,7 @@ using AlsoAsked.Internal.Errors;
 
 namespace AlsoAsked;
 
-/// <summary>No response arrived (connect failure, reset, TLS) after the retries, or a success body was cut off mid-transfer. Retryable.</summary>
+/// <summary>No response arrived (connect failure, reset, TLS) after the retries, or a success body was cut off mid-transfer. Retryable, but not from <see cref="AlsoAskedClient.PerformSearchAsync"/> once the search exists (see <see cref="AlsoAskedException.Retryable"/>).</summary>
 public class ApiConnectionException : AlsoAskedException
 {
     internal ApiConnectionException(

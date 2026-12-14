@@ -54,8 +54,27 @@ internal static class Messages
         );
     }
 
-    /// <summary>Returns the request-identifying sentence appended to an error message, beginning with a space.</summary>
-    internal static string RequestSuffix(RequestIdentity identity, DateTimeOffset now)
+    /// <summary>Returns the call that keeps waiting for a search, written the way this SDK is called.</summary>
+    internal static string WaitForSearchCall(string searchId) =>
+        $"WaitForSearchAsync(\"{searchId}\")";
+
+    /// <summary>
+    /// Returns the sentences appended to an error message, beginning with a space: for an error
+    /// <c>PerformSearchAsync</c> raises once the search exists, the search-known sentence, then the request-identifying
+    /// one.
+    /// </summary>
+    internal static string RequestSuffix(
+        RequestIdentity identity,
+        DateTimeOffset now,
+        string? createdSearchId = null
+    ) =>
+        (
+            createdSearchId is null
+                ? string.Empty
+                : $" Search {createdSearchId} was created. To keep waiting for it, call {WaitForSearchCall(createdSearchId)}; don't perform it again."
+        ) + IdentitySuffix(identity, now);
+
+    private static string IdentitySuffix(RequestIdentity identity, DateTimeOffset now)
     {
         var where = $"{identity.Method} {identity.Path}";
         if (identity.RequestIds.Count > 0)
@@ -111,18 +130,24 @@ internal static class Messages
     internal static string Connection(
         bool timedOut,
         RequestIdentity identity,
-        DateTimeOffset now
+        DateTimeOffset now,
+        string? createdSearchId = null
     ) =>
         (timedOut ? "The request timed out." : "No response from the AlsoAsked API.")
-        + RequestSuffix(identity, now);
+        + RequestSuffix(identity, now, createdSearchId);
 
     /// <summary>Builds the message of a 3xx response, or of a redirect an injected client followed.</summary>
-    internal static string Redirect(Reply reply, RequestIdentity identity, DateTimeOffset now)
+    internal static string Redirect(
+        Reply reply,
+        RequestIdentity identity,
+        DateTimeOffset now,
+        string? createdSearchId = null
+    )
     {
         if (reply.FollowedFrom is { } sentHost && reply.FollowedTo is { } finalHost)
         {
             return $"An injected HttpClient followed a redirect from {sentHost} to {finalHost}; its API key was sent to the other host. Set AllowAutoRedirect = false on its handler."
-                + RequestSuffix(identity, now);
+                + RequestSuffix(identity, now, createdSearchId);
         }
 
         var location = reply.Header("Location");
@@ -130,7 +155,7 @@ internal static class Messages
                 location is null
                     ? "The API redirected without a Location header; redirects are never followed."
                     : $"The API redirected to {location}; redirects are never followed."
-            ) + RequestSuffix(identity, now);
+            ) + RequestSuffix(identity, now, createdSearchId);
     }
 
     /// <summary>Builds the message of a wait that outlived its bound.</summary>
@@ -139,7 +164,7 @@ internal static class Messages
         RequestIdentity? identity,
         DateTimeOffset now
     ) =>
-        $"Search {searchId} is still running. Call WaitForSearchAsync(\"{searchId}\") to keep waiting; don't perform it again."
+        $"Search {searchId} is still running. Call {WaitForSearchCall(searchId)} to keep waiting; don't perform it again."
         + (identity is null ? string.Empty : RequestSuffix(identity, now));
 
     /// <summary>Builds the message of a search that is deleted.</summary>
@@ -162,7 +187,8 @@ internal static class Messages
         RequestIdentity identity,
         string? resendKey,
         DateTimeOffset now,
-        string? encoding = null
+        string? encoding = null,
+        string? createdSearchId = null
     )
     {
         var code = status.ToString(CultureInfo.InvariantCulture);
@@ -177,7 +203,7 @@ internal static class Messages
             return $"POST /search returned {code} with {problem}, after an attempt whose outcome was unknown. The search may have been created and charged. To get it without paying twice, call {PerformWithKey(resendKey)} again within {hours} hours of the first attempt, with the same terms in the same order and the same options.{RequestSuffix(identity, now)}";
         }
 
-        return $"The AlsoAsked API returned HTTP {code} with {problem}.{RequestSuffix(identity, now)}";
+        return $"The AlsoAsked API returned HTTP {code} with {problem}.{RequestSuffix(identity, now, createdSearchId)}";
     }
 
     private static string AttemptsPhrase(int attempts) =>

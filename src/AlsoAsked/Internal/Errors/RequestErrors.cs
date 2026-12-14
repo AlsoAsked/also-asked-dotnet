@@ -38,6 +38,13 @@ internal sealed class RequestErrors
             requestId
         );
 
+    /// <summary>
+    /// Returns the ID of the search an error of this exchange can't be retried for, or null: a poll of
+    /// <c>PerformSearchAsync</c> found the search created, and a second call would create and charge another.
+    /// </summary>
+    private static string? CreatedSearchId(Exchange exchange) =>
+        exchange.Spec.Search is { Poll: true, State.Performing: true } ? exchange.SearchId : null;
+
     private static RequestHistory HistoryOf(
         RequestIdentity identity,
         Exchange exchange,
@@ -113,6 +120,7 @@ internal sealed class RequestErrors
     {
         var spec = exchange.Spec;
         var identity = exchange.Identity();
+        var createdSearchId = CreatedSearchId(exchange);
         if (reply.IsRedirect)
         {
             var redirect = Unexpected(
@@ -136,13 +144,13 @@ internal sealed class RequestErrors
             body
         );
         identity = who;
-        var retryable = IsRetryable(reply, bodyType, known);
+        var retryable = createdSearchId is null && IsRetryable(reply, bodyType, known);
 
         var typedMessage = bodyType is null ? null : body.Message;
         var message =
             (typedMessage ?? UntypedMessage(shown, body, retryAfter))
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
-            + Messages.RequestSuffix(identity, now());
+            + Messages.RequestSuffix(identity, now(), createdSearchId);
         exchange.SearchState?.RememberResponse(meta, identity);
         var detail = new ApiDetail(
             Context(meta, retryAfter, exchange.SearchId, retryable, identity.LastRequestId),
@@ -168,13 +176,14 @@ internal sealed class RequestErrors
         var shown = reply.Scrubbed(Scrub);
         var identity = (detail.Identity ?? exchange.Identity()).Scrubbed(Scrub);
         var message = reply.IsRedirect
-            ? Messages.Redirect(shown, identity, now())
+            ? Messages.Redirect(shown, identity, now(), CreatedSearchId(exchange))
             : Messages.DecodeFailure(
                 reply.Status,
                 identity,
                 detail.ResendKey,
                 now(),
-                detail.Encoding
+                detail.Encoding,
+                CreatedSearchId(exchange)
             );
         return new UnexpectedResponseException(
             message,
@@ -272,12 +281,13 @@ internal sealed class RequestErrors
         var spec = exchange.Spec;
         var (meta, retryAfter) = Answer(exchange, null, spec.MetaIdempotencyKey);
         var identity = exchange.Identity().Scrubbed(Scrub);
-        var message = Messages.Connection(sent.TimedOut, identity, now());
+        var createdSearchId = CreatedSearchId(exchange);
+        var message = Messages.Connection(sent.TimedOut, identity, now(), createdSearchId);
         var context = Context(
             meta,
             retryAfter,
             exchange.SearchId,
-            retryable: true,
+            retryable: createdSearchId is null,
             requestId: identity.LastRequestId
         );
         var history = HistoryOf(identity, exchange, spec.MetaIdempotencyKey);

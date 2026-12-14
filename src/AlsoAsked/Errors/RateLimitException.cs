@@ -2,7 +2,7 @@ using AlsoAsked.Internal.Errors;
 
 namespace AlsoAsked;
 
-/// <summary>The rate limit was exceeded (429). Retryable; wait for <see cref="AlsoAskedException.RetryAfter"/>.</summary>
+/// <summary>The rate limit was exceeded (429). Retryable, but not from <see cref="AlsoAskedClient.PerformSearchAsync"/> once the search exists (see <see cref="AlsoAskedException.Retryable"/>); wait for <see cref="AlsoAskedException.RetryAfter"/>.</summary>
 public sealed class RateLimitException : ApiException
 {
     internal RateLimitException(string message, ApiDetail detail)

@@ -24,15 +24,20 @@ internal sealed class SearchState
         SearchInputs searchInputs,
         DateTimeOffset firstSentAt,
         bool asyncFirst,
-        string? searchId
+        string? searchId,
+        bool performing
     )
     {
+        Performing = performing;
         IdempotencyKey = idempotencyKey;
         SearchInputs = searchInputs;
         FirstSentAt = firstSentAt;
         AsyncFirst = asyncFirst;
         SearchId = searchId;
     }
+
+    /// <summary>Gets a value indicating whether the call is <c>PerformSearchAsync</c>, whose errors, once the search exists, can't be retried.</summary>
+    internal bool Performing { get; }
 
     /// <summary>Gets the key the POST sent; null for a wait on a search the caller already has.</summary>
     internal string? IdempotencyKey { get; }
@@ -66,12 +71,13 @@ internal sealed class SearchState
         string idempotencyKey,
         SearchInputs inputs,
         DateTimeOffset firstSentAt,
-        bool asyncFirst
-    ) => new(idempotencyKey, inputs, firstSentAt, asyncFirst, null);
+        bool asyncFirst,
+        bool performing
+    ) => new(idempotencyKey, inputs, firstSentAt, asyncFirst, null, performing);
 
     /// <summary>Returns the state of a call that only waits for a search that exists.</summary>
     internal static SearchState Resume(string searchId, DateTimeOffset firstSentAt) =>
-        new(null, new SearchInputs([], new SearchOptions()), firstSentAt, false, searchId);
+        new(null, new SearchInputs([], new SearchOptions()), firstSentAt, false, searchId, false);
 
     internal void MarkAmbiguous() => Ambiguous = true;
 

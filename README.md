@@ -274,7 +274,9 @@ has its own types with those names.
 
 The SDK already retries connection failures, 5xx responses and short rate-limit waits, twice by default. The rate limit
 is 200 requests per rolling 5 minutes, per API key and per IP address. Every exception has `Retryable` and, for
-support, `RequestId`.
+support, `RequestId`. When a poll fails inside `PerformSearchAsync`, the search already exists: the exception has its
+`SearchId`, `Retryable` is `false` whatever the type, and the message says to call `WaitForSearchAsync(e.SearchId)`
+and not to perform the search again.
 
 ## Retrying without paying twice
 

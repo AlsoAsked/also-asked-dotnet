@@ -11,6 +11,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 - A poll's 429 without a usable `Retry-After` now backs off by the number of 429s that poll has had in a row, so the
   wait doubles from about a second up to 8 seconds instead of staying at about a second for the whole wait. The count
   restarts after any other response, and a poll's 429s still don't count against `MaxRetries`.
+- `PerformSearchAsync` now throws an exception with `Retryable` set to `false` when a poll fails after the search was
+  created, whatever its type, because performing the search again would create and charge a second one. The exception
+  has the `SearchId`, and its message gains the sentence "Search {id} was created. To keep waiting for it, call
+  `WaitForSearchAsync("{id}")`; don't perform it again." before the request-ID sentence. `WaitForSearchAsync` and every
+  other call keep the exception type's own `Retryable`.
 
 ## [1.0.0] - 2026-12-13
 

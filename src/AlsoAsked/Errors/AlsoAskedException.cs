@@ -25,7 +25,13 @@ public class AlsoAskedException : Exception
         scrubber = context?.Scrubber;
     }
 
-    /// <summary>Gets whether sending this exact call again is safe.</summary>
+    /// <summary>
+    /// Gets whether sending this exact call again is safe. It is <see langword="false"/> on every exception
+    /// <see cref="AlsoAskedClient.PerformSearchAsync"/> throws once the search exists (a poll failed after the POST
+    /// succeeded), whatever its type, because a second call creates and charges another search: call
+    /// <see cref="AlsoAskedClient.WaitForSearchAsync"/> with <see cref="SearchId"/> instead. The exceptions of
+    /// <see cref="AlsoAskedClient.WaitForSearchAsync"/> and of every other call keep their type's own value.
+    /// </summary>
     public bool Retryable { get; }
 
     /// <summary>Gets the last <c>X-Request-Id</c> that had a value, for support, or <see langword="null"/>.</summary>

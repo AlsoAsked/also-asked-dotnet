@@ -335,6 +335,12 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
     /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
     /// </para>
+    /// <para>
+    /// When a poll fails after the search was created, the call throws the poll's exception with
+    /// <see cref="AlsoAskedException.SearchId"/> set, <see cref="AlsoAskedException.Retryable"/> <see langword="false"/>
+    /// whatever its type, and a message that says so. Call <see cref="WaitForSearchAsync"/> with that ID to keep
+    /// waiting; don't perform the search again, which would create and charge a second one.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -694,7 +700,8 @@ public sealed class AlsoAskedClient : IDisposable
             key,
             SearchFlow.InputsOf(values, copy),
             seams.Now(),
-            !wait || values.Count > 1
+            !wait || values.Count > 1,
+            wait
         );
         var bound = new Bound(waitLimit ?? config.WaitTimeout, seams.Monotonic);
         var outcome = await loop.RequestAsync(

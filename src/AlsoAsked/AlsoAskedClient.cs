@@ -338,7 +338,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// <para>
     /// When a poll fails after the search was created, the call throws the poll's exception with
     /// <see cref="AlsoAskedException.SearchId"/> set, <see cref="AlsoAskedException.Retryable"/> <see langword="false"/>
-    /// whatever its type, and a message that says so. Call <see cref="WaitForSearchAsync"/> with that ID to keep
+    /// whatever its type, and a message that says so (except on <see cref="NotFoundException"/>, whose search is gone).
+    /// Call <see cref="WaitForSearchAsync"/> with that ID to keep
     /// waiting; don't perform the search again, which would create and charge a second one.
     /// </para>
     /// </remarks>

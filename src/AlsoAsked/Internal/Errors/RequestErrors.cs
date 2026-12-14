@@ -150,7 +150,15 @@ internal sealed class RequestErrors
         var message =
             (typedMessage ?? UntypedMessage(shown, body, retryAfter))
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
-            + Messages.RequestSuffix(identity, now(), createdSearchId);
+            + Messages.RequestSuffix(
+                identity,
+                now(),
+                // A search that is gone from the history can't be waited for.
+                known?.Wire == "not_found"
+                && reply.Status != 429
+                    ? null
+                    : createdSearchId
+            );
         exchange.SearchState?.RememberResponse(meta, identity);
         var detail = new ApiDetail(
             Context(meta, retryAfter, exchange.SearchId, retryable, identity.LastRequestId),

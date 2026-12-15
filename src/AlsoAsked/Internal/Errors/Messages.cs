@@ -93,7 +93,12 @@ internal static class Messages
             return $" No request ID; last response at {Rfc3339(responseAt)}, {where}.";
         }
 
-        return $" No response; last attempt sent at {Rfc3339(identity.LastAttemptAt ?? now)}, {where}.";
+        if (identity.LastAttemptAt is { } attemptAt)
+        {
+            return $" No response; last attempt sent at {Rfc3339(attemptAt)}, {where}.";
+        }
+
+        return $" No request was sent, {where}.";
     }
 
     /// <summary>Builds the outcome-unknown message with the safe-resend instruction.</summary>

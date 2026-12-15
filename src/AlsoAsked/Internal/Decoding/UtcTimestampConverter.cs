@@ -41,17 +41,7 @@ internal sealed class UtcTimestampConverter : JsonConverter<DateTimeOffset?>
         Utf8JsonWriter writer,
         DateTimeOffset? value,
         JsonSerializerOptions options
-    )
-    {
-        if (value is { } time)
-        {
-            writer.WriteStringValue(time);
-        }
-        else
-        {
-            writer.WriteNullValue();
-        }
-    }
+    ) => throw new NotSupportedException("The SDK only reads timestamps.");
 
     /// <summary>Returns the UTC time an RFC 3339 date-time names, or null when the text isn't one.</summary>
     internal static DateTimeOffset? Parse(string text)

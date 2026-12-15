@@ -144,6 +144,21 @@ public sealed class InactivityStreamTests
         Assert.False(stream.CanWrite);
     }
 
+    [Fact]
+    public void TheUnsupportedStreamMembersThrowAndFlushDoesNothing()
+    {
+        using var inner = new ScriptedStream(_ => Task.FromResult(0));
+        using var stream = Wrap(inner, 30_000);
+
+        Assert.Throws<NotSupportedException>(() => _ = stream.Length);
+        Assert.Throws<NotSupportedException>(() => _ = stream.Position);
+        Assert.Throws<NotSupportedException>(() => stream.Position = 0);
+        Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+        Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+        Assert.Throws<NotSupportedException>(() => stream.Write(new byte[1], 0, 1));
+        stream.Flush();
+    }
+
     /// <summary>A stream whose reads are whatever the test says, and which never looks at the token itself.</summary>
     private sealed class ScriptedStream : Stream
     {

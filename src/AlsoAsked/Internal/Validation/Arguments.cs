@@ -82,7 +82,7 @@ internal static class Arguments
             copy.Add(term);
         }
 
-        return copy;
+        return copy.AsReadOnly();
     }
 
     private static bool HasUnpairedSurrogate(string text)

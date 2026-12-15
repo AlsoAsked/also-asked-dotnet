@@ -22,6 +22,15 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Fixed
 
+- `StartSearchAsync` now throws `SearchOutcomeUnknownException` with the conflict message when a 409 conflict sleep
+  returns late past its 15-second budget, instead of sending another POST that could return a search after the budget.
+  `PerformSearchAsync` also keeps the conflict message when a 409 sleep returns late past `waitTimeout`.
+- A call that ends before sending any request now ends its error message with "No request was sent, POST /search."
+  instead of a sentence about a last attempt, so `PerformSearchAsync` with a `waitTimeout` of zero reports it.
+- `SearchInputs.Terms` is read-only: casting it to `IList<string>` and changing it throws `NotSupportedException`, so
+  the terms recorded on `SearchOutcomeUnknownException` no longer change.
+- `IterateSearchesAsync` now throws `ConfigurationException` at once when called on a disposed client, before
+  returning the enumerable; disposing during iteration still stops at the next page.
 - An error now records a Cloudflare JSON error body's `ray_id` as a Ray ID when the response has no usable `CF-Ray`
   header, including redirects and every attempt of a retried request. `RayIds` lists one per attempt in order;
   `RayId` and the message use the last. A 2xx body's `ray_id` is ignored, and an empty, comma-joined or non-string

@@ -143,9 +143,10 @@ internal sealed class RetryLoop
             bounds.Add(search?.ConflictBound);
         }
 
-        var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
-        await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
-        if (cut)
+        // An attempt that a cancel or a bound that already passed ends draws no jitter and doesn't sleep; a sleep that
+        // starts draws even when a bound or a cancel then cuts it (CONTRACT.md, "Jitter").
+        spec.CancellationToken.ThrowIfCancellationRequested();
+        if (EndedBeforeSleep(bounds))
         {
             if (action.Conflict)
             {
@@ -154,6 +155,36 @@ internal sealed class RetryLoop
 
             throw errors.Deadline(exchange, reply);
         }
+
+        var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
+        await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
+        var pastBound =
+            action.Conflict
+            && (search?.ConflictBound?.Expired() == true || spec.WaitBound?.Expired() == true);
+        if (!cut && !pastBound)
+        {
+            return;
+        }
+
+        if (action.Conflict)
+        {
+            search?.State.ExhaustConflictBudget();
+        }
+
+        throw errors.Deadline(exchange, reply);
+    }
+
+    private static bool EndedBeforeSleep(IReadOnlyList<Bound?> bounds)
+    {
+        foreach (var bound in bounds)
+        {
+            if (bound?.Expired() == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task RetryConnectionAsync(Exchange exchange, Sent sent)

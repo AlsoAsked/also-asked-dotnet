@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Tests.Conformance;
@@ -65,7 +66,8 @@ internal sealed class ScriptedClient : IDisposable
         int status,
         string? json = null,
         string headers = "",
-        string? fault = null
+        string? fault = null,
+        double? delayHeaders = null
     ) =>
         "{\"id\":\"x\",\"request\":{\"method\":\""
         + method
@@ -78,6 +80,11 @@ internal sealed class ScriptedClient : IDisposable
         + "]"
         + (json is null ? string.Empty : ",\"body\":{\"json\":" + json + "}")
         + (fault is null ? string.Empty : ",\"fault\":\"" + fault + "\"")
+        + (
+            delayHeaders is null
+                ? string.Empty
+                : ",\"delayHeaders\":" + delayHeaders.Value.ToString(CultureInfo.InvariantCulture)
+        )
         + "}}";
 
     internal static string List(params string[] exchanges) =>

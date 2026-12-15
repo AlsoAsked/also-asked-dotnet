@@ -203,4 +203,21 @@ public sealed class ServerTextTests
         Assert.Equal("GET, [redacted]", Assert.IsType<MethodNotAllowedException>(notAllowed).Allow);
         Assert.Equal("[redacted]", Assert.IsType<ApiException>(typed).ErrorType);
     }
+
+    [Fact]
+    public async Task ACloudflareBodyWithAStringErrorCodeNamesIt()
+    {
+        var error = await FailWithAsync(
+            TestClients.Json(
+                HttpStatusCode.InternalServerError,
+                """{"status":500,"error_code":"1033"}"""
+            )
+        );
+
+        Assert.Contains(
+            "Cloudflare returned error 1033 (500).",
+            error.Message,
+            StringComparison.Ordinal
+        );
+    }
 }

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using AlsoAsked.Internal.Http;
 using AlsoAsked.Tests.Support;
 using Xunit;
 
@@ -166,5 +167,62 @@ public sealed class ClientBehaviourTests
         var meta = await client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
 
         Assert.False(meta.Replayed);
+    }
+
+    [Fact]
+    public async Task AContentStreamThatFailsDisposesTheResponseAndRethrows()
+    {
+        var content = new ThrowingContent();
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+        });
+        using var http = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        var transport = new HttpClientTransport(http);
+        var request = new TransportRequest(
+            HttpMethod.Get,
+            new Uri(TestClients.BaseUrl + "/account"),
+            [],
+            null
+        );
+
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            transport.SendAsync(request, 30_000, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("content stream", error.Message, StringComparison.Ordinal);
+        Assert.True(content.Disposed);
+    }
+
+    private sealed class ThrowingContent : HttpContent
+    {
+        internal bool Disposed { get; private set; }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            Task.CompletedTask;
+
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            Task.FromException<Stream>(new IOException("The content stream could not be read."));
+
+#if !ALSOASKED_NET481
+        protected override Task<Stream> CreateContentReadStreamAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromException<Stream>(new IOException("The content stream could not be read."));
+#endif
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
     }
 }

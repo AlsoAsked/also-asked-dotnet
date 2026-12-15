@@ -40,6 +40,20 @@ public sealed class ModelFieldTests
         Assert.NotEqual(new Coordinates(51.5072, -0.1276), new Coordinates(51.5072, 0.1276));
     }
 
+    [Fact]
+    public void CoordinatesWithNullOrAnotherTypeAreNotEqual()
+    {
+        var coordinates = new Coordinates(51.5072, -0.1276);
+        object?[] others = [null, "51.5072,-0.1276"];
+
+        foreach (var other in others)
+        {
+            Assert.False(coordinates.Equals(other));
+        }
+
+        Assert.Equal(coordinates.GetHashCode(), new Coordinates(51.5072, -0.1276).GetHashCode());
+    }
+
     public static TheoryData<string> ModelNames() => [.. Models.Select(model => model.Model)];
 
     [Theory]

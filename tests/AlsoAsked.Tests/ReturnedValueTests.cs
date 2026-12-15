@@ -75,6 +75,46 @@ public sealed class ReturnedValueTests
         Assert.Equal(2, error.SearchInputs.Options.Depth);
     }
 
+    [Fact]
+    public async Task TheTermsOfAnUnknownOutcomeCantBeCastAndChanged()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TimeSpan.FromMilliseconds(100),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.False(error.SearchInputs.Terms is System.Collections.Generic.List<string>);
+        Assert.Throws<NotSupportedException>(() =>
+            ((System.Collections.Generic.IList<string>)error.SearchInputs.Terms).Add("changed")
+        );
+        Assert.Equal(["broad beans"], error.SearchInputs.Terms);
+    }
+
+    [Fact]
+    public async Task ANullTermIsRejectedAndNothingIsSent()
+    {
+        var handler = new StubHandler(_ =>
+            TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
+        );
+        using var client = TestClients.Create(handler);
+
+        var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
+            client.StartSearchAsync(
+                ["a", null!],
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal("terms", error.Argument);
+        Assert.Empty(handler.Requests);
+    }
+
     // Built at run time: an attribute argument can't carry a lone surrogate.
     public static TheoryData<string> UnpairedSurrogateTerms() =>
         [

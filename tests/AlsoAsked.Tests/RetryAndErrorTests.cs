@@ -3,7 +3,12 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using AlsoAsked.Internal.Configuration;
+using AlsoAsked.Internal.Decoding;
+using AlsoAsked.Internal.Http;
 using AlsoAsked.Tests.Conformance;
 using AlsoAsked.Tests.Support;
 using Xunit;
@@ -181,6 +186,12 @@ public sealed class RetryAndErrorTests
 
         Assert.Equal(0, error.Attempts);
         Assert.Empty(scripted.Transport.Log);
+        Assert.Contains(
+            "No request was sent, POST /search.",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain("last attempt sent", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -294,6 +305,146 @@ public sealed class RetryAndErrorTests
 
         // The second 429 ended the first call without a draw, so the second call's backoff takes the 0 draw: 0.5 s.
         Assert.Equal(500, scripted.Clock.Mono - before, 3);
+    }
+
+    [Fact]
+    public async Task AResponseAfterItsBoundEndedDrawsNoJitter()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 409, conflict, delayHeaders: 16),
+                Exchange(
+                    "GET",
+                    "/account",
+                    500,
+                    """{"status":"internal_server","message":"oops"}"""
+                ),
+                Exchange("GET", "/account", 200, """{"id":"acc_1"}""")
+            ),
+            options => options.MaxRetries = 1,
+            0,
+            0.5
+        );
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+        await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(
+            "another request is still using the idempotency key",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        // The late 409 ended the call without a draw, so the next call's backoff takes the first draw (0): 0.5 s.
+        Assert.Equal([500d], scripted.Clock.Sleeps);
+        Assert.Equal(16_500, scripted.Clock.Mono, 3);
+    }
+
+    [Fact]
+    public async Task ACancellationWhenTheResponseArrivesDrawsNoJitter()
+    {
+        using var source = new CancellationTokenSource();
+        var draws = 0;
+        var sleeps = 0;
+        var seams = new Seams
+        {
+            Random = () =>
+            {
+                draws++;
+                return 0;
+            },
+            Sleep = (_, _) =>
+            {
+                sleeps++;
+                return Task.CompletedTask;
+            },
+            Transport = new ResponseCancellingTransport(source),
+        };
+        var options = new AlsoAskedClientOptions
+        {
+            BaseUrl = new Uri("http://127.0.0.1" + BasePath),
+            Environment = ApiEnvironment.Sandbox,
+            MaxRetries = 1,
+        };
+        using var client = new AlsoAskedClient(ApiKey, options, seams);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.GetSearchAsync(SearchId, source.Token)
+        );
+
+        Assert.Equal(0, draws);
+        Assert.Equal(0, sleeps);
+    }
+
+    [Fact]
+    public async Task ALateConflictSleepPastTheStartSearchBudgetEndsTheCallWithoutAnotherPost()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(
+            List(Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"14\"]")),
+            null,
+            0.999
+        );
+        scripted.Clock.SleepOverrun = 5;
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(1, error.Attempts);
+        Assert.Equal(Key, error.IdempotencyKey);
+        Assert.Equal(TimeSpan.FromSeconds(14), error.RetryAfter);
+        Assert.Single(scripted.Transport.Log);
+        Assert.Contains(
+            "another request is still using the idempotency key",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("6 minutes", error.Message, StringComparison.Ordinal);
+        Assert.Equal(15_004, scripted.Clock.Mono, 3);
+    }
+
+    [Fact]
+    public async Task ALateConflictSleepPastTheWaitTimeoutKeepsTheConflictMessage()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(
+            List(Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"14\"]")),
+            null,
+            0
+        );
+        scripted.Clock.SleepOverrun = 5;
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TimeSpan.FromMilliseconds(14_002),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(1, error.Attempts);
+        Assert.Equal(Key, error.IdempotencyKey);
+        Assert.Equal(TimeSpan.FromSeconds(14), error.RetryAfter);
+        Assert.Single(scripted.Transport.Log);
+        Assert.Contains(
+            "another request is still using the idempotency key",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("6 minutes", error.Message, StringComparison.Ordinal);
+        Assert.Equal(14_005, scripted.Clock.Mono, 3);
     }
 
     [Fact]
@@ -417,6 +568,21 @@ public sealed class RetryAndErrorTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(0), search.CreatedAt);
         Assert.Null(search.CachedAt);
         Assert.Equal(2026, search.UpdatedAt.Year);
+    }
+
+    [Fact]
+    public void WritingATimestampThroughTheConverterIsNotSupported()
+    {
+        using var stream = new MemoryStream();
+        using var writer = new Utf8JsonWriter(stream);
+
+        Assert.Throws<NotSupportedException>(() =>
+            new UtcTimestampConverter().Write(
+                writer,
+                DateTimeOffset.FromUnixTimeSeconds(0),
+                new JsonSerializerOptions()
+            )
+        );
     }
 
     [Theory]
@@ -647,6 +813,21 @@ public sealed class RetryAndErrorTests
 
         Assert.Equal(3, error.Page);
         Assert.Contains("RetryLoop", error.StackTrace, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IteratingADisposedClientThrowsBeforeReturningTheEnumerable()
+    {
+        using var scripted = Create(List());
+        scripted.Client.Dispose();
+
+        Assert.Throws<ConfigurationException>(() =>
+        {
+            scripted.Client.IterateSearchesAsync(
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+        });
+        Assert.Empty(scripted.Transport.Log);
     }
 
     [Fact]
@@ -990,5 +1171,55 @@ public sealed class RetryAndErrorTests
 
         public override void Write(byte[] buffer, int offset, int count) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class ResponseCancellingTransport : IAttemptTransport
+    {
+        private readonly CancellationTokenSource source;
+
+        internal ResponseCancellingTransport(CancellationTokenSource source) =>
+            this.source = source;
+
+        public Task<TransportResponse> SendAsync(
+            TransportRequest request,
+            double timeToHeaders,
+            CancellationToken cancellationToken
+        ) =>
+            Task.FromResult(
+                new TransportResponse(
+                    500,
+                    [new("Content-Type", "application/json")],
+                    new CancellingStream(
+                        Encoding.UTF8.GetBytes("""{"status":"internal_server","message":"oops"}"""),
+                        source
+                    ),
+                    null,
+                    null
+                )
+            );
+    }
+
+    private sealed class CancellingStream : MemoryStream
+    {
+        private readonly CancellationTokenSource source;
+
+        internal CancellingStream(byte[] body, CancellationTokenSource source)
+            : base(body) => this.source = source;
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        )
+        {
+            var read = base.Read(buffer, offset, count);
+            if (read == 0)
+            {
+                source.Cancel();
+            }
+
+            return Task.FromResult(read);
+        }
     }
 }

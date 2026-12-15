@@ -554,7 +554,15 @@ public sealed class AlsoAskedClient : IDisposable
         int? page = null,
         int? count = null,
         CancellationToken cancellationToken = default
-    ) => WalkSearchesAsync(page ?? 1, count ?? Defaults.IterateSearchesCount, cancellationToken);
+    )
+    {
+        ThrowIfClosed();
+        return WalkSearchesAsync(
+            page ?? 1,
+            count ?? Defaults.IterateSearchesCount,
+            cancellationToken
+        );
+    }
 
     /// <summary>
     /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store

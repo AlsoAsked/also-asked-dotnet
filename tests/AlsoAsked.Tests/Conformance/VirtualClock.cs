@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -9,7 +10,9 @@ namespace AlsoAsked.Tests.Conformance;
 /// <summary>A virtual wall clock, monotonic clock, sleep and timers for one scenario, in milliseconds.</summary>
 internal sealed class VirtualClock
 {
+    private const double BoundTolerance = 1e-6;
     private readonly List<Timer> timers = [];
+    private readonly List<double> boundEnds = [];
     private int nextId = 1;
 
     internal VirtualClock(
@@ -35,6 +38,21 @@ internal sealed class VirtualClock
     internal double SleepOverrun { get; set; }
 
     internal List<double> Sleeps { get; } = [];
+
+    /// <summary>Records where the wait and deadline bounds of the calls about to start end.</summary>
+    internal void WatchBounds(IEnumerable<JsonNode?> calls)
+    {
+        foreach (var call in calls)
+        {
+            foreach (var name in new[] { "waitTimeout", "deadline" })
+            {
+                if (call.At("args").At(name).At("seconds").Num() is { } seconds)
+                {
+                    boundEnds.Add(Mono + (seconds * 1000));
+                }
+            }
+        }
+    }
 
     internal DateTimeOffset WallTime =>
         new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(
@@ -79,7 +97,8 @@ internal sealed class VirtualClock
     {
         var wait = Math.Max(0, ms);
         Sleeps.Add(wait);
-        Advance(wait > 0 ? wait + SleepOverrun : wait, token);
+        var endsAtBound = boundEnds.Any(end => Math.Abs(Mono + wait - end) < BoundTolerance);
+        Advance(wait > 0 && !endsAtBound ? wait + SleepOverrun : wait, token);
         return token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;
     }
 

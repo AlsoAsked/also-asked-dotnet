@@ -334,6 +334,12 @@ public sealed class ConformanceTests
         var vector = Corpus.LoadVector(parts[0]);
         var outcome = await VectorRunner.RunAsync(vector, parts[1]);
         var expected = vector.At("expect")!;
+        var unknown = expected
+            .Entries()
+            .Select(pair => pair.Key)
+            .Where(name => name is not ("event" or "error"))
+            .ToList();
+        Assert.True(unknown.Count == 0, $"{key}: unknown expectation {string.Join(", ", unknown)}");
         if (expected.Has("event"))
         {
             var value = outcome.Value;
@@ -343,39 +349,39 @@ public sealed class ConformanceTests
         }
 
         var error = Assert.IsAssignableFrom<Exception>(outcome.Value);
-        var dump = Normaliser.Error(error);
         var wanted = expected.At("error")!;
-        Assert.Equal(wanted.At("class").Str(), dump["class"].Str());
-        if (wanted.Has("reason"))
-        {
-            Assert.Equal(wanted.At("reason").Str(), dump["reason"].Str());
-        }
-
-        if (wanted.Has("retryable"))
-        {
-            Assert.True(
-                Matcher.Match(dump["retryable"], wanted.At("retryable")),
-                $"{key}: retryable {dump["retryable"].Compact()}"
-            );
-        }
-
+        var signingKey = VectorRunner.Key(vector);
+        string[] secrets = signingKey.Trim().Length > 0 ? [signingKey] : [];
+        var failures = OutcomeChecker.CheckError(
+            key,
+            error,
+            wanted,
+            new Dictionary<string, string>(),
+            secrets
+        );
         if (vector.At("reads").At("maxChunksRead").Num() is { } maxChunks)
         {
-            Assert.True(
-                outcome.ChunksRead <= maxChunks,
-                $"{key}: read {outcome.ChunksRead} chunks, over {maxChunks}"
-            );
+            if (outcome.ChunksRead > maxChunks)
+            {
+                failures.Add($"{key}: read {outcome.ChunksRead} chunks, over {maxChunks}");
+            }
         }
 
-        Assert.False(outcome.SynchronousRead, $"{key}: the body was read synchronously");
-        var signingKey = vector.At("signingKey").Str() ?? string.Empty;
-        if (signingKey.Trim().Length > 0)
+        if (outcome.SynchronousRead)
         {
-            Assert.DoesNotContain(OutcomeChecker.SecretForms(error), form =>
-                form.Contains(signingKey, StringComparison.Ordinal)
-            );
-            Assert.DoesNotContain(signingKey, dump.ToJsonString(), StringComparison.Ordinal);
+            failures.Add($"{key}: the body was read synchronously");
         }
+
+        if (
+            secrets.Length > 0
+            && wanted.At("secretsAbsent").Bool() != true
+            && OutcomeChecker.LeakedSecret(secrets, OutcomeChecker.SecretForms(error)) is not null
+        )
+        {
+            failures.Add($"{key}: the signing key appears in the error's forms");
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     [Fact]

@@ -30,6 +30,7 @@ internal static class ScenarioRunner
         "elapsed",
         "construct",
         "distinctIdempotencyKeys",
+        "distinctSteps",
         "proxySawConnect",
         "realTime",
     ];
@@ -59,6 +60,7 @@ internal static class ScenarioRunner
         }
 
         using var injected = setup.Socket ? ClientFactory.InjectedClient(scenario) : null;
+        var outcomes = new Dictionary<string, object?>(StringComparer.Ordinal);
         InProcessTransport? fake = null;
         if (!setup.Socket)
         {
@@ -67,7 +69,9 @@ internal static class ScenarioRunner
                 setup.Clock,
                 BasePathOf(setup.BaseUrl),
                 Corpus.ApiKeyOf(scenario),
-                setup.Seams
+                setup.Seams,
+                outcomes,
+                setup.Placeholders
             );
             setup.Seams.Transport =
                 scenario.At("client").At("options").At("httpClient").Str() == "marker-header"
@@ -81,7 +85,7 @@ internal static class ScenarioRunner
         }
 
         using var client = ClientFactory.Build(scenario, setup.Placeholders, setup.Seams, injected);
-        var played = await PlayStepsAsync(setup, client).ConfigureAwait(false);
+        var played = await PlayStepsAsync(setup, client, outcomes).ConfigureAwait(false);
         var failures = new List<string>(constructProblems);
         failures.AddRange(setup.KeySeam.Failures());
         failures.AddRange(CheckPlayed(setup, played, fake));
@@ -307,10 +311,13 @@ internal static class ScenarioRunner
         };
 
     /// <summary>Runs the scenario's steps, one after the other, with the parallel calls of a step started together.</summary>
-    private static async Task<Played> PlayStepsAsync(Setup setup, AlsoAskedClient client)
+    private static async Task<Played> PlayStepsAsync(
+        Setup setup,
+        AlsoAskedClient client,
+        Dictionary<string, object?> outcomes
+    )
     {
         var clock = setup.Clock;
-        var steps = new Dictionary<string, object?>(StringComparer.Ordinal);
         var all = setup.Scenario.At("steps").Items().ToList();
         var cancels = all.Where(step => step.Has("cancel")).ToList();
         var sources = new Dictionary<string, CancellationTokenSource>(StringComparer.Ordinal);
@@ -349,6 +356,7 @@ internal static class ScenarioRunner
                 clock.At((cancel.At("at").Num() ?? 0) * 1000, source.Cancel);
             }
 
+            clock.WatchBounds(calls);
             var settled = await Task.WhenAll(
                     calls.Select(async call =>
                     {
@@ -363,11 +371,15 @@ internal static class ScenarioRunner
                                         call.At("call").Str()!,
                                         call.At("args"),
                                         client,
-                                        steps,
+                                        outcomes,
                                         token
                                     )
                                     .ConfigureAwait(false)
                             );
+                        }
+                        catch (BindingException)
+                        {
+                            throw;
                         }
                         catch (Exception error)
                         {
@@ -378,12 +390,12 @@ internal static class ScenarioRunner
                 .ConfigureAwait(false);
             foreach (var (id, value) in settled)
             {
-                steps[id] = value;
+                outcomes[id] = value;
             }
         }
 
         return new Played(
-            steps,
+            outcomes,
             sources,
             problems,
             (clock.Mono - startMono) / 1000,
@@ -421,6 +433,12 @@ internal static class ScenarioRunner
                     $"Idempotency-Key values of {string.Join(", ", distinct)} must all differ"
                 );
             }
+        }
+
+        var distinctSteps = expected.At("distinctSteps").Strings().ToList();
+        if (distinctSteps.Count > 0)
+        {
+            failures.AddRange(OutcomeChecker.CheckDistinctSteps(distinctSteps, played.Steps));
         }
 
         foreach (var (stepId, outcome) in expected.At("steps").Entries())

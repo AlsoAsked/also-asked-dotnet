@@ -36,7 +36,11 @@ internal static class StepCaller
             case JsonArray array:
                 return array.Select(item => Resolve(item, steps)).ToList();
             case JsonObject obj when obj.ContainsKey("$ref"):
-                return Reference(obj["$ref"].Str()!, steps);
+                return Reference(
+                    obj["$ref"].Str()
+                        ?? throw new BindingException("binding $ref must be a string"),
+                    steps
+                );
             case JsonObject obj when obj.ContainsKey("$number"):
                 return obj["$number"].Str() switch
                 {
@@ -74,20 +78,98 @@ internal static class StepCaller
             : double.Parse(token, CultureInfo.InvariantCulture);
     }
 
-    private static object? Reference(string reference, IReadOnlyDictionary<string, object?> steps)
+    internal static object? Reference(string reference, IReadOnlyDictionary<string, object?> steps)
     {
         var parts = reference.Split('.');
-        var current = steps[parts[0]];
-        foreach (var part in parts.Skip(1).Where(part => part != "error"))
+        if (parts.Length < 2 || parts[0].Length == 0)
         {
-            var name = char.ToUpperInvariant(part[0]) + part.Substring(1);
-            current = current
-                ?.GetType()
-                .GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
-                ?.GetValue(current);
+            throw new BindingException($"binding {reference}: unsupported reference");
+        }
+
+        if (!steps.TryGetValue(parts[0], out var outcome))
+        {
+            throw new BindingException($"binding {reference}: no step {parts[0]}");
+        }
+
+        object? current;
+        switch (parts[1])
+        {
+            case "error":
+                current =
+                    outcome is Exception
+                        ? outcome
+                        : throw new BindingException(
+                            $"binding {reference}: step {parts[0]} produced no error"
+                        );
+                break;
+            case "value":
+                current =
+                    outcome is Exception
+                        ? throw new BindingException(
+                            $"binding {reference}: step {parts[0]} produced an error, not a value"
+                        )
+                        : outcome;
+                break;
+            case "meta":
+                current =
+                    outcome is Exception
+                        ? throw new BindingException(
+                            $"binding {reference}: step {parts[0]} produced no value meta"
+                        )
+                    : outcome is ResponseMeta ? outcome
+                    : Property(
+                        outcome
+                            ?? throw new BindingException(
+                                $"binding {reference}: step {parts[0]} is null"
+                            ),
+                        reference,
+                        "Meta"
+                    );
+                break;
+            default:
+                throw new BindingException(
+                    $"binding {reference}: unsupported reference path {parts[1]}"
+                );
+        }
+
+        if (current is null)
+        {
+            throw new BindingException(
+                $"binding {reference}: {string.Join(".", parts.Take(2))} is null"
+            );
+        }
+
+        for (var index = 2; index < parts.Length; index++)
+        {
+            current = Property(current, reference, parts[index]);
+            if (current is null)
+            {
+                throw new BindingException($"binding {reference}: {parts[index]} is null");
+            }
         }
 
         return current;
+    }
+
+    private static object? Property(object target, string reference, string part)
+    {
+        if (part.Length == 0)
+        {
+            throw new BindingException($"binding {reference}: empty property path");
+        }
+
+        var name = char.ToUpperInvariant(part[0]) + part.Substring(1);
+        var property = target
+            .GetType()
+            .GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+        if (property is null)
+        {
+            throw new BindingException(
+                $"binding {reference}: {target.GetType().Name} has no {name}"
+            );
+        }
+
+        return property.GetValue(target);
     }
 
     private static void Expect(IDictionary<string, object?> args, params string[] allowed)
@@ -250,9 +332,9 @@ internal static class StepCaller
             case "helper.signWebhookForTesting":
                 Expect(args, "vector");
                 var signed = Corpus.LoadVector(Text(args, "vector")!);
-                var timestamp = signed.At("signedWith").At("timestamp").Num()
-                    ?? signed.At("now").Num()
-                    ?? 0;
+                var timestamp = signed.At("signedWith").Has("signedTimestamp")
+                    ? VectorTimestamp(signed.At("signedWith").At("signedTimestamp"))
+                    : signed.At("now").Num() ?? 0;
                 return WebhookSigner.SignWebhookForTesting(
                     VectorRunner.Body(signed),
                     VectorRunner.Key(signed),
@@ -261,5 +343,28 @@ internal static class StepCaller
             default:
                 throw new InvalidOperationException($"unknown call {call}");
         }
+    }
+
+    private static double VectorTimestamp(JsonNode? value)
+    {
+        if (value.Num() is { } number)
+        {
+            return number;
+        }
+
+        if (
+            value.Str() is { } text
+            && double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var parsed
+            )
+        )
+        {
+            return parsed;
+        }
+
+        throw new InvalidOperationException($"unsupported signedTimestamp {value.Compact()}");
     }
 }

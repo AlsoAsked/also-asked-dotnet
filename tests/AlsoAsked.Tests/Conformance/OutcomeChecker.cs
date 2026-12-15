@@ -40,6 +40,43 @@ internal static class OutcomeChecker
         "searchInputsOmit",
     };
 
+    private static readonly HashSet<string> ErrorExpectationKeys = new(StringComparer.Ordinal)
+    {
+        "class",
+        "type",
+        "statusCode",
+        "retryable",
+        "reason",
+        "requestId",
+        "rayId",
+        "requestIds",
+        "rayIds",
+        "attempts",
+        "fieldErrors",
+        "searchId",
+        "page",
+        "idempotencyKey",
+        "retryBefore",
+        "firstSentAt",
+        "retryAfter",
+        "rateLimit",
+        "credits",
+        "contentType",
+        "bodyExcerptLength",
+        "location",
+        "argument",
+        "fields",
+        "present",
+        "absent",
+        "messageContains",
+        "messageNotContains",
+        "secretsAbsent",
+        "hasCause",
+        "serialisedKeeps",
+        "serialisedDrops",
+        "searchInputsOmit",
+    };
+
     private static readonly string[] StepKeys =
     [
         "value",
@@ -125,6 +162,41 @@ internal static class OutcomeChecker
             .ToList();
     }
 
+    /// <summary>Checks that the named steps all returned values and that no two returned the same normalised value.</summary>
+    internal static List<string> CheckDistinctSteps(
+        IEnumerable<string> stepIds,
+        IReadOnlyDictionary<string, object?> steps
+    )
+    {
+        var failures = new List<string>();
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var id in stepIds)
+        {
+            if (
+                !steps.TryGetValue(id, out var value)
+                || value is null
+                || value is Exception
+                || Normaliser.Value(value) is not { } normalized
+            )
+            {
+                failures.Add($"distinctSteps: step {id} returned no value");
+                continue;
+            }
+
+            var text = normalized.ToJsonString();
+            if (seen.TryGetValue(text, out var earlier))
+            {
+                failures.Add($"distinctSteps: steps {earlier} and {id} returned the same value");
+            }
+            else
+            {
+                seen[text] = id;
+            }
+        }
+
+        return failures;
+    }
+
     private static Dictionary<string, string> ValuesFor(
         Exception error,
         IReadOnlyDictionary<string, string> baseValues
@@ -179,6 +251,12 @@ internal static class OutcomeChecker
 
         foreach (var (key, value) in want.Entries())
         {
+            if (!ErrorExpectationKeys.Contains(key))
+            {
+                failures.Add($"{stepId}: unknown expectation {key}");
+                continue;
+            }
+
             var found = dump.TryGetPropertyValue(key, out var item) ? item : null;
             if (!ErrorKeysChecked.Contains(key) && !Matcher.Match(found, value))
             {

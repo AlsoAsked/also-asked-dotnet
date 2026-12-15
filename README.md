@@ -374,6 +374,8 @@ Console.WriteLine($"Credits: {account.Credits}");
 
 On .NET 8 and 9 and on .NET Framework, the `netstandard2.0` build has no pooled connection lifetime, so the client the SDK creates keeps its connections, and its DNS lookups, for the life of the process. If your server's address can change, pass an `HttpClient` built as above. Don't put a retry or resilience handler (Polly, `Microsoft.Extensions.Http.Resilience`) on that client: the SDK retries by the API's own rules, and a handler that reads `Retry-After` first makes .NET rewrite the header, so the SDK can see a date form the API never sends. On .NET Framework, an `HttpClient` you pass in keeps its two-connections-per-server default unless you set `MaxConnectionsPerServer` on its handler yourself; the SDK sets it only on the client it creates.
 
+Proxy and CA trust come from `HttpClient`'s defaults: the environment's proxy settings (including `HTTPS_PROXY` and `NO_PROXY`) and the platform's trusted certificate authorities. The SDK configures neither; pass your own `HttpClient` to change them. The conformance proxy wire case records whether the stack used `HTTPS_PROXY`; it is not a requirement.
+
 ## Testing
 
 Use a sandbox key and `Environment = ApiEnvironment.Sandbox`, so a test can never spend live credits. To test without

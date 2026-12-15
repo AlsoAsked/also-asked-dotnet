@@ -20,12 +20,16 @@ internal sealed class InProcessTransport : IAttemptTransport
         "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
         RegexOptions.CultureInvariant
     );
+    private const string SandboxKey = "aa-sandbox-conformance0000000000000000000000000000";
+    private const string LiveKey = "aa-live-conformance0000000000000000000000000000";
 
     private readonly JsonNode scenario;
     private readonly VirtualClock clock;
     private readonly string basePath;
     private readonly string apiKey;
     private readonly Seams seams;
+    private readonly IReadOnlyDictionary<string, object?> steps;
+    private readonly IReadOnlyDictionary<string, string> placeholders;
     private readonly Dictionary<int, List<ScriptedExchange>> laneExchanges = [];
     private readonly Dictionary<int, int> lanePositions = [];
     private readonly Dictionary<string, int> laneByKey = [];
@@ -37,7 +41,9 @@ internal sealed class InProcessTransport : IAttemptTransport
         VirtualClock clock,
         string basePath,
         string apiKey,
-        Seams seams
+        Seams seams,
+        IReadOnlyDictionary<string, object?>? steps = null,
+        IReadOnlyDictionary<string, string>? placeholders = null
     )
     {
         this.scenario = scenario;
@@ -45,6 +51,8 @@ internal sealed class InProcessTransport : IAttemptTransport
         this.basePath = basePath;
         this.apiKey = apiKey;
         this.seams = seams;
+        this.steps = steps ?? new Dictionary<string, object?>(StringComparer.Ordinal);
+        this.placeholders = placeholders ?? new Dictionary<string, string>(StringComparer.Ordinal);
         double? lastWindow = null;
         foreach (var spec in scenario.At("exchanges").Items())
         {
@@ -384,28 +392,16 @@ internal sealed class InProcessTransport : IAttemptTransport
     private List<string> HeaderProblems(string name, string? actual, JsonNode? wanted)
     {
         var text = wanted.Str();
-        if (name == "X-Api-Key" && text == "$apiKey")
-        {
-            return actual == apiKey ? [] : [$"header {name} is not the API key"];
-        }
-
         if (text is not null && text.StartsWith('$'))
         {
-            if (text == "$uuid4")
-            {
-                return actual is not null && Uuid4.IsMatch(actual)
-                    ? []
-                    : [$"header {name} {actual} is no UUID"];
-            }
-
-            return [];
+            return PlaceholderProblems(name, actual, text);
         }
 
         if (wanted is JsonObject)
         {
             if (wanted.Has("$ref"))
             {
-                return [];
+                return BindingProblems(name, actual, wanted.At("$ref").Str() ?? string.Empty);
             }
 
             if (wanted.Has("mediaType"))
@@ -435,10 +431,83 @@ internal sealed class InProcessTransport : IAttemptTransport
                     ? []
                     : [$"header {name} {actual} !~ uuid4"];
             }
+
+            return [$"header {name} has unsupported expectation {wanted.Compact()}"];
         }
 
         return actual == text ? [] : [$"header {name} {actual} != {wanted.Compact()}"];
     }
+
+    private List<string> PlaceholderProblems(string name, string? actual, string text) =>
+        text switch
+        {
+            "$apiKey" => actual == apiKey ? [] : [$"header {name} is not the API key"],
+            "$sandboxKey" => actual == SandboxKey
+                ? []
+                : [$"header {name} {actual} != the sandbox key"],
+            "$liveKey" => actual == LiveKey ? [] : [$"header {name} {actual} != the live key"],
+            "$uuid4" => actual is not null && Uuid4.IsMatch(actual)
+                ? []
+                : [$"header {name} {actual} is no UUID"],
+            "$any" => actual is not null ? [] : [$"header {name} is missing"],
+            "$absent" => actual is null ? [] : [$"header {name} {actual} should be absent"],
+            _ when placeholders.TryGetValue(text, out var expected) => actual == expected
+                ? []
+                : [$"header {name} {actual} != {text}"],
+            _ => [$"header {name} has unsupported placeholder {text}"],
+        };
+
+    private List<string> BindingProblems(string name, string? actual, string reference)
+    {
+        var parts = reference.Split('.');
+        if (
+            parts.Length == 3
+            && parts[1] is "error" or "meta"
+            && parts[2] == "idempotencyKey"
+            && !steps.ContainsKey(parts[0])
+            && ExchangeKey(parts[0]) is { } key
+        )
+        {
+            return HeaderEquals(name, actual, key, reference);
+        }
+
+        object? resolved;
+        try
+        {
+            resolved = StepCaller.Reference(reference, steps);
+        }
+        catch (BindingException error)
+        {
+            return [$"header {name} binding {reference} unresolved: {error.Message}"];
+        }
+
+        if (resolved is null)
+        {
+            return [$"header {name} binding {reference} is null"];
+        }
+
+        var expected =
+            resolved as string
+            ?? Convert.ToString(resolved, CultureInfo.InvariantCulture)
+            ?? throw new InvalidOperationException(
+                $"binding {reference} has no string form for header {name}"
+            );
+        return HeaderEquals(name, actual, expected, reference);
+    }
+
+    private static List<string> HeaderEquals(
+        string name,
+        string? actual,
+        string expected,
+        string reference
+    ) => actual == expected ? [] : [$"header {name} {actual} != binding {reference}"];
+
+    private string? ExchangeKey(string stepId) =>
+        Exchanges
+            .LastOrDefault(exchange =>
+                exchange.Key is not null && exchange.Spec.At("step").Str() == stepId
+            )
+            ?.Key;
 
     private TransportResponse Reply(
         ScriptedExchange exchange,

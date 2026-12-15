@@ -8,7 +8,7 @@ public sealed class ResponseMeta
     /// <summary>Gets the response's <c>X-Request-Id</c>, for support, or <see langword="null"/> when it had none.</summary>
     public string? RequestId { get; internal init; }
 
-    /// <summary>Gets the response's <c>CF-Ray</c>, or <see langword="null"/> when it had none.</summary>
+    /// <summary>Gets the response's usable <c>CF-Ray</c> header, or an error response's Cloudflare JSON <c>ray_id</c> when it is a non-empty string without a comma and no usable header was sent, or <see langword="null"/> when it had neither.</summary>
     public string? RayId { get; internal init; }
 
     /// <summary>Gets the credits left after the call, from <c>X-AlsoAsked-Credits</c>, or <see langword="null"/> when absent.</summary>

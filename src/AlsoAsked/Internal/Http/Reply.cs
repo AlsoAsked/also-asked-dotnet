@@ -27,7 +27,7 @@ internal sealed class TypedBody
     /// <summary>Gets <c>error_code</c> as text when it is a number or a string, else null.</summary>
     internal string? ErrorCode { get; init; }
 
-    /// <summary>Gets the string <c>ray_id</c>, or null.</summary>
+    /// <summary>Gets <c>ray_id</c> when it is a string, else null.</summary>
     internal string? RayId { get; init; }
 
     /// <summary>Gets a value indicating whether <c>deleted</c> is the boolean true.</summary>
@@ -79,7 +79,7 @@ internal sealed class TypedBody
                 StatusIsNumber = status.ValueKind == JsonValueKind.Number,
                 Message = Text(Property(root, "message")),
                 ErrorCode = ErrorCodeText(Property(root, "error_code")),
-                RayId = Text(Property(root, "ray_id")),
+                RayId = RayIdText(Property(root, "ray_id")),
                 Deleted = Property(root, "deleted").ValueKind == JsonValueKind.True,
                 Errors = ReadFieldErrors(Property(root, "errors")),
             };
@@ -103,6 +103,9 @@ internal sealed class TypedBody
             JsonValueKind.Number => value.GetRawText(),
             _ => null,
         };
+
+    private static string? RayIdText(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static List<FieldError> ReadFieldErrors(JsonElement value)
     {
@@ -178,8 +181,9 @@ internal sealed class Reply
     /// <summary>Returns the response with the text of its headers passed through <paramref name="scrub"/>.</summary>
     /// <param name="scrub">Removes the client's API key from text.</param>
     /// <returns>The response; its body bytes are shared.</returns>
-    internal Reply Scrubbed(Func<string, string> scrub) =>
-        new(
+    internal Reply Scrubbed(Func<string, string> scrub)
+    {
+        var copy = new Reply(
             Status,
             [
                 .. Headers.Select(pair => new KeyValuePair<string, string>(
@@ -194,6 +198,9 @@ internal sealed class Reply
             FollowedFrom = FollowedFrom is null ? null : scrub(FollowedFrom),
             FollowedTo = FollowedTo is null ? null : scrub(FollowedTo),
         };
+        copy.typed = Typed.Scrubbed(scrub);
+        return copy;
+    }
 
     /// <summary>Gets the body as an error body, parsed once.</summary>
     internal TypedBody Typed => typed ??= TypedBody.Parse(Body);
@@ -230,6 +237,14 @@ internal sealed class Reply
     internal string? RayId => Identifier("CF-Ray");
 
     /// <summary>
+    /// Gets the Ray ID an error reports: the usable <c>CF-Ray</c> header, or for an error response the Cloudflare JSON
+    /// body's <c>ray_id</c> when it is a non-empty string without a comma and no usable header was sent. A 2xx body's
+    /// <c>ray_id</c> is not a response Ray ID.
+    /// </summary>
+    internal string? ObservedRayId =>
+        RayId ?? (Status >= 300 ? UsableIdentifier(Typed.RayId) : null);
+
+    /// <summary>
     /// Returns the value of a header, matched case-insensitively, or null when it is missing or occurs more than once:
     /// a repeated header counts as missing (CONTRACT.md, "Responses").
     /// </summary>
@@ -253,11 +268,10 @@ internal sealed class Reply
     }
 
     // A stack that joins a repeated header gives one value with a comma, which no request or Ray ID holds.
-    private string? Identifier(string name)
-    {
-        var value = Header(name);
-        return string.IsNullOrEmpty(value) || value!.IndexOf(',') >= 0 ? null : value;
-    }
+    private string? Identifier(string name) => UsableIdentifier(Header(name));
+
+    private static string? UsableIdentifier(string? value) =>
+        string.IsNullOrEmpty(value) || value!.IndexOf(',') >= 0 ? null : value;
 }
 
 /// <summary>Reads the metadata the headers carry.</summary>

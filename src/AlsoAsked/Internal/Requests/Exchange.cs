@@ -79,7 +79,7 @@ internal sealed class Exchange
             RequestIds.Add(requestId);
         }
 
-        if (reply.RayId is { } rayId)
+        if (reply.ObservedRayId is { } rayId)
         {
             RayIds.Add(rayId);
         }

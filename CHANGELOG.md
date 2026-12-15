@@ -20,6 +20,13 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 - A `BaseUrl` with an empty port (`https://host:/v1.1`) now throws `ConfigurationException`, where `System.Uri` read
   it as the scheme's default port.
 
+### Fixed
+
+- An error now records a Cloudflare JSON error body's `ray_id` as a Ray ID when the response has no usable `CF-Ray`
+  header, including redirects and every attempt of a retried request. `RayIds` lists one per attempt in order;
+  `RayId` and the message use the last. A 2xx body's `ray_id` is ignored, and an empty, comma-joined or non-string
+  `ray_id` counts as absent.
+
 ## [1.0.0] - 2026-12-13
 
 The first stable release of the .NET SDK, built against the AlsoAsked API v1.1 and `contract-v1.3.3`. Nothing in the

@@ -34,6 +34,7 @@ public sealed class RetryAndErrorTests
                 first.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
             );
             Assert.Equal("8f00000000000009-LHR", error.RayId);
+            Assert.Equal(["8f00000000000009-LHR"], error.RayIds);
             Assert.Contains("8f00000000000009-LHR", error.Message, StringComparison.Ordinal);
         }
 
@@ -49,6 +50,99 @@ public sealed class RetryAndErrorTests
         );
         Assert.Equal(2, second.Attempts);
         Assert.Equal("8f00000000000009-LHR", second.RayId);
+        Assert.Equal(["8f00000000000001-LHR", "8f00000000000009-LHR"], second.RayIds);
+    }
+
+    [Fact]
+    public async Task BodyRayIdsAreRecordedForEveryAttemptAndRedirect()
+    {
+        using (
+            var attempts = Create(
+                List(
+                    Exchange(
+                        "GET",
+                        Path,
+                        502,
+                        """{"status":502,"error_code":502,"ray_id":"body-a"}"""
+                    ),
+                    Exchange(
+                        "GET",
+                        Path,
+                        502,
+                        """{"status":502,"error_code":502,"ray_id":"body-b"}"""
+                    )
+                ),
+                options => options.MaxRetries = 1
+            )
+        )
+        {
+            var error = await Assert.ThrowsAsync<ApiException>(() =>
+                attempts.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            );
+            Assert.Equal("body-b", error.RayId);
+            Assert.Equal(["body-a", "body-b"], error.RayIds);
+            Assert.Contains(
+                "No request ID; Ray ID body-b",
+                error.Message,
+                StringComparison.Ordinal
+            );
+        }
+
+        using var redirect = Create(
+            List(
+                Exchange(
+                    "GET",
+                    Path,
+                    302,
+                    """{"status":302,"ray_id":"redirect-ray"}""",
+                    headers: ",[\"Location\",\"https://elsewhere.example/v1.1/search/x\"]"
+                )
+            ),
+            options => options.MaxRetries = 0
+        );
+        var redirectError = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            redirect.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
+        Assert.Equal("redirect-ray", redirectError.RayId);
+        Assert.Equal(["redirect-ray"], redirectError.RayIds);
+        Assert.Contains(
+            "No request ID; Ray ID redirect-ray",
+            redirectError.Message,
+            StringComparison.Ordinal
+        );
+
+        foreach (
+            var ray in new[]
+            {
+                "\"\"",
+                "\"a,b\"",
+                "false",
+                "1.5",
+                "1",
+                "1.0",
+                "1e3",
+                "12345",
+                "12345678901234567890",
+            }
+        )
+        {
+            using var invalid = Create(
+                List(
+                    Exchange(
+                        "GET",
+                        Path,
+                        502,
+                        $$"""{"status":502,"error_code":502,"ray_id":{{ray}}}"""
+                    )
+                ),
+                options => options.MaxRetries = 0
+            );
+            var invalidError = await Assert.ThrowsAsync<ApiException>(() =>
+                invalid.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            );
+            Assert.Null(invalidError.RayId);
+            Assert.Empty(invalidError.RayIds);
+        }
     }
 
     [Fact]

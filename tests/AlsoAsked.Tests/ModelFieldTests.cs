@@ -1,11 +1,16 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using AlsoAsked.Internal.Decoding;
+using AlsoAsked.Internal.Http;
+using AlsoAsked.Internal.WebhookEvents;
 using AlsoAsked.Tests.Conformance;
 using Xunit;
 
@@ -76,4 +81,104 @@ public sealed class ModelFieldTests
 
     private static string Pascal(string concept) =>
         char.ToUpperInvariant(concept[0]) + concept.Substring(1);
+
+    [Fact]
+    public void MissingFieldsDecodeToTheManifestDefaults()
+    {
+        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        var types = Models.ToDictionary(model => model.Model, model => model.Public);
+        types["FieldError"] = typeof(FieldError);
+        types["WebhookEvent"] = typeof(WebhookEvent);
+        var meta = new ResponseMeta();
+        var models = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "spec", "models.json"))
+        )!["models"]!.AsObject();
+        var defaults = new Dictionary<string, object>
+        {
+            ["Search"] = Mapper.DecodeSearch(Utf8("""{"id":"id"}"""), null),
+            ["SearchSummary"] = Mapper
+                .DecodePage(Utf8("""{"results":[{"id":"id"}]}"""), meta)
+                .Results[0],
+            ["SearchPage"] = Mapper.DecodePage(Utf8("{}"), meta),
+            ["Query"] = Mapper.DecodeSearch(Utf8("""{"id":"id","queries":[{}]}"""), null).Queries[
+                0
+            ],
+            ["Result"] = Mapper
+                .DecodeSearch(Utf8("""{"id":"id","queries":[{"results":[{}]}]}"""), null)
+                .Queries[0]
+                .Results[0],
+            ["Account"] = Mapper.DecodeAccount(Utf8("""{"id":"id"}"""), meta),
+            ["FieldError"] = TypedBody.Parse(Utf8("""{"errors":[{}]}""")).Errors[0],
+            ["WebhookEvent"] = WebhookDecode.Decode(Utf8("""{"id":"id"}""")),
+        };
+        foreach (var (name, instance) in defaults)
+        {
+            var publicType = types[name];
+            foreach (var node in models[name]!["fields"]!.AsArray())
+            {
+                var field = node!.AsObject();
+                if (!field.TryGetPropertyValue("missing", out var missing))
+                {
+                    continue;
+                }
+                var concept = (string)field["concept"]!;
+                var property = publicType.GetProperty(Pascal(concept))!;
+                var actual = property.GetValue(instance);
+                if (missing is null)
+                {
+                    Assert.Null(actual);
+                    continue;
+                }
+                if (name == "WebhookEvent" && concept == "search")
+                {
+                    continue;
+                }
+                var json = missing.ToJsonString();
+                if (json == "\"error\"")
+                {
+                    continue;
+                }
+                if (json == "\"1970-01-01T00:00:00Z\"")
+                {
+                    Assert.Equal(new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero), actual);
+                }
+                else if (json == "\"derived\"")
+                {
+                    Assert.Equal("v1", actual);
+                }
+                else if (missing is JsonArray)
+                {
+                    Assert.Empty(((IEnumerable)actual!).Cast<object>());
+                }
+                else if (json is "true" or "false")
+                {
+                    Assert.Equal(json == "true", actual);
+                }
+                else if (json.StartsWith('"'))
+                {
+                    Assert.Equal((string)missing!, actual);
+                }
+                else
+                {
+                    Assert.Equal(
+                        long.Parse(json, CultureInfo.InvariantCulture),
+                        Convert.ToInt64(actual, CultureInfo.InvariantCulture)
+                    );
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void DecodersRejectMissingRequiredIds()
+    {
+        Assert.Throws<DecodeException>(() => Mapper.DecodeSearch(Utf8("{}"), null));
+        Assert.Throws<DecodeException>(() =>
+            Mapper.DecodePage(Utf8("""{"results":[{}]}"""), new ResponseMeta())
+        );
+        Assert.Throws<DecodeException>(() => Mapper.DecodeAccount(Utf8("{}"), new ResponseMeta()));
+        Assert.Throws<DecodeException>(() => WebhookDecode.Decode(Utf8("{}")));
+    }
+
+    private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 }

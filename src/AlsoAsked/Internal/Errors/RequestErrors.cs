@@ -82,8 +82,9 @@ internal sealed class RequestErrors
     /// Returns the response's metadata, with the search's key and whether the server replayed it: only an
     /// <c>Idempotent-Replayed</c> that is <c>true</c>, trimmed of spaces and tabs and in any case, counts.
     /// </summary>
-    internal static ResponseMeta MetaOf(Reply reply, string? key) =>
-        ReplyReader.BuildMeta(
+    internal static ResponseMeta MetaOf(Reply reply, string? key)
+    {
+        var meta = ReplyReader.BuildMeta(
             reply,
             key,
             string.Equals(
@@ -92,6 +93,10 @@ internal sealed class RequestErrors
                 StringComparison.OrdinalIgnoreCase
             )
         );
+        return meta.RayId is null && reply.ObservedRayId is { } rayId
+            ? meta.With(rayId: rayId)
+            : meta;
+    }
 
     /// <summary>Returns the parsed Retry-After, in milliseconds.</summary>
     internal double? RetryAfter(Reply reply) => ReplyReader.ParseRetryAfter(reply, now());
@@ -134,16 +139,12 @@ internal sealed class RequestErrors
         // The server's text is shown scrubbed of the client's key; what decides the error (its type, status and
         // Retry-After) is read from the response as it came.
         var shown = reply.Scrubbed(Scrub);
-        var body = reply.Typed.Scrubbed(Scrub);
-        var bodyType = reply.Typed.Type;
+        var body = shown.Typed;
+        var bodyType = body.Type;
         var known = ErrorTypes.Find(bodyType);
         var retryAfter = RetryAfter(reply);
-        var (meta, who) = WithBodyRayId(
-            MetaOf(shown, spec.MetaIdempotencyKey),
-            identity.Scrubbed(Scrub),
-            body
-        );
-        identity = who;
+        var meta = MetaOf(shown, spec.MetaIdempotencyKey);
+        identity = identity.Scrubbed(Scrub);
         var retryable = createdSearchId is null && IsRetryable(reply, bodyType, known);
 
         var typedMessage = bodyType is null ? null : body.Message;
@@ -378,37 +379,6 @@ internal sealed class RequestErrors
         );
     }
 
-    private static (ResponseMeta Meta, RequestIdentity Identity) WithBodyRayId(
-        ResponseMeta meta,
-        RequestIdentity identity,
-        TypedBody body
-    )
-    {
-        if (meta.RayId is not null || body.RayId is null)
-        {
-            return (meta, identity);
-        }
-
-        var refined = meta.With(rayId: body.RayId);
-        if (identity.RayIds.Count > 0)
-        {
-            return (refined, identity);
-        }
-
-        return (
-            refined,
-            new RequestIdentity
-            {
-                RequestIds = identity.RequestIds,
-                RayIds = [body.RayId],
-                Method = identity.Method,
-                Path = identity.Path,
-                LastResponseAt = identity.LastResponseAt,
-                LastAttemptAt = identity.LastAttemptAt,
-            }
-        );
-    }
-
     private static bool IsRetryable(Reply reply, string? bodyType, ErrorType? known)
     {
         // Every 429 is a rate limit, whatever its body says.
@@ -454,7 +424,7 @@ internal sealed class RequestErrors
         if (body.IsObject && body.StatusIsNumber)
         {
             var code = body.ErrorCode ?? "unknown";
-            var ray = reply.RayId ?? body.RayId ?? "unknown";
+            var ray = reply.ObservedRayId ?? "unknown";
             if (status == 429 && retryAfter is { } wait)
             {
                 return $"Cloudflare returned error {code} ({text}). Ray ID {ray}. Retry after {Seconds(wait)} seconds.";

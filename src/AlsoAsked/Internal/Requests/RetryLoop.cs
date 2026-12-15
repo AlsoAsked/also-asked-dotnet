@@ -148,11 +148,6 @@ internal sealed class RetryLoop
         spec.CancellationToken.ThrowIfCancellationRequested();
         if (EndedBeforeSleep(bounds))
         {
-            if (action.Conflict)
-            {
-                search?.State.ExhaustConflictBudget();
-            }
-
             throw errors.Deadline(exchange, reply);
         }
 
@@ -164,11 +159,6 @@ internal sealed class RetryLoop
         if (!cut && !pastBound)
         {
             return;
-        }
-
-        if (action.Conflict)
-        {
-            search?.State.ExhaustConflictBudget();
         }
 
         throw errors.Deadline(exchange, reply);

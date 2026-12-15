@@ -316,10 +316,16 @@ internal sealed class RequestErrors
     {
         var who = (identity ?? exchange.Identity()).Scrubbed(Scrub);
         var state = pending.State;
+        // The 409 template follows the last response of the exchange: a later attempt that got no response leaves
+        // the earlier typed 409 in place, while any other last response uses the generic template.
+        var lastResponse = reply ?? exchange.LastReply;
+        var conflict =
+            lastResponse is { Status: 409 }
+            && lastResponse.Typed.Type == "idempotency_key_in_progress";
         var message = Messages.OutcomeUnknown(
             pending.Key,
             state.FirstSentAt,
-            state.ConflictBudgetExhausted,
+            conflict,
             exchange.AttemptNumber,
             who,
             now()

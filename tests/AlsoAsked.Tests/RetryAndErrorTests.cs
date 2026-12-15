@@ -448,6 +448,122 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
+    public async Task AConflictFollowedByALostResponseKeepsTheConflictMessage()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"1\"]"),
+                Exchange("POST", "/search", 200, fault: "reset-after-write")
+            ),
+            options => options.MaxRetries = 0,
+            0
+        );
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(2, error.Attempts);
+        Assert.Equal(Key, error.IdempotencyKey);
+        Assert.Contains(
+            "another request is still using the idempotency key",
+            error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("6 minutes", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AConflictFollowedByAnotherResponseUsesTheGenericOutcomeMessage()
+    {
+        var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
+        using var scripted = Create(
+            List(
+                Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"1\"]"),
+                Exchange("POST", "/search", 500, """{"message":"oops"}""")
+            ),
+            options => options.MaxRetries = 0,
+            0
+        );
+
+        var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+            scripted.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(2, error.Attempts);
+        Assert.Contains("To get it without paying twice", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "another request is still using the idempotency key",
+            error.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AStatusOf600IsNotAServerErrorAndIsNotRetried()
+    {
+        using var get = Create(
+            List(Exchange("GET", "/account", 600, """{"message":"weird"}""")),
+            options => options.MaxRetries = 2
+        );
+
+        var getError = await Assert.ThrowsAsync<ApiException>(() =>
+            get.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.False(getError.Retryable);
+        Assert.Equal(1, getError.Attempts);
+        Assert.Single(get.Transport.Log);
+        Assert.Empty(get.Clock.Sleeps);
+
+        using var post = Create(
+            List(Exchange("POST", "/search", 600, """{"message":"weird"}""")),
+            options => options.MaxRetries = 2
+        );
+        var postError = await Assert.ThrowsAsync<ApiException>(() =>
+            post.Client.StartSearchAsync(
+                ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.False(postError.Retryable);
+        Assert.Equal(1, postError.Attempts);
+        Assert.Single(post.Transport.Log);
+        Assert.Empty(post.Clock.Sleeps);
+    }
+
+    [Fact]
+    public async Task AStatusOf599IsStillRetriedAsAServerError()
+    {
+        using var scripted = Create(
+            List(
+                Exchange("GET", "/account", 599, """{"message":"weird"}"""),
+                Exchange("GET", "/account", 599, """{"message":"weird"}""")
+            ),
+            options => options.MaxRetries = 1
+        );
+
+        var error = await Assert.ThrowsAsync<ApiException>(() =>
+            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.True(error.Retryable);
+        Assert.Equal(2, error.Attempts);
+        Assert.Equal([500d], scripted.Clock.Sleeps);
+    }
+
+    [Fact]
     public async Task ASleepReturningLateAfterA429StillEndsInThe429sRateLimitError()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
@@ -582,6 +698,21 @@ public sealed class RetryAndErrorTests
                 DateTimeOffset.FromUnixTimeSeconds(0),
                 new JsonSerializerOptions()
             )
+        );
+    }
+
+    [Fact]
+    public void TimestampsOutsideTheSupportedUtcYearsDecodeAsMissing()
+    {
+        Assert.Null(UtcTimestampConverter.Parse("0001-01-01T00:00:00+01:00"));
+        Assert.Null(UtcTimestampConverter.Parse("9999-12-31T23:59:59-01:00"));
+        Assert.Equal(
+            new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            UtcTimestampConverter.Parse("0001-01-01T00:00:00Z")
+        );
+        Assert.Equal(
+            new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero),
+            UtcTimestampConverter.Parse("9999-12-31T23:59:59Z")
         );
     }
 

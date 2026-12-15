@@ -60,11 +60,11 @@ internal readonly record struct Classification(
 internal static class Policy
 {
     /// <summary>
-    /// Returns whether a 5xx status is retried. 525 and 526 are Cloudflare's failed TLS handshake and invalid
-    /// certificate toward the origin: a retry meets the same fault, so they are raised at once.
+    /// Returns whether a 5xx (500 through 599) status is retried. 525 and 526 are Cloudflare's failed TLS handshake
+    /// and invalid certificate toward the origin: a retry meets the same fault, so they are raised at once.
     /// </summary>
     internal static bool IsRetryableServerStatus(int status) =>
-        status >= 500 && status != 525 && status != 526;
+        status >= 500 && status <= 599 && status != 525 && status != 526;
 
     /// <summary>Returns the jittered exponential backoff for a 1-based retry number, in milliseconds.</summary>
     internal static double Backoff(int retryNumber, double draw)

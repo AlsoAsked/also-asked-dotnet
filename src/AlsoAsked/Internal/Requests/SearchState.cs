@@ -54,9 +54,6 @@ internal sealed class SearchState
     /// <summary>Gets a value indicating whether the POST's outcome is unknown: the server may have the search.</summary>
     internal bool Ambiguous { get; private set; }
 
-    /// <summary>Gets a value indicating whether the 409 budget ran out.</summary>
-    internal bool ConflictBudgetExhausted { get; private set; }
-
     /// <summary>Gets a value indicating whether the server replayed the POST.</summary>
     internal bool Replayed { get; private set; }
 
@@ -80,8 +77,6 @@ internal sealed class SearchState
         new(null, new SearchInputs([], new SearchOptions()), firstSentAt, false, searchId, false);
 
     internal void MarkAmbiguous() => Ambiguous = true;
-
-    internal void ExhaustConflictBudget() => ConflictBudgetExhausted = true;
 
     /// <summary>Records who the request was, for an error raised later.</summary>
     internal void Remember(RequestIdentity identity) => LastIdentity = identity;

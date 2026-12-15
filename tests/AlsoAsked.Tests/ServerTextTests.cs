@@ -81,6 +81,38 @@ public sealed class ServerTextTests
     }
 
     [Fact]
+    public async Task ALeadingUtf8BomStaysInTheBodyExcerpt()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        {
+            Content = new ByteArrayContent([
+                0xEF,
+                0xBB,
+                0xBF,
+                (byte)'b',
+                (byte)'l',
+                (byte)'o',
+                (byte)'c',
+                (byte)'k',
+                (byte)'e',
+                (byte)'d',
+            ]),
+        };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+            "text/plain"
+        );
+
+        var error = Assert.IsType<ApiException>(await FailWithAsync(response));
+
+        Assert.Equal("\uFEFFblocked", error.BodyExcerpt);
+        Assert.StartsWith(
+            "The AlsoAsked API returned 500 with a text/plain body.",
+            error.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public async Task AKeyInARedirectLocationIsRedacted()
     {
         var response = new HttpResponseMessage(HttpStatusCode.Found);

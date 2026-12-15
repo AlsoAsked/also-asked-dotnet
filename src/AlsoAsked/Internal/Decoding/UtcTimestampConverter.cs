@@ -9,7 +9,8 @@ namespace AlsoAsked.Internal.Decoding;
 /// <summary>
 /// Reads a timestamp only from an RFC 3339 date-time with <c>Z</c> or a numeric offset, converted to UTC, its fraction
 /// truncated to ticks (CONTRACT.md, "Responses"). Anything else (no offset, a date alone, another format, a date that
-/// doesn't exist, a value that isn't a string) reads as if the field were missing, never in the machine's local time.
+/// doesn't exist, a UTC conversion outside years 0001 through 9999, a value that isn't a string) reads as if the field
+/// were missing, never in the machine's local time.
 /// </summary>
 internal sealed class UtcTimestampConverter : JsonConverter<DateTimeOffset?>
 {

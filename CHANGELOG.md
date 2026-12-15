@@ -8,6 +8,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Changed
 
+- Only HTTP statuses 500 through 599 count as server errors: a response with status 600 or higher is no longer
+  retried, and its error is not retryable when classified by status. A typed error body still chooses its class by
+  its `status` type alone.
 - A poll's 429 without a usable `Retry-After` now backs off by the number of 429s that poll has had in a row, so the
   wait doubles from about a second up to 8 seconds instead of staying at about a second for the whole wait. The count
   restarts after any other response, and a poll's 429s still don't count against `MaxRetries`.
@@ -22,6 +25,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Fixed
 
+- `SearchOutcomeUnknownException` now uses the conflict (409) message whenever the call's last response was a typed
+  `idempotency_key_in_progress` 409, including when a later attempt got no response; a later response of another
+  kind uses the generic message.
 - `StartSearchAsync` now throws `SearchOutcomeUnknownException` with the conflict message when a 409 conflict sleep
   returns late past its 15-second budget, instead of sending another POST that could return a search after the budget.
   `PerformSearchAsync` also keeps the conflict message when a 409 sleep returns late past `waitTimeout`.

@@ -13,7 +13,7 @@
     <Authors>AlsoAsked</Authors>
     <Company>Arasaka Corporation Limited</Company>
     <Copyright>Copyright (c) 2026 Arasaka Corporation Limited</Copyright>
-    <Description>Package AlsoAsked, using AlsoAsked. The .NET client for the AlsoAsked API.</Description>
+    <Description>The official .NET client for the AlsoAsked API.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://developers.alsoasked.com</PackageProjectUrl>
     <RepositoryUrl>https://github.com/AlsoAsked/also-asked-dotnet</RepositoryUrl>

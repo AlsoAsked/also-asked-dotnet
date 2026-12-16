@@ -52,11 +52,7 @@ jobs:
           chmod 0755 "$bin/mise"
           echo "$bin" >> "$GITHUB_PATH"
       - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
+        uses: ./.github/actions/install-tools  # zizmor: ignore[self-repository] actionlint rejects the $/ form
       - name: Build the examples and deliver a body over the limit to the handler
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}

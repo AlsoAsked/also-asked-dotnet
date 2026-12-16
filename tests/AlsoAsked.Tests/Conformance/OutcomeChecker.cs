@@ -332,7 +332,7 @@ internal static class OutcomeChecker
     /// normalised <c>searchInputs</c>. .NET errors have no serialisation round trip, so <c>serialisedKeeps</c> and
     /// <c>serialisedDrops</c> are not checked.
     /// </summary>
-    private static List<string> CheckCause(
+    internal static List<string> CheckCause(
         string stepId,
         Exception error,
         JsonObject dump,
@@ -394,7 +394,7 @@ internal static class OutcomeChecker
         return failures;
     }
 
-    private static List<string> CheckMeta(string stepId, object? actual, JsonNode want)
+    internal static List<string> CheckMeta(string stepId, object? actual, JsonNode want)
     {
         var meta = actual switch
         {

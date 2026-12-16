@@ -331,9 +331,9 @@ public sealed class AlsoAskedClient : IDisposable
     /// <para>
     /// When no usable response arrives, the search may have been created and charged; the call throws
     /// <see cref="SearchOutcomeUnknownException"/>. To get it without paying twice, call
-    /// <see cref="PerformSearchAsync"/> again with the same terms in the same order, the same options and
-    /// <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
-    /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
+    /// <c>PerformSearchAsync(terms, new SearchOptions { IdempotencyKey = "..." })</c> again with the same terms in
+    /// the same order and the same options, setting <see cref="SearchOptions.IdempotencyKey"/> to the exception's
+    /// key, before its <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
     /// </para>
     /// <para>
     /// When a poll fails after the search was created, the call throws the poll's exception with
@@ -406,8 +406,9 @@ public sealed class AlsoAskedClient : IDisposable
     /// <para>
     /// Get the outcome from a webhook or <see cref="WaitForSearchAsync"/>. When no usable response arrives, the
     /// search may have been created and charged; the call throws <see cref="SearchOutcomeUnknownException"/>. To get
-    /// it without paying twice, call <see cref="PerformSearchAsync"/> again with the same terms in the same order, the
-    /// same options and <see cref="SearchOptions.IdempotencyKey"/> set to the exception's key, before its
+    /// it without paying twice, call <c>PerformSearchAsync(terms, new SearchOptions { IdempotencyKey = "..." })</c>
+    /// again with the same terms in the same order and the same options, setting
+    /// <see cref="SearchOptions.IdempotencyKey"/> to the exception's key, before its
     /// <see cref="SearchOutcomeUnknownException.RetryBefore"/>.
     /// </para>
     /// <para>
@@ -566,7 +567,7 @@ public sealed class AlsoAskedClient : IDisposable
 
     /// <summary>
     /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store
-    /// it before the call.
+    /// it before the call. It sends nothing, so it also works after the client is disposed.
     /// </summary>
     /// <example>
     /// <code language="csharp">
@@ -591,13 +592,15 @@ public sealed class AlsoAskedClient : IDisposable
     )]
     public string NewIdempotencyKey()
     {
-        ThrowIfClosed();
         return Arguments.IdempotencyKey(seams.NewKey());
     }
 
     /// <summary>
-    /// Closes the client. Every later call throws <see cref="ConfigurationException"/> before sending anything. An
-    /// injected <see cref="AlsoAskedClientOptions.HttpClient"/> is left open.
+    /// Closes the client. Every later call that could send a request throws <see cref="ConfigurationException"/>
+    /// before sending anything; <see cref="NewIdempotencyKey"/> still works because it sends nothing. A call already
+    /// in progress finishes, including its retries and wait polls, and the next page of
+    /// <see cref="IterateSearchesAsync"/> is a new call that throws. An injected
+    /// <see cref="AlsoAskedClientOptions.HttpClient"/> is left open.
     /// </summary>
     public void Dispose() =>
         // The shared client outlives every client and an injected one belongs to the caller, so nothing is released.

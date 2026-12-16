@@ -179,14 +179,3 @@ internal sealed class AccountDto
     [JsonPropertyName("registered_at")]
     public System.DateTimeOffset? RegisteredAt { get; set; }
 }
-
-[JsonSourceGenerationOptions(
-    AllowDuplicateProperties = false,
-    Converters = [typeof(UtcTimestampConverter)],
-    PropertyNameCaseInsensitive = false,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip
-)]
-[JsonSerializable(typeof(SearchDto))]
-[JsonSerializable(typeof(SearchPageDto))]
-[JsonSerializable(typeof(AccountDto))]
-internal sealed partial class WireContext : JsonSerializerContext;

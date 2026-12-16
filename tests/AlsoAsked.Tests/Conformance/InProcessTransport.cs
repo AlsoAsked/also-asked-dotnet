@@ -16,10 +16,6 @@ namespace AlsoAsked.Tests.Conformance;
 /// <summary>The in-process transport: it consumes scripted exchanges in order, on virtual time.</summary>
 internal sealed class InProcessTransport : IAttemptTransport
 {
-    private static readonly Regex Uuid4 = new(
-        "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-        RegexOptions.CultureInvariant
-    );
     private const string SandboxKey = "aa-sandbox-conformance0000000000000000000000000000";
     private const string LiveKey = "aa-live-conformance0000000000000000000000000000";
 
@@ -331,13 +327,14 @@ internal sealed class InProcessTransport : IAttemptTransport
             }
         }
 
+        var headerPairs = headers
+            .SelectMany(pair =>
+                pair.Value.Select(value => new KeyValuePair<string, string>(pair.Key, value))
+            )
+            .ToList();
         foreach (var name in expected.At("headers").At("exactlyOnce").Strings())
         {
-            var count = headers.TryGetValue(name.ToLowerInvariant(), out var sent) ? sent.Count : 0;
-            if (count != 1)
-            {
-                problems.Add($"header {name} was sent {count} times, expected exactly once");
-            }
+            problems.AddRange(ExactlyOnceProblems(headerPairs, name));
         }
 
         exchange.Key = headers.TryGetValue("idempotency-key", out var found)
@@ -427,15 +424,40 @@ internal sealed class InProcessTransport : IAttemptTransport
 
             if (wanted.Has("$uuid4"))
             {
-                return actual is not null && Uuid4.IsMatch(actual)
-                    ? []
-                    : [$"header {name} {actual} !~ uuid4"];
+                return Matcher.IsUuid4(actual) ? [] : [$"header {name} {actual} !~ uuid4"];
             }
 
             return [$"header {name} has unsupported expectation {wanted.Compact()}"];
         }
 
         return actual == text ? [] : [$"header {name} {actual} != {wanted.Compact()}"];
+    }
+
+    /// <summary>Checks a header's total number of values across every spelling of its name.</summary>
+    internal static List<string> ExactlyOnceProblems(
+        IEnumerable<KeyValuePair<string, string>> headers,
+        string name
+    )
+    {
+        var count = headers.Count(pair =>
+            string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)
+        );
+        return count == 1 ? [] : [$"header {name} was sent {count} times, expected exactly once"];
+    }
+
+    /// <summary>Checks that a header occurs once and holds a version 4 UUID.</summary>
+    internal static List<string> Uuid4Problems(
+        IEnumerable<KeyValuePair<string, string>> headers,
+        string name
+    )
+    {
+        var values = headers
+            .Where(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair.Value)
+            .ToList();
+        return values.Count == 1 && Matcher.IsUuid4(values[0])
+            ? []
+            : [$"header {name} {values.FirstOrDefault()} !~ uuid4"];
     }
 
     private List<string> PlaceholderProblems(string name, string? actual, string text) =>
@@ -446,9 +468,7 @@ internal sealed class InProcessTransport : IAttemptTransport
                 ? []
                 : [$"header {name} {actual} != the sandbox key"],
             "$liveKey" => actual == LiveKey ? [] : [$"header {name} {actual} != the live key"],
-            "$uuid4" => actual is not null && Uuid4.IsMatch(actual)
-                ? []
-                : [$"header {name} {actual} is no UUID"],
+            "$uuid4" => Matcher.IsUuid4(actual) ? [] : [$"header {name} {actual} is no UUID"],
             "$any" => actual is not null ? [] : [$"header {name} is missing"],
             "$absent" => actual is null ? [] : [$"header {name} {actual} should be absent"],
             _ when placeholders.TryGetValue(text, out var expected) => actual == expected
@@ -602,7 +622,7 @@ internal sealed class InProcessTransport : IAttemptTransport
         var stream = new ScriptedBodyStream(
             status is 204 or 304 ? [] : body,
             clock,
-            () => seams.BodyInactivityLimit,
+            () => Math.Min(seams.BodyInactivityLimit, clock.UntilNextBound()),
             gap,
             failAfter
         );

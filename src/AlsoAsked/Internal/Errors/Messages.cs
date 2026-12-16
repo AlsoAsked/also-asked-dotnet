@@ -24,10 +24,42 @@ internal static class Messages
         $"PerformSearchAsync(terms, new SearchOptions {{ IdempotencyKey = \"{key}\" }})";
 
     /// <summary>Replaces every occurrence of the client's own API key in text from outside the SDK.</summary>
-    internal static string Scrub(string text, string apiKey) =>
-        apiKey.Length == 0
-            ? text
-            : string.Join(RedactedKey, text.Split([apiKey], StringSplitOptions.None));
+    internal static string Scrub(string text, string apiKey)
+    {
+        if (apiKey.Length == 0 || text.IndexOf(apiKey, StringComparison.Ordinal) < 0)
+        {
+            return text;
+        }
+
+        // Keep an existing redaction marker intact, so scrubbing the same value twice (including for a short key
+        // that appears inside the marker) doesn't rewrite it again.
+        var builder = new StringBuilder(text.Length);
+        var index = 0;
+        while (index < text.Length)
+        {
+            var marker = text.IndexOf(RedactedKey, index, StringComparison.Ordinal);
+            var end = marker < 0 ? text.Length : marker;
+            if (end > index)
+            {
+                builder.Append(
+                    string.Join(
+                        RedactedKey,
+                        text.Substring(index, end - index).Split([apiKey], StringSplitOptions.None)
+                    )
+                );
+            }
+
+            if (marker < 0)
+            {
+                break;
+            }
+
+            builder.Append(RedactedKey);
+            index = marker + RedactedKey.Length;
+        }
+
+        return builder.ToString();
+    }
 
     /// <summary>
     /// Replaces the client's own API key in the text of an exception and its cause chain. A key shorter than eight

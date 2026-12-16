@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Xunit;
 
@@ -10,6 +12,7 @@ public sealed class RequirementTests
     private const string NoResend =
         "the HTTP stack doesn't resend a request after a connection reset";
     private const string RawRetryAfter = "the HTTP stack gives the raw Retry-After header text";
+    private const string RawDate = "the HTTP stack gives the raw Date header text";
     private const string NoRedirect = "the stack's default HTTP client doesn't follow a redirect";
 
     [Theory]
@@ -17,9 +20,16 @@ public sealed class RequirementTests
     [InlineData(NoResend, true, false)]
     [InlineData(RawRetryAfter, false, true)]
     [InlineData(RawRetryAfter, true, false)]
+    [InlineData(RawDate, false, true)]
+    [InlineData(RawDate, true, false)]
     [InlineData(NoRedirect, false, false)]
     [InlineData(NoRedirect, true, false)]
+    [InlineData("the HTTP stack delivers a 407 response", false, true)]
+    [InlineData("the HTTP stack delivers a 407 response", true, true)]
+    [InlineData("the SDK can bound an injected client's time to headers per request", false, true)]
+    [InlineData("the SDK can bound an injected client's time to headers per request", true, true)]
     [InlineData("brotli is importable", false, false)]
+    [InlineData("httpx2 asks for zstd: Python 3.14 or later, or backports.zstd", false, false)]
     [InlineData("a condition no runner knows", true, true)]
     public void EachConditionHoldsOrNotOnEachRuntime(
         string requirement,
@@ -57,45 +67,9 @@ public sealed class RequirementTests
         var framework = LeftOut(true);
 
         // A condition leaves out only the socket pass: the in-process pass, and every negative control, always run.
-        Assert.Equal(["requests/secrets-redaction#injected socket"], dotnet);
-        Assert.Equal(
-            [
-                "clock/429-sleep-returns-late-after-ambiguous-post socket",
-                "edge/reset-on-get-search socket",
-                "faults/failures-on-delete-search#429-then-two-lost socket",
-                "faults/failures-on-delete-search#three-lost socket",
-                "faults/failures-on-delete-search#typed-500-then-two-lost socket",
-                "faults/failures-on-get-search#429-then-two-lost socket",
-                "faults/failures-on-get-search#three-lost socket",
-                "faults/failures-on-get-search#typed-500-then-two-lost socket",
-                "faults/failures-on-iterate-searches-page-2#429-then-two-lost socket",
-                "faults/failures-on-iterate-searches-page-2#three-lost socket",
-                "faults/failures-on-iterate-searches-page-2#typed-500-then-two-lost socket",
-                "faults/failures-on-list-searches#429-then-two-lost socket",
-                "faults/failures-on-list-searches#three-lost socket",
-                "faults/failures-on-list-searches#typed-500-then-two-lost socket",
-                "faults/failures-on-perform-search-poll#three-lost socket",
-                "faults/failures-on-perform-search-poll#typed-500-then-two-lost socket",
-                "faults/reset-after-answered-attempt socket",
-                "faults/reset-before-write socket",
-                "idempotency/first-request-never-arrived socket",
-                "lifecycle/delete-confirming-get-retried#get-reset-then-deleted socket",
-                "lifecycle/poll-fails-after-retried-post#three-resets socket",
-                "lifecycle/poll-faults-after-success socket",
-                "rate-limits/malformed-retry-after#asctime socket",
-                "rate-limits/malformed-retry-after#imf-fixdate-without-gmt socket",
-                "rate-limits/malformed-retry-after#impossible-date socket",
-                "rate-limits/malformed-retry-after#rfc850 socket",
-                "rate-limits/malformed-retry-after#wrong-weekday socket",
-                "rate-limits/retry-after-with-malformed-date-header#rfc850-date socket",
-                "requests/secrets-redaction#injected socket",
-                "requests/secrets-redaction#readme-form socket",
-                "requests/secrets-redaction#sdk socket",
-                "wire/reset-after-write socket",
-                "wire/reset-before-write socket",
-            ],
-            framework
-        );
+        Assert.Equal(ExpectedLeftOut(false), dotnet);
+        Assert.Equal(ExpectedLeftOut(true), framework);
+        Assert.All(dotnet.Concat(framework), item => Assert.EndsWith(" socket", item));
     }
 
     [Fact]
@@ -107,5 +81,90 @@ public sealed class RequirementTests
 
         Assert.Equal(["socket"], Corpus.LeftOutPasses(Entry("synthetic"), null).Keys);
         Assert.Empty(Corpus.LeftOutPasses(Entry("negative-control"), null));
+    }
+
+    private static bool KnownConditionHolds(string requirement, bool netFramework)
+    {
+        if (
+            requirement.Contains("doesn't resend a request", StringComparison.Ordinal)
+            || requirement.Contains("gives the raw Retry-After", StringComparison.Ordinal)
+            || requirement.Contains("gives the raw Date", StringComparison.Ordinal)
+        )
+        {
+            return !netFramework;
+        }
+
+        if (
+            requirement.Contains(
+                "default HTTP client doesn't follow a redirect",
+                StringComparison.Ordinal
+            )
+            || requirement.Contains("zstd", StringComparison.OrdinalIgnoreCase)
+            || requirement.Contains("brotli", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static List<string> ExpectedLeftOut(bool netFramework)
+    {
+        var conditions = JsonUtil
+            .ReadFile(Path.Combine(Corpus.ConformanceDir, "contract", "requires.json"))
+            .At("conditions")
+            .Items()
+            .Select(item =>
+                (
+                    Requires: item.At("requires").Str()!,
+                    Passes: item.At("passes").Strings().ToList(),
+                    Languages: item.Has("languages")
+                        ? item.At("languages").Strings().ToList()
+                        : null
+                )
+            )
+            .ToDictionary(condition => condition.Requires, StringComparer.Ordinal);
+        var expected = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (
+            var entry in Corpus.Manifest.Where(entry =>
+                Corpus.AppliesToLanguage(entry.OnlyFor) && !entry.Tags.Contains("negative-control")
+            )
+        )
+        {
+            var cases =
+                entry.Cases.Count == 0
+                    ? new ManifestCase?[] { null }
+                    : entry
+                        .Cases.Where(caseEntry => Corpus.AppliesToLanguage(caseEntry.OnlyFor))
+                        .Cast<ManifestCase?>()
+                        .ToArray();
+            foreach (var caseEntry in cases)
+            {
+                foreach (var requirement in new[] { entry.Requires, caseEntry?.Requires })
+                {
+                    if (
+                        requirement is null
+                        || !conditions.TryGetValue(requirement, out var condition)
+                        || (
+                            condition.Languages is not null
+                            && !condition.Languages.Contains("dotnet")
+                        )
+                        || KnownConditionHolds(requirement, netFramework)
+                    )
+                    {
+                        continue;
+                    }
+
+                    var key = caseEntry is null ? entry.Id : $"{entry.Id}#{caseEntry.Name}";
+                    foreach (var pass in condition.Passes)
+                    {
+                        expected.Add($"{key} {pass}");
+                    }
+                }
+            }
+        }
+
+        return expected.ToList();
     }
 }

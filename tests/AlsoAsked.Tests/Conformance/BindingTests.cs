@@ -92,6 +92,49 @@ public sealed class BindingTests
     }
 
     [Fact]
+    public void ResolveReadsNumbersDurationsAndStrings()
+    {
+        var steps = Steps();
+        Assert.True(
+            double.IsNaN(
+                (double)StepCaller.Resolve(JsonNode.Parse("""{"$number":"NaN"}"""), steps)!
+            )
+        );
+        Assert.Equal(
+            double.PositiveInfinity,
+            (double)StepCaller.Resolve(JsonNode.Parse("""{"$number":"Infinity"}"""), steps)!
+        );
+        Assert.Equal(
+            double.NegativeInfinity,
+            (double)StepCaller.Resolve(JsonNode.Parse("""{"$number":"-Infinity"}"""), steps)!
+        );
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(1500),
+            StepCaller.Resolve(JsonNode.Parse("""{"seconds":1.5}"""), steps)
+        );
+        Assert.Equal(5d, StepCaller.Resolve(JsonNode.Parse("5"), steps));
+        Assert.Equal(1.5d, StepCaller.Resolve(JsonNode.Parse("1.5"), steps));
+        Assert.Equal("beans", StepCaller.Resolve(JsonNode.Parse("\"beans\""), steps));
+        Assert.Throws<InvalidOperationException>(() =>
+            StepCaller.Resolve(JsonNode.Parse("""{"$number":"zero"}"""), steps)
+        );
+    }
+
+    [Fact]
+    public async Task CallRejectsAnUnknownArgumentName()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StepCaller.CallAsync(
+                "op.getAccount",
+                JsonNode.Parse("""{"bogus":1}"""),
+                null!,
+                Steps(),
+                CancellationToken.None
+            )
+        );
+    }
+
+    [Fact]
     public async Task AHeaderBindingResolvesFromTheStepOutcome()
     {
         Assert.Empty(

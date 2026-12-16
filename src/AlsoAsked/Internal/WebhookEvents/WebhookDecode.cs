@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AlsoAsked.Internal.Decoding;
@@ -19,16 +20,7 @@ internal static class WebhookDecode
             return DecodeV1(raw);
         }
 
-        SearchDto dto;
-        try
-        {
-            dto = JsonSerializer.Deserialize(raw, WireContext.Default.SearchDto)
-                ?? throw new DecodeException("The body is not a JSON object.");
-        }
-        catch (JsonException error)
-        {
-            throw new DecodeException("The body doesn't decode.", error);
-        }
+        var dto = WireReader.ReadSearch(raw.ToArray());
 
         return new WebhookEvent
         {
@@ -48,12 +40,12 @@ internal static class WebhookDecode
         try
         {
             var body = (JsonObject)JsonNode.Parse(raw)!;
-            dto = NormaliseV1(body).Deserialize(WireContext.Default.SearchDto)!;
+            dto = WireReader.ReadSearch(Encoding.UTF8.GetBytes(NormaliseV1(body).ToJsonString()));
         }
         catch (Exception error)
             when (error is JsonException or ArgumentException or InvalidOperationException)
         {
-            throw new DecodeException("The body doesn't decode.", error);
+            throw new DecodeException("The body doesn't decode.");
         }
 
         return new WebhookEvent
@@ -88,7 +80,7 @@ internal static class WebhookDecode
                 var name = reader.GetString()!;
                 if (!names.Add(name))
                 {
-                    throw new DecodeException($"The body repeats the property {name}.");
+                    throw new DecodeException("The body repeats a property.");
                 }
 
                 reader.Read();
@@ -120,7 +112,7 @@ internal static class WebhookDecode
         catch (Exception error)
             when (error is JsonException or ArgumentException or InvalidOperationException)
         {
-            throw new DecodeException("The body is not JSON.", error);
+            throw new DecodeException("The body is not JSON.");
         }
 
         return new Envelope(hasEventId, eventId, eventType, environment);

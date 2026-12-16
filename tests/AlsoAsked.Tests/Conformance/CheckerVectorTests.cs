@@ -38,6 +38,7 @@ public sealed class CheckerVectorTests
         var actual = vector.At("actual");
         var strings = actual.At("strings").Strings().ToList();
         var secrets = vector.At("secrets").Strings().ToList();
+        var headers = HeaderPairs(actual);
         foreach (var (key, wanted) in vector.At("expect").Entries())
         {
             var problem = key switch
@@ -53,53 +54,33 @@ public sealed class CheckerVectorTests
                 ),
                 "exactlyOnce" => wanted
                     .Strings()
-                    .FirstOrDefault(name =>
-                        actual
-                            .At("headers")
-                            .Items()
-                            .Count(header =>
-                                string.Equals(
-                                    header.Items().First().Str(),
-                                    name,
-                                    StringComparison.OrdinalIgnoreCase
-                                )
-                            ) != 1
-                    ),
-                "uuid4" => actual
-                    .At("headers")
-                    .Items()
-                    .Where(header =>
-                        string.Equals(
-                            header.Items().First().Str(),
-                            wanted.Str(),
-                            StringComparison.OrdinalIgnoreCase
-                        )
+                    .SelectMany(name => InProcessTransport.ExactlyOnceProblems(headers, name))
+                    .FirstOrDefault(),
+                "uuid4" => InProcessTransport
+                    .Uuid4Problems(headers, wanted.Str()!)
+                    .FirstOrDefault(),
+                "replayed" => OutcomeChecker
+                    .CheckMeta(
+                        "s1",
+                        new ResponseMeta
+                        {
+                            Replayed = actual.At("meta").At("replayed").Bool() ?? false,
+                        },
+                        new JsonObject { ["replayed"] = wanted.Clone() }
                     )
-                    .Select(header => header.Items().Last().Str())
-                    .ToList()
-                    is { Count: 1 } values
-                && Matcher.IsUuid4(values[0])
-                    ? null
-                    : "not one version 4 UUID",
-                "replayed" => Matcher.Match(actual.At("meta").At("replayed"), wanted)
-                    ? null
-                    : "meta.replayed differs",
+                    .FirstOrDefault(),
                 "requestIds" => Matcher.Match(actual.At("requestIds"), wanted)
                     ? null
                     : "requestIds differ",
-                "hasCause" => wanted.Bool() == true && actual.At("cause") is null
-                    ? "the error dropped its cause"
-                    : null,
+                "hasCause" or "searchInputsOmit" => JudgeCause(vector, actual),
+                // .NET errors have no serialisation round trip, so the runner checks neither serialised key; these
+                // keep the checker vectors' documented behaviour.
                 "serialisedKeeps" => wanted
                     .Strings()
                     .FirstOrDefault(name => !actual.At("serialised").Has(name)),
                 "serialisedDrops" => wanted
                     .Strings()
                     .FirstOrDefault(name => actual.At("serialised").Has(name)),
-                "searchInputsOmit" => OutcomeChecker.FirstShown(
-                    wanted.Strings(),
-                    [actual.At("searchInputs").Compact()]
-                ),
                 "match" => Matcher.Match(actual.At("value"), wanted)
                     ? null
                     : "the value doesn't match the expectation",
@@ -121,6 +102,29 @@ public sealed class CheckerVectorTests
         }
 
         return null;
+    }
+
+    private static List<KeyValuePair<string, string>> HeaderPairs(JsonNode? actual) =>
+        actual
+            .At("headers")
+            .Items()
+            .Select(header => new KeyValuePair<string, string>(
+                header.Items().First().Str()!,
+                header.Items().Last().Str()!
+            ))
+            .ToList();
+
+    // The real checker reads hasCause from an exception and searchInputsOmit from the error dump.
+    private static string? JudgeCause(JsonNode vector, JsonNode? actual)
+    {
+        var error = actual.At("cause") is null
+            ? new InvalidOperationException("outer")
+            : new InvalidOperationException(
+                "outer",
+                new InvalidOperationException(actual.At("cause").Str() ?? "the cause")
+            );
+        var dump = new JsonObject { ["searchInputs"] = actual.At("searchInputs").Clone() };
+        return OutcomeChecker.CheckCause("s1", error, dump, vector.At("expect")!).FirstOrDefault();
     }
 
     [Theory]
@@ -146,6 +150,78 @@ public sealed class CheckerVectorTests
         Assert.Empty(Matcher.Missing(JsonNode.Parse("""{"b": {"d": 1}}"""), expected, "x"));
         Assert.NotEmpty(
             Matcher.Missing(JsonNode.Parse("""{"b": {"c": 2, "d": 1}}"""), expected, "x")
+        );
+    }
+
+    [Fact]
+    public void AHasCauseFalseExpectationAcceptsNoCauseAndRejectsACause()
+    {
+        var want = JsonNode.Parse("""{"hasCause":false}""")!;
+
+        Assert.Empty(
+            OutcomeChecker.CheckCause(
+                "s1",
+                new InvalidOperationException("outer"),
+                new JsonObject(),
+                want
+            )
+        );
+        Assert.NotEmpty(
+            OutcomeChecker.CheckCause(
+                "s1",
+                new InvalidOperationException("outer", new InvalidOperationException("inner")),
+                new JsonObject(),
+                want
+            )
+        );
+    }
+
+    [Fact]
+    public void HeaderMetaAndRequestChecksRejectTheirFailures()
+    {
+        var once = new List<KeyValuePair<string, string>>
+        {
+            new("User-Agent", "also-asked-dotnet/1.0.0"),
+        };
+        var twice = new List<KeyValuePair<string, string>>
+        {
+            new("User-Agent", "also-asked-dotnet/1.0.0"),
+            new("user-agent", "injected/1.0"),
+        };
+        Assert.Empty(InProcessTransport.ExactlyOnceProblems(once, "User-Agent"));
+        Assert.NotEmpty(InProcessTransport.ExactlyOnceProblems(twice, "User-Agent"));
+        Assert.NotEmpty(
+            InProcessTransport.Uuid4Problems(
+                [new KeyValuePair<string, string>("Idempotency-Key", "not-a-uuid")],
+                "Idempotency-Key"
+            )
+        );
+        Assert.NotEmpty(
+            OutcomeChecker.CheckMeta(
+                "s1",
+                new ResponseMeta { Replayed = true },
+                JsonNode.Parse("""{"replayed":false}""")!
+            )
+        );
+        Assert.Empty(
+            OutcomeChecker.CheckMeta(
+                "s1",
+                new ResponseMeta { Replayed = false },
+                JsonNode.Parse("""{"replayed":false}""")!
+            )
+        );
+        Assert.NotEmpty(
+            OutcomeChecker.CheckCause(
+                "s1",
+                new InvalidOperationException("outer"),
+                new JsonObject
+                {
+                    ["searchInputs"] = JsonNode.Parse(
+                        """{"terms":["a"],"options":{"idempotencyKey":"k"}}"""
+                    ),
+                },
+                JsonNode.Parse("""{"searchInputsOmit":["k"]}""")!
+            )
         );
     }
 }

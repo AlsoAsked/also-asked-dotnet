@@ -76,14 +76,10 @@ internal static class VectorRunner
     }
 
     /// <summary>The raw form with both header shapes a server gives repeated headers; they must agree.</summary>
-    private static object? RunRaw(Func<double> now, byte[] body, JsonNode vector, string key)
+    private static object? RunRaw(byte[] body, JsonNode vector, string key)
     {
-        var lists = Settle(() =>
-            Webhooks.VerifyCore(body, Webhooks.HeaderLookup(ListHeaders(vector)), key, now)
-        );
-        var joined = Settle(() =>
-            Webhooks.VerifyCore(body, Webhooks.HeaderLookup(JoinedHeaders(vector)), key, now)
-        );
+        var lists = Settle(() => Webhooks.Verify(body, ListHeaders(vector), key));
+        var joined = Settle(() => Webhooks.Verify(body, JoinedHeaders(vector), key));
         var same =
             lists is Exception || joined is Exception
                 ? Normaliser.ErrorClass(lists) == Normaliser.ErrorClass(joined)
@@ -105,11 +101,12 @@ internal static class VectorRunner
         var key = Key(vector);
         var now = vector.At("now").Num() ?? 0;
         double Now() => now;
+        using var clock = Webhooks.WithClock(Now);
         try
         {
             if (form == "raw")
             {
-                return new VectorOutcome(RunRaw(Now, body, vector, key), 0, false);
+                return new VectorOutcome(RunRaw(body, vector, key), 0, false);
             }
 
             var chunkBytes = (int)(vector.At("reads").At("chunkBytes").Num() ?? 64 * 1024);
@@ -119,14 +116,7 @@ internal static class VectorRunner
             try
             {
                 value = await Webhooks
-                    .VerifyStreamAsync(
-                        stream,
-                        Webhooks.HeaderLookup(JoinedHeaders(vector)),
-                        key,
-                        cap,
-                        Now,
-                        CancellationToken.None
-                    )
+                    .VerifyAsync(stream, JoinedHeaders(vector), key, cap, CancellationToken.None)
                     .ConfigureAwait(false);
             }
             catch (Exception error)

@@ -16,6 +16,44 @@ public sealed class DocCommentTests
 {
     private const string Client = "M:AlsoAsked.AlsoAskedClient.";
 
+    private static readonly HashSet<string> RowsWithoutDotnetSymbol = new(StringComparer.Ordinal)
+    {
+        "helper.isAlsoAskedError",
+    };
+
+    private static void RequireCorpus()
+    {
+        if (Corpus.Present)
+        {
+            return;
+        }
+
+        const string Message =
+            "The conformance directory is empty; run `git submodule update --init`.";
+        if (Corpus.InCi)
+        {
+            Assert.Fail(Message);
+        }
+
+        Assert.Skip(Message);
+    }
+
+    private static void RequireExamples()
+    {
+        if (Directory.Exists(Path.Combine(Corpus.Root, "examples")))
+        {
+            return;
+        }
+
+        const string Message = "The examples aren't checked out.";
+        if (Corpus.InCi)
+        {
+            Assert.Fail(Message);
+        }
+
+        Assert.Skip(Message);
+    }
+
     [Fact]
     public void EveryMethodStatesItsWorstCaseBlockingTimeUnderTheDefaults()
     {
@@ -42,21 +80,20 @@ public sealed class DocCommentTests
     }
 
     [Fact]
-    public void TheResendSentenceOfTheSearchMethodsNamesPerformSearchAsTheContractsMessageDoes()
+    public void TheResendSentenceOfTheSearchMethodsNamesTheContractsCallForm()
     {
+        RequireCorpus();
+        var form = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "contract", "errors.json"))
+        )!["callForms"]!["performSearchWithKey"]!["dotnet"]!
+            .GetValue<string>()
+            .Replace("{idempotencyKey}", "...", StringComparison.Ordinal);
         foreach (var member in new[] { "PerformSearchAsync(", "StartSearchAsync(" })
         {
-            var text = Regex.Replace(
-                Doc(Client + member).ToString(),
-                "<see cref=\"[^\"]*PerformSearchAsync[^\"]*\"\\s*/>",
-                "PerformSearchAsync"
-            );
+            var text = Collapse(Doc(Client + member));
 
-            Assert.Contains(
-                "call PerformSearchAsync again with the same terms in the same order",
-                Regex.Replace(text, @"\s+", " "),
-                StringComparison.Ordinal
-            );
+            Assert.Contains(form, text, StringComparison.Ordinal);
+            Assert.Contains("same terms in the same order", text, StringComparison.Ordinal);
         }
     }
 
@@ -88,7 +125,7 @@ public sealed class DocCommentTests
     [Fact]
     public void EveryOperationAndHelperOfTheNamesTableHasItsOwnExampleFromARegion()
     {
-        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        RequireCorpus();
         var rows = JsonNode.Parse(
             File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "contract", "names.json"))
         )!["rows"]!
@@ -97,18 +134,27 @@ public sealed class DocCommentTests
             .ToList();
         var regions = Regions();
         var checkedRows = 0;
+        var rowsWithoutSymbol = new List<string>();
+        var opHelperRows = 0;
 
         foreach (var row in rows)
         {
             var id = (string)row["id"]!;
-            var symbol = (string?)row["cells"]?["dotnet"]?["symbol"];
             if (
                 !(
                     id.StartsWith("op.", StringComparison.Ordinal)
                     || id.StartsWith("helper.", StringComparison.Ordinal)
-                ) || symbol is null
+                )
             )
             {
+                continue;
+            }
+
+            opHelperRows++;
+            var symbol = (string?)row["cells"]?["dotnet"]?["symbol"];
+            if (symbol is null)
+            {
+                rowsWithoutSymbol.Add(id);
                 continue;
             }
 
@@ -134,6 +180,11 @@ public sealed class DocCommentTests
             checkedRows++;
         }
 
+        Assert.Equal(
+            RowsWithoutDotnetSymbol.Order(StringComparer.Ordinal),
+            rowsWithoutSymbol.Order(StringComparer.Ordinal)
+        );
+        Assert.Equal(opHelperRows - rowsWithoutSymbol.Count, checkedRows);
         Assert.True(checkedRows >= 19, $"Only {checkedRows} rows of the names table were checked.");
     }
 
@@ -158,10 +209,7 @@ public sealed class DocCommentTests
     private static List<XElement> DocMembers(string owner, string symbol)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "AlsoAsked.xml");
-        Assert.SkipUnless(
-            File.Exists(path),
-            "The library's XML documentation isn't next to the tests."
-        );
+        Assert.True(File.Exists(path), "The library's XML documentation isn't next to the tests.");
         var name = new Regex(
             "^[MP]:" + Regex.Escape(owner + "." + symbol) + @"(\(|``|$)",
             RegexOptions.CultureInvariant
@@ -176,9 +224,9 @@ public sealed class DocCommentTests
     // The regions of every example program, by the concepts their snippet:start line lists.
     private static Dictionary<string, List<List<string>>> Regions()
     {
+        RequireExamples();
         var regions = new Dictionary<string, List<List<string>>>(StringComparer.Ordinal);
         var directory = Path.Combine(Corpus.Root, "examples");
-        Assert.SkipUnless(Directory.Exists(directory), "The examples aren't checked out.");
         foreach (
             var path in Directory.EnumerateFiles(
                 directory,
@@ -222,10 +270,7 @@ public sealed class DocCommentTests
     private static XElement Doc(string memberPrefix)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "AlsoAsked.xml");
-        Assert.SkipUnless(
-            File.Exists(path),
-            "The library's XML documentation isn't next to the tests."
-        );
+        Assert.True(File.Exists(path), "The library's XML documentation isn't next to the tests.");
         var members = XDocument
             .Load(path)
             .Descendants("member")
@@ -268,7 +313,7 @@ public sealed class DocCommentTests
     // The same computation as conformance/tools/contract.py's blocking_times.
     private static (double Read, double Start, double Perform, double Whole) BlockingTimes()
     {
-        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
+        RequireCorpus();
         var defaults = JsonNode.Parse(
             File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "contract", "defaults.json"))
         )!;

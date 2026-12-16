@@ -8,39 +8,27 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Changed
 
-- Only HTTP statuses 500 through 599 count as server errors: a response with status 600 or higher is no longer
-  retried, and its error is not retryable when classified by status. A typed error body still chooses its class by
-  its `status` type alone.
-- A poll's 429 without a usable `Retry-After` now backs off by the number of 429s that poll has had in a row, so the
-  wait doubles from about a second up to 8 seconds instead of staying at about a second for the whole wait. The count
-  restarts after any other response, and a poll's 429s still don't count against `MaxRetries`.
-- `PerformSearchAsync` now throws an exception with `Retryable` set to `false` when a poll fails after the search was
-  created, whatever its type, because performing the search again would create and charge a second one. The exception
-  has the `SearchId`, and its message gains the sentence "Search {id} was created. To keep waiting for it, call
-  `WaitForSearchAsync("{id}")`; don't perform it again." before the request-ID sentence, except on a
-  `NotFoundException`, whose search is gone from the history. `WaitForSearchAsync` and every
-  other call keep the exception type's own `Retryable`.
-- A `BaseUrl` with an empty port (`https://host:/v1.1`) now throws `ConfigurationException`, where `System.Uri` read
-  it as the scheme's default port.
+- An exception from `PerformSearchAsync` after the search was created is no longer retryable. Its message says to call
+  `WaitForSearchAsync` instead, so you don't pay for a second search.
+- Only statuses 500 through 599 count as server errors, so a status of 600 or above is no longer retried.
+- A poll that keeps getting `429` now backs off up to 8 seconds instead of retrying about every second.
+- A `BaseUrl` with an empty port (`https://host:/v1.1`) throws `ConfigurationException`.
+
+### Security
+
+- The API key is redacted from every error field, even when a server echoes it back.
 
 ### Fixed
 
-- `SearchOutcomeUnknownException` now uses the conflict (409) message whenever the call's last response was a typed
-  `idempotency_key_in_progress` 409, including when a later attempt got no response; a later response of another
-  kind uses the generic message.
-- `StartSearchAsync` now throws `SearchOutcomeUnknownException` with the conflict message when a 409 conflict sleep
-  returns late past its 15-second budget, instead of sending another POST that could return a search after the budget.
-  `PerformSearchAsync` also keeps the conflict message when a 409 sleep returns late past `waitTimeout`.
-- A call that ends before sending any request now ends its error message with "No request was sent, POST /search."
-  instead of a sentence about a last attempt, so `PerformSearchAsync` with a `waitTimeout` of zero reports it.
-- `SearchInputs.Terms` is read-only: casting it to `IList<string>` and changing it throws `NotSupportedException`, so
-  the terms recorded on `SearchOutcomeUnknownException` no longer change.
-- `IterateSearchesAsync` now throws `ConfigurationException` at once when called on a disposed client, before
-  returning the enumerable; disposing during iteration still stops at the next page.
-- An error now records a Cloudflare JSON error body's `ray_id` as a Ray ID when the response has no usable `CF-Ray`
-  header, including redirects and every attempt of a retried request. `RayIds` lists one per attempt in order;
-  `RayId` and the message use the last. A 2xx body's `ray_id` is ignored, and an empty, comma-joined or non-string
-  `ray_id` counts as absent.
+- A response field of the wrong type decodes as missing instead of failing the whole response.
+- Gzip responses made of several members decode as one body.
+- A `BaseUrl` with `.` or `..` segments, a backslash, or whitespace throws `ConfigurationException`.
+- Late sleeps during `409` conflicts raise `SearchOutcomeUnknownException` with the conflict message and never send
+  an extra `POST`.
+- A call that ends before sending anything says "No request was sent" in its message.
+- `SearchInputs.Terms` is read-only.
+- `IterateSearchesAsync` on a disposed client throws at once, and `NewIdempotencyKey()` keeps working after disposal.
+- Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
 
 ## [1.0.0] - 2026-12-13
 

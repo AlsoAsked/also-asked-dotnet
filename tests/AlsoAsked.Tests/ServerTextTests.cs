@@ -197,7 +197,9 @@ public sealed class ServerTextTests
 
         Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
         Assert.Contains("X-Api-Key=[redacted];", error.ToString(), StringComparison.Ordinal);
-        // The caller's own exception, read directly, is the caller's.
+        // The checked .NET form is ToString() (CONTRACT.md, "Configuration and secrets"): it is redacted above,
+        // cause chain included. A caller-supplied cause is the caller's own exception, so reading its own Message
+        // directly returns what the caller put there; the SDK doesn't rewrite it.
         Assert.Contains(
             TestClients.ApiKey,
             error.InnerException!.Message,
@@ -234,6 +236,31 @@ public sealed class ServerTextTests
         Assert.Equal("no [redacted]", field.Message);
         Assert.Equal("GET, [redacted]", Assert.IsType<MethodNotAllowedException>(notAllowed).Allow);
         Assert.Equal("[redacted]", Assert.IsType<ApiException>(typed).ErrorType);
+    }
+
+    [Theory]
+    [InlineData("""{"status":502}""", "unknown", "unknown")]
+    [InlineData(
+        """{"status":502,"error_code":{"bad":true},"ray_id":["not","a","string"]}""",
+        "unknown",
+        "unknown"
+    )]
+    [InlineData("""{"status":502,"error_code":true,"ray_id":12345}""", "unknown", "unknown")]
+    [InlineData("""{"status":502,"error_code":null,"ray_id":""}""", "unknown", "unknown")]
+    [InlineData("""{"status":502,"error_code":123,"ray_id":""}""", "123", "unknown")]
+    public async Task ACloudflareBodyWithMalformedCodeAndRayUsesUnknown(
+        string body,
+        string code,
+        string ray
+    )
+    {
+        var error = await FailWithAsync(TestClients.Json(HttpStatusCode.BadGateway, body));
+
+        Assert.StartsWith(
+            $"Cloudflare returned error {code} (502). Ray ID {ray}.",
+            Assert.IsType<ApiException>(error).Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]

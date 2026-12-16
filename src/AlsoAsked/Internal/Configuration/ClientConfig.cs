@@ -242,6 +242,19 @@ internal sealed class ClientConfig
             throw Failure("BaseUrl must not have leading or trailing whitespace.");
         }
 
+        foreach (var character in original)
+        {
+            if (char.IsWhiteSpace(character) || char.IsControl(character))
+            {
+                throw Failure("The base URL must not contain whitespace or control characters.");
+            }
+        }
+
+        if (original.IndexOf('\\') >= 0)
+        {
+            throw Failure("The base URL must use forward slashes, not backslashes.");
+        }
+
         if (!baseUrl.IsAbsoluteUri)
         {
             throw Failure("BaseUrl must be an absolute https URL, except to a loopback host.");
@@ -316,7 +329,7 @@ internal sealed class ClientConfig
     private static bool HasEmptyPort(string authority, string host) =>
         authority.Substring(authority.LastIndexOf('@') + 1) == host + ":";
 
-    /// <summary>Refuses a path that is empty, has an empty segment or ends in <c>v1</c>, once one trailing slash is removed.</summary>
+    /// <summary>Refuses a path that is empty, has an empty or dot segment, or ends in <c>v1</c>, once one trailing slash is removed.</summary>
     private static void ValidatePath(string path, string candidate)
     {
         var trimmedPath = path.EndsWith("/", StringComparison.Ordinal)
@@ -341,6 +354,20 @@ internal sealed class ClientConfig
                 $"The base URL {candidate} points at API v1, which this SDK doesn't support. Use /v1.1 instead, for example {Defaults.LiveBaseUrl}."
             );
         }
+
+        if (segments.Any(IsDotSegment))
+        {
+            throw Failure(
+                $"The base URL {candidate} must not contain dot segments; the SDK never resolves them."
+            );
+        }
+    }
+
+    // A `.` or `..` segment, raw or percent-encoded (`%2e`).
+    private static bool IsDotSegment(string segment)
+    {
+        var decoded = segment.Replace("%2e", ".").Replace("%2E", ".");
+        return decoded is "." or "..";
     }
 
     // Uri ignores surrounding whitespace, which the SDK never trims: a space, a tab, a line break or any other

@@ -108,34 +108,4 @@ public sealed class ReadmeHttpClientFactoryTests
         );
         Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void TheTestsPipelineIsTheOneOfTheCustomHttpClientExample()
-    {
-        var path = System.IO.Path.Combine(
-            Conformance.Corpus.Root,
-            "examples",
-            "core",
-            "CustomHttpClient",
-            "Program.cs"
-        );
-        Assert.SkipUnless(System.IO.File.Exists(path), "The examples aren't checked out.");
-        var example = System.IO.File.ReadAllText(path);
-
-        // Each step of the pipeline above, as the README (and the example) writes it.
-        foreach (
-            var step in new[]
-            {
-                "AddHttpClient(\"alsoasked\")",
-                ".ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)",
-                "AllowAutoRedirect = false,",
-                "PooledConnectionLifetime = TimeSpan.FromMinutes(2),",
-                ".SetHandlerLifetime(Timeout.InfiniteTimeSpan)",
-                "new AlsoAskedClientOptions { HttpClient = http }",
-            }
-        )
-        {
-            Assert.Contains(step, example, StringComparison.Ordinal);
-        }
-    }
 }

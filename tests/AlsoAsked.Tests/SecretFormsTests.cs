@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -232,13 +233,16 @@ public sealed class SecretFormsTests
         throw new InvalidOperationException("The call didn't fail.");
     }
 
-    private static void AssertNoKey(Exception error)
+    private static void AssertNoKey(Exception error, params string[] extraSecrets)
     {
         for (var current = error; current is not null; current = current.InnerException!)
         {
-            Assert.DoesNotContain(TestClients.ApiKey, current.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(TestClients.ApiKey, current.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("SECRETKEYMARKER", current.ToString(), StringComparison.Ordinal);
+            foreach (var secret in new[] { TestClients.ApiKey }.Concat(extraSecrets))
+            {
+                Assert.DoesNotContain(secret, current.ToString(), StringComparison.Ordinal);
+                Assert.DoesNotContain(secret, current.Message, StringComparison.Ordinal);
+            }
+
             if (current.InnerException is null)
             {
                 break;
@@ -251,8 +255,11 @@ public sealed class SecretFormsTests
     public async Task AnErrorOfEveryKindLeavesTheKeyOutOfEveryForm(string name)
     {
         var error = await FailAsync(name);
+        var signingKey = name.StartsWith("webhook-", StringComparison.Ordinal)
+            ? [new string('a', 96)]
+            : Array.Empty<string>();
 
-        AssertNoKey(error);
+        AssertNoKey(error, signingKey);
         Assert.IsAssignableFrom<AlsoAskedException>(error);
     }
 

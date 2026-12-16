@@ -30,13 +30,26 @@ internal sealed class RequestErrors
         string? requestId = null
     ) =>
         new(
-            meta,
+            ScrubMeta(meta),
             retryAfterMilliseconds,
             searchId,
             retryable,
             text => Messages.ScrubException(text, apiKey),
-            requestId
+            requestId is null ? null : Scrub(requestId)
         );
+
+    private ResponseMeta? ScrubMeta(ResponseMeta? meta) =>
+        meta is null
+            ? null
+            : new ResponseMeta
+            {
+                RequestId = meta.RequestId is null ? null : Scrub(meta.RequestId),
+                RayId = meta.RayId is null ? null : Scrub(meta.RayId),
+                Credits = meta.Credits,
+                RateLimit = meta.RateLimit,
+                IdempotencyKey = meta.IdempotencyKey,
+                Replayed = meta.Replayed,
+            };
 
     /// <summary>
     /// Returns the ID of the search an error of this exchange can't be retried for, or null: a poll of
@@ -184,6 +197,7 @@ internal sealed class RequestErrors
         var spec = exchange.Spec;
         var shown = reply.Scrubbed(Scrub);
         var identity = (detail.Identity ?? exchange.Identity()).Scrubbed(Scrub);
+        var encoding = detail.Encoding is null ? null : Scrub(detail.Encoding);
         var message = reply.IsRedirect
             ? Messages.Redirect(shown, identity, now(), CreatedSearchId(exchange))
             : Messages.DecodeFailure(
@@ -191,7 +205,7 @@ internal sealed class RequestErrors
                 identity,
                 detail.ResendKey,
                 now(),
-                detail.Encoding,
+                encoding,
                 CreatedSearchId(exchange)
             );
         return new UnexpectedResponseException(

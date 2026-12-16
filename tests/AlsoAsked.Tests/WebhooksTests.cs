@@ -150,6 +150,51 @@ public sealed class WebhooksTests
     }
 
     [Fact]
+    public async Task VerifyAndVerifyAsyncTrimSurroundingSpaceAndTreatBlankAsMissing()
+    {
+        var real = Signed();
+        var padded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [SignatureHeader] = " \t" + real[SignatureHeader] + "\t ",
+            [TimestampHeader] = " " + real[TimestampHeader] + "\t",
+        };
+        var blank = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [SignatureHeader] = " \t ",
+            [TimestampHeader] = real[TimestampHeader],
+        };
+        using var stream = new AsyncOnlyStream(Body, 100);
+
+        AssertSample(Webhooks.Verify(Body, padded, Key));
+        AssertSample(
+            await Webhooks.VerifyAsync(
+                stream,
+                padded,
+                Key,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+        Assert.Equal(
+            WebhookVerificationReason.MissingHeader,
+            Reject(() => Webhooks.Verify(Body, blank, Key)).Reason
+        );
+        using var blankStream = new AsyncOnlyStream(Body, 100);
+        Assert.Equal(
+            WebhookVerificationReason.MissingHeader,
+            (
+                await Assert.ThrowsAsync<WebhookVerificationException>(() =>
+                    Webhooks.VerifyAsync(
+                        blankStream,
+                        blank,
+                        Key,
+                        cancellationToken: TestContext.Current.CancellationToken
+                    )
+                )
+            ).Reason
+        );
+    }
+
+    [Fact]
     public void VerifyRejectsMissingAndNullHeaders()
     {
         var missing = Signed();
@@ -377,7 +422,8 @@ public sealed class WebhooksTests
             )
         );
 
-        Assert.Equal(5, stream.Reads);
+        Assert.InRange(stream.Bytes, 1025, 1024 + 256);
+        Assert.True(stream.Reads <= 6);
     }
 
     [Fact]

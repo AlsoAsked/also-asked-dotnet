@@ -16,6 +16,22 @@
       SetTargetFramework="TargetFramework=netstandard2.0"
     />
   </ItemGroup>
+  <!-- Microsoft.Testing.Extensions.CodeCoverage builds its source-root mapping from @(AnnotatedProjects), which the
+       SDK leaves empty for a ProjectReference that sets SetTargetFramework. Add the reference to that item for the
+       coverage target so deterministic /_/ PDB paths resolve to local sources under CI=true and the netstandard2.0
+       coverage report is not empty. -->
+  <Target
+    Name="AlsoAskedAddCoverageAnnotatedProjects"
+    BeforeTargets="MsCoverageExtensionReferencedPathMaps"
+    DependsOnTargets="ResolveProjectReferences"
+    Condition="'$(DesignTimeBuild)' != 'true' AND '$(NETCoreSdkVersion)' != ''"
+  >
+    <ItemGroup>
+      <AnnotatedProjects Include="@(ProjectReference->'%(FullPath)')">
+        <NearestTargetFramework>$([System.String]::Copy('%(ProjectReference.SetTargetFramework)').Replace('TargetFramework=', ''))</NearestTargetFramework>
+      </AnnotatedProjects>
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <Compile
       Include="../AlsoAsked.Tests/**/*.cs"

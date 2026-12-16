@@ -4,9 +4,10 @@ Usage:
     python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml artifacts/coverage/netstandard2.0.cobertura.xml
 
 Lines of src/AlsoAsked count as covered when any report covers them (each report is one build: net10.0 or
-netstandard2.0). The floors: 90% of the library's lines overall, and 100% of the lines of the webhook, retry and
-error files. An exclusion is a line in EXCLUDED_LINES with a one-line reason; a whole file is left out of the library
-by EXCLUDED_FILES.
+netstandard2.0). Every report must contain coverable library lines, so an empty report from a failed mapping is an
+error rather than silently ignored. The floors: 90% of the library's lines overall, and 100% of the lines of the
+webhook, retry and error files. An exclusion is a line in EXCLUDED_LINES with a one-line reason; a whole file is left
+out of the library by EXCLUDED_FILES.
 
 Standard library only.
 """
@@ -47,10 +48,12 @@ EXCLUDED_LINES: dict[str, dict[str, str]] = {
 }
 
 
-def read_reports(paths: list[str]) -> dict[str, dict[int, bool]]:
-    """Return, per library file, each coverable line and whether any report covered it."""
+def read_reports(paths: list[str]) -> tuple[dict[str, dict[int, bool]], list[str]]:
+    """Return per-file covered lines and the paths of reports with no library lines."""
     files: dict[str, dict[int, bool]] = {}
+    empty_reports: list[str] = []
     for path in paths:
+        report_lines = 0
         for cls in ET.parse(path).getroot().iter("class"):
             name = cls.get("filename", "")
             try:
@@ -63,9 +66,12 @@ def read_reports(paths: list[str]) -> dict[str, dict[int, bool]]:
                 continue
             lines = files.setdefault(relative, {})
             for line in cls.iter("line"):
+                report_lines += 1
                 number = int(line.get("number", "0"))
                 lines[number] = lines.get(number, False) or int(line.get("hits", "0")) > 0
-    return files
+        if report_lines == 0:
+            empty_reports.append(path)
+    return files, empty_reports
 
 
 def excluded_numbers(relative: str) -> set[int]:
@@ -91,8 +97,10 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__, file=sys.stderr)  # noqa: T201
         return 2
-    files = read_reports(argv)
-    problems: list[str] = []
+    files, empty_reports = read_reports(argv)
+    problems: list[str] = [
+        f"{path}: report has no coverable library lines" for path in empty_reports
+    ]
     covered_total = valid_total = 0
     for relative, lines in sorted(files.items()):
         skipped = excluded_numbers(relative)

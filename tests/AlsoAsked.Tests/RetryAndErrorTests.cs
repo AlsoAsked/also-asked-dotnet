@@ -610,27 +610,31 @@ public sealed class RetryAndErrorTests
     }
 
     [Theory]
-    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T12:00:00.0000000")]
-    [InlineData("2026-12-01t12:00:00z", "2026-12-01T12:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00+00:00", "2026-12-01T12:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00+05:30", "2026-12-01T06:30:00.0000000")]
-    [InlineData("2026-12-01T12:00:00\\u002B05:30", "2026-12-01T06:30:00.0000000")]
-    [InlineData("2026-12-01T12:00:00-08:00", "2026-12-01T20:00:00.0000000")]
-    [InlineData("2026-12-01T23:00:00-23:59", "2026-12-02T22:59:00.0000000")]
-    [InlineData("2026-12-01T12:00:00.123456789Z", "2026-12-01T12:00:00.1234567")]
-    [InlineData("2026-12-01T12:00:00.5Z", "2026-12-01T12:00:00.5000000")]
-    [InlineData("0001-01-01T00:30:00+01:00", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00+00", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00+0530", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01 12:00:00Z", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-02-29T12:00:00Z", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T24:00:00Z", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:60Z", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00+24:00", "1970-01-01T00:00:00.0000000")]
-    [InlineData("2026-12-01T12:00:00.Z", "1970-01-01T00:00:00.0000000")]
-    public async Task ATimestampDecodesOnlyFromRfc3339WithAnOffsetAndIsUtc(string text, string utc)
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T12:00:00.0000000", true)]
+    [InlineData("2026-12-01t12:00:00z", "2026-12-01T12:00:00.0000000", true)]
+    [InlineData("2026-12-01T12:00:00+00:00", "2026-12-01T12:00:00.0000000", true)]
+    [InlineData("2026-12-01T12:00:00+05:30", "2026-12-01T06:30:00.0000000", true)]
+    [InlineData("2026-12-01T12:00:00\\u002B05:30", "2026-12-01T06:30:00.0000000", true)]
+    [InlineData("2026-12-01T12:00:00-08:00", "2026-12-01T20:00:00.0000000", true)]
+    [InlineData("2026-12-01T23:00:00-23:59", "2026-12-02T22:59:00.0000000", true)]
+    [InlineData("2026-12-01T12:00:00.123456789Z", "2026-12-01T12:00:00.1234567", true)]
+    [InlineData("2026-12-01T12:00:00.5Z", "2026-12-01T12:00:00.5000000", true)]
+    [InlineData("0001-01-01T00:30:00+01:00", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:00", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:00+00", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:00+0530", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01 12:00:00Z", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-02-29T12:00:00Z", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T24:00:00Z", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:60Z", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:00+24:00", "1970-01-01T00:00:00.0000000", false)]
+    [InlineData("2026-12-01T12:00:00.Z", "1970-01-01T00:00:00.0000000", false)]
+    public async Task ATimestampDecodesOnlyFromRfc3339WithAnOffsetAndIsUtc(
+        string text,
+        string utc,
+        bool decodes
+    )
     {
         var json =
             "{\"id\":\""
@@ -656,7 +660,20 @@ public sealed class RetryAndErrorTests
                 System.Globalization.CultureInfo.InvariantCulture
             )
         );
-        Assert.Equal(utc.StartsWith("1970", StringComparison.Ordinal), search.CachedAt is null);
+        var expectedCachedAt = decodes
+            ? System.DateTimeOffset.ParseExact(
+                utc,
+                "yyyy-MM-dd'T'HH:mm:ss.fffffff",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal
+                    | System.Globalization.DateTimeStyles.AdjustToUniversal
+            )
+            : (System.DateTimeOffset?)null;
+        Assert.Equal(expectedCachedAt, search.CachedAt);
+        if (decodes)
+        {
+            Assert.Equal(TimeSpan.Zero, search.CachedAt!.Value.Offset);
+        }
     }
 
     [Theory]
@@ -728,7 +745,7 @@ public sealed class RetryAndErrorTests
             + SearchId
             + "\",\"status\":\""
             + status
-            + "\",\"deleted\":false,\"queries\":[],"
+            + "\",\"deleted\":false,\"queries\":[{\"term\":\"broad beans\",\"status\":\"success\",\"results\":[{\"question\":\"A?\",\"position\":[1]}]}],"
             + "\"created_at\":\"2026-12-01T12:00:00+00:00\",\"updated_at\":\"2026-12-01T12:00:00+00:00\"}";
         using var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
@@ -738,6 +755,9 @@ public sealed class RetryAndErrorTests
         );
 
         Assert.False(search.IsComplete);
+        var query = Assert.Single(search.Queries);
+        Assert.Equal("broad beans", query.Term);
+        Assert.Single(query.Results);
     }
 
     [Fact]
@@ -808,21 +828,61 @@ public sealed class RetryAndErrorTests
     public async Task ARetriedConnectionFailureCutByTheWaitTimeoutKeepsWhatTheCallKnew()
     {
         using var post = Create(List(Exchange("POST", "/search", 200, fault: "reset-after-write")));
-        await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
+        var postError = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
             post.Client.PerformSearchAsync(
                 ["broad beans"],
+                new SearchOptions { IdempotencyKey = Key },
                 waitTimeout: TimeSpan.FromMilliseconds(100),
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
+        Assert.Equal(Key, postError.IdempotencyKey);
+        Assert.Equal(1, postError.Attempts);
+        Assert.Equal(["broad beans"], postError.SearchInputs.Terms);
+        Assert.Equal(
+            new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
+            postError.FirstSentAt
+        );
+        Assert.Equal(postError.FirstSentAt.AddHours(24), postError.RetryBefore);
+        Assert.Contains(
+            "No usable response from POST /search after 1 attempt",
+            postError.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "No response; last attempt sent at 2026-12-01T12:00:00Z, POST /search.",
+            postError.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            $"PerformSearchAsync(terms, new SearchOptions {{ IdempotencyKey = \"{Key}\" }})",
+            postError.Message,
+            StringComparison.Ordinal
+        );
 
         using var wait = Create(List(Exchange("GET", Path, 200, fault: "reset-before-write")));
-        await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
+        var waitError = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             wait.Client.WaitForSearchAsync(
                 SearchId,
                 TimeSpan.FromMilliseconds(100),
                 TestContext.Current.CancellationToken
             )
+        );
+        Assert.Equal(SearchId, waitError.SearchId);
+        Assert.Null(waitError.LastSearch);
+        Assert.Null(waitError.IdempotencyKey);
+        Assert.Null(waitError.RequestId);
+        Assert.Null(waitError.RayId);
+        Assert.Null(waitError.RetryAfter);
+        Assert.Contains(
+            $"Search {SearchId} is still running.",
+            waitError.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            $"No response; last attempt sent at 2026-12-01T12:00:00Z, GET /search/{SearchId}.",
+            waitError.Message,
+            StringComparison.Ordinal
         );
     }
 
@@ -921,7 +981,7 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task ARateLimitOfAnIteratorRequestCarriesItsPageAndKeepsItsStackTrace()
+    public async Task ARateLimitOfAnIteratorRequestCarriesItsPageAndItsStackTrace()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
         using var scripted = Create(
@@ -943,7 +1003,9 @@ public sealed class RetryAndErrorTests
         });
 
         Assert.Equal(3, error.Page);
-        Assert.Contains("RetryLoop", error.StackTrace, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromSeconds(30), error.RetryAfter);
+        Assert.Contains("slow down", error.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(error.StackTrace));
     }
 
     [Fact]
@@ -1171,12 +1233,34 @@ public sealed class RetryAndErrorTests
         Assert.DoesNotContain("base URL", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ABaseUrlThatUriRewritesToV1IsRefused()
+    {
+        var error = Assert.Throws<ConfigurationException>(() =>
+            new AlsoAskedClient(
+                ScriptedClient.ApiKey,
+                new AlsoAskedClientOptions { BaseUrl = new Uri("https://h.example/%761") }
+            )
+        );
+
+        Assert.Contains("v1", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
-    [InlineData("https://h.example/v1/.")]
-    [InlineData("https://h.example/%761")]
-    [InlineData("https://h.example/v1.1\\v1")]
-    [InlineData("https://h.example/x/../v1")]
-    public void ABaseUrlThatUriRewritesToV1IsRefused(string written)
+    [InlineData("https://h.example/v1.1/./gateway", "dot segment")]
+    [InlineData("https://h.example/v1.1/../v1.1", "dot segment")]
+    [InlineData("https://h.example/v1.1/%2e/gateway", "dot segment")]
+    [InlineData("https://h.example/v1.1/%2E%2E/v1.1", "dot segment")]
+    [InlineData("https://h.example/v1.1/.%2e/v1.1", "dot segment")]
+    [InlineData("https://h.example/v1.1\\v1", "backslash")]
+    [InlineData("https://h.example/v1\\1/v1.1", "backslash")]
+    [InlineData("https://h.example/v1.1/a b", "whitespace or control")]
+    [InlineData("https://h.example/v1.1/v\t1", "whitespace or control")]
+    [InlineData("https://h.example/v1.1/v\u00001", "whitespace or control")]
+    public void ABaseUrlWithDotSegmentsBackslashesOrInnerSpaceIsRefused(
+        string written,
+        string expected
+    )
     {
         var error = Assert.Throws<ConfigurationException>(() =>
             new AlsoAskedClient(
@@ -1185,7 +1269,7 @@ public sealed class RetryAndErrorTests
             )
         );
 
-        Assert.Contains("v1", error.Message, StringComparison.Ordinal);
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1227,6 +1311,90 @@ public sealed class RetryAndErrorTests
         );
 
         Assert.True(search.IsComplete);
+    }
+
+    [Fact]
+    public async Task AWaitForSearchRunningWhenTheClientIsDisposedStillReturnsTheSearch()
+    {
+        using var scripted = Create(
+            List(
+                Exchange("GET", Path, 200, TestClients.RunningSearchJson),
+                Exchange("GET", Path, 200, TestClients.SearchJson)
+            )
+        );
+        scripted.Clock.At(2_000, scripted.Client.Dispose);
+
+        var search = await scripted.Client.WaitForSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.True(search.IsComplete);
+        Assert.Equal(2, scripted.Transport.Log.Count);
+    }
+
+    [Fact]
+    public async Task ARetryRunningWhenTheClientIsDisposedFinishesTheCall()
+    {
+        using var scripted = Create(
+            List(
+                Exchange(
+                    "POST",
+                    "/search",
+                    500,
+                    """{"status":"internal_server","message":"oops"}"""
+                ),
+                Exchange("POST", "/search", 200, TestClients.RunningSearchJson)
+            )
+        );
+        scripted.Clock.At(100, scripted.Client.Dispose);
+
+        var search = await scripted.Client.StartSearchAsync(
+            ["broad beans"],
+            new SearchOptions { IdempotencyKey = Key },
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(SearchId, search.Id);
+        Assert.Equal(2, scripted.Transport.Log.Count);
+    }
+
+    [Fact]
+    public async Task DisposingDuringIterationStopsAtTheNextPage()
+    {
+        var page = """{"results":[{"id":"first"}],"total":2,"page":1}""";
+        using var scripted = Create(List(Exchange("GET", "/search", 200, page)));
+        var seen = new System.Collections.Generic.List<string>();
+
+        await Assert.ThrowsAsync<ConfigurationException>(async () =>
+        {
+            await foreach (
+                var item in scripted.Client.IterateSearchesAsync(
+                    page: 1,
+                    count: 1,
+                    cancellationToken: TestContext.Current.CancellationToken
+                )
+            )
+            {
+                seen.Add(item.Id);
+                scripted.Client.Dispose();
+            }
+        });
+
+        Assert.Equal(["first"], seen);
+        Assert.Single(scripted.Transport.Log);
+    }
+
+    [Fact]
+    public void NewIdempotencyKeyWorksAfterDispose()
+    {
+        using var scripted = Create(List());
+        scripted.Client.Dispose();
+
+        var key = scripted.Client.NewIdempotencyKey();
+
+        Assert.True(Matcher.IsUuid4(key));
+        Assert.Empty(scripted.Transport.Log);
     }
 
     [Fact]

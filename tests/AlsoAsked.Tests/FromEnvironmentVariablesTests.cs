@@ -7,6 +7,7 @@ using Xunit;
 namespace AlsoAsked.Tests;
 
 /// <summary><see cref="AlsoAskedClient.FromEnvironmentVariables(AlsoAskedClientOptions?)"/> with a fake environment reader.</summary>
+[Collection("ProcessEnvironment")]
 public sealed class FromEnvironmentVariablesTests
 {
     private const string Key = "aa-sandbox-ENVKEYMARKER0000000000000000000000000";
@@ -114,9 +115,11 @@ public sealed class FromEnvironmentVariablesTests
     public void ThePublicFormReadsTheProcessEnvironment()
     {
         var before = Environment.GetEnvironmentVariable("ALSOASKED_API_KEY");
+        var beforeBaseUrl = Environment.GetEnvironmentVariable("ALSOASKED_BASE_URL");
         try
         {
             Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", null);
+            Environment.SetEnvironmentVariable("ALSOASKED_BASE_URL", null);
             Assert.Throws<ConfigurationException>(() => AlsoAskedClient.FromEnvironmentVariables());
             Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", Key);
             using var client = AlsoAskedClient.FromEnvironmentVariables();
@@ -125,6 +128,7 @@ public sealed class FromEnvironmentVariablesTests
         finally
         {
             Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", before);
+            Environment.SetEnvironmentVariable("ALSOASKED_BASE_URL", beforeBaseUrl);
         }
     }
 }

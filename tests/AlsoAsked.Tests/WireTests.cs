@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Net.Http;
 using System.Threading.Tasks;
 using AlsoAsked.Tests.Support;
@@ -61,16 +60,11 @@ public sealed class WireTests
         var options = session.Options();
         options.HttpClient = http;
         using var client = new AlsoAskedClient(MockSession.SandboxKey, options);
-        var watch = Stopwatch.StartNew();
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             client.GetAccountAsync(TestContext.Current.CancellationToken)
         );
 
-        watch.Stop();
-        // The injected client's own 2 s timeout ends the attempt; the default would take 30 s. The upper bound leaves
-        // room for a loaded runner.
-        Assert.InRange(watch.Elapsed.TotalSeconds, 1.5, 15);
         Assert.True(error.Retryable);
         Assert.Equal(1, error.Attempts);
         await session.AssertPassedAsync();

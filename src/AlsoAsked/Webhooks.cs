@@ -504,12 +504,27 @@ public static class Webhooks
             .ConfigureAwait(false);
     }
 
+    private static readonly AsyncLocal<Func<double>?> ClockOverride = new();
+
+    internal static IDisposable WithClock(Func<double> now)
+    {
+        var previous = ClockOverride.Value;
+        ClockOverride.Value = now;
+        return new ClockScope(previous);
+    }
+
     [SuppressMessage(
         "ApiDesign",
         "RS0030:Do not use banned APIs",
         Justification = "This is the real implementation of the webhook clock seam."
     )]
-    private static double DefaultNow() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+    private static double DefaultNow() =>
+        ClockOverride.Value?.Invoke() ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
+
+    private sealed class ClockScope(Func<double>? previous) : IDisposable
+    {
+        public void Dispose() => ClockOverride.Value = previous;
+    }
 
     internal static Func<string, string?> HeaderLookup<TValues>(
         IEnumerable<KeyValuePair<string, TValues>> headers

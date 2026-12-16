@@ -143,10 +143,20 @@ public sealed class ConformanceTests
     {
         RequireFixtures();
         Assert.NotEmpty(Corpus.Manifest);
-        Assert.True(
-            Corpus.ExpandedScenarioFiles() >= Corpus.Manifest.Count,
-            $"The conformance directory holds {Corpus.ExpandedScenarioFiles()} scenario files, fewer than the manifest's {Corpus.Manifest.Count}."
-        );
+        Assert.Equal(Corpus.Manifest.Count, Corpus.ExpandedScenarioFiles());
+        foreach (var entry in Corpus.Manifest)
+        {
+            Assert.True(
+                File.Exists(Path.Combine(Corpus.ConformanceDir, entry.File)),
+                $"{entry.Id}: {entry.File} is missing."
+            );
+        }
+    }
+
+    [Fact]
+    public void MissingVectorResultsDoNotDependOnTheInProcessPass()
+    {
+        Assert.True(VectorResultMissing("webhook-vector/missing-for-test"));
     }
 
     [Theory]
@@ -199,10 +209,7 @@ public sealed class ConformanceTests
             {
                 ConformanceResults.Record(resultKey, new RunResult("skipped", [], skipped));
             }
-            else if (
-                ConformanceFixture.InProcessWanted
-                && !ConformanceResults.Has(resultKey, "in-process")
-            )
+            else if (VectorResultMissing(resultKey))
             {
                 foreach (var form in VectorForms.Where(form => VectorHasForm(name, form)))
                 {
@@ -303,6 +310,9 @@ public sealed class ConformanceTests
     }
 
     private static string VectorKey(string name) => "webhook-vector/" + name;
+
+    internal static bool VectorResultMissing(string key) =>
+        !ConformanceResults.Has(key, "in-process");
 
     [Theory]
     [MemberData(nameof(VectorKeys))]

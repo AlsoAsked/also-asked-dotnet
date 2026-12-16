@@ -150,13 +150,22 @@ internal sealed class HttpClientTransport : IAttemptTransport
             return;
         }
 
+        AddParsedHeaders(pairs, headers);
+#endif
+    }
+
+    /// <summary>Adds the stack's parsed header values, joining a repeated header with a comma and a space.</summary>
+    internal static void AddParsedHeaders(
+        List<KeyValuePair<string, string>> pairs,
+        HttpHeaders headers
+    )
+    {
         foreach (var header in headers)
         {
             pairs.Add(
                 new KeyValuePair<string, string>(header.Key, string.Join(", ", header.Value))
             );
         }
-#endif
     }
 
     /// <summary>

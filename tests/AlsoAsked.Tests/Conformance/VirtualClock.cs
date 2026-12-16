@@ -93,6 +93,21 @@ internal sealed class VirtualClock
         timers.Add(new Timer(nextId++, Mono + Math.Max(0, ms - Mono), callback));
     }
 
+    /// <summary>Returns the time until the earliest bound that hasn't passed, in milliseconds.</summary>
+    internal double UntilNextBound()
+    {
+        var next = double.PositiveInfinity;
+        foreach (var end in boundEnds)
+        {
+            if (end > Mono && end - Mono < next)
+            {
+                next = end - Mono;
+            }
+        }
+
+        return next;
+    }
+
     internal Task Sleep(double ms, CancellationToken token)
     {
         var wait = Math.Max(0, ms);

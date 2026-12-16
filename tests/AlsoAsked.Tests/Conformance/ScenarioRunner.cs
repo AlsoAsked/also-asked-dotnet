@@ -512,7 +512,18 @@ internal static class ScenarioRunner
             failures.Add($"unconsumed {verdict.At("unconsumed").Compact()}");
         }
 
-        var unverified = verdict
+        var unverified = UnverifiedChecks(verdict);
+        if (unverified.Count > 0)
+        {
+            failures.Add($"unchecked {string.Join(", ", unverified)}");
+        }
+
+        return failures;
+    }
+
+    /// <summary>The mock server's checks it could not perform, less the two documented allowances.</summary>
+    internal static List<string> UnverifiedChecks(JsonNode verdict) =>
+        verdict
             .At("unchecked")
             .Strings()
             .Where(item =>
@@ -522,13 +533,6 @@ internal static class ScenarioRunner
                 )
             )
             .ToList();
-        if (unverified.Count > 0)
-        {
-            failures.Add($"unchecked {string.Join(", ", unverified)}");
-        }
-
-        return failures;
-    }
 
     /// <summary>The normalised trace of an in-process run: the requests with their virtual time, and each step's outcome.</summary>
     private static JsonObject TraceOf(InProcessTransport fake, Played played)

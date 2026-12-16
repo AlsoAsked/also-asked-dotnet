@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Text.Json;
 
 namespace AlsoAsked.Internal.Decoding;
 
@@ -19,7 +18,7 @@ internal static class Mapper
 
     internal static Account DecodeAccount(byte[] body, ResponseMeta meta)
     {
-        var dto = Read(body, WireContext.Default.AccountDto);
+        var dto = WireReader.ReadAccount(body);
         return new Account
         {
             Id = RequireId(dto.Id),
@@ -37,7 +36,7 @@ internal static class Mapper
 
     internal static SearchPage DecodePage(byte[] body, ResponseMeta meta)
     {
-        var dto = Read(body, WireContext.Default.SearchPageDto);
+        var dto = WireReader.ReadPage(body);
         var results = new List<SearchSummary>();
         foreach (var item in dto.Results ?? [])
         {
@@ -60,7 +59,7 @@ internal static class Mapper
 
     internal static Search DecodeSearch(byte[] body, ResponseMeta? meta)
     {
-        var dto = Read(body, WireContext.Default.SearchDto);
+        var dto = WireReader.ReadSearch(body);
         return ToSearch(dto, meta);
     }
 
@@ -175,22 +174,5 @@ internal static class Mapper
         latitude is { } lat && longitude is { } lon ? new Coordinates(lat, lon) : null;
 
     private static string RequireId(string? id) =>
-        string.IsNullOrEmpty(id) ? throw new DecodeException("The body has no id.") : id!;
-
-    private static T Read<T>(
-        byte[] body,
-        System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo
-    )
-        where T : class
-    {
-        try
-        {
-            return JsonSerializer.Deserialize(body, typeInfo)
-                ?? throw new DecodeException("The body is not a JSON object.");
-        }
-        catch (JsonException error)
-        {
-            throw new DecodeException("The body doesn't decode.", error);
-        }
-    }
+        id ?? throw new DecodeException("The body has no id.");
 }

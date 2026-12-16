@@ -5,7 +5,7 @@ string[] terms = ["When to plant out broad beans?"];
 
 // The loop below does the retrying, so the client's own retries are off.
 var clientOptions = new AlsoAskedClientOptions { MaxRetries = 0 };
-using var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
+var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
 
 // Created once, outside the loop: every attempt carries it, so a repeat is replayed, not charged again.
 var options = new SearchOptions { IdempotencyKey = client.NewIdempotencyKey() };

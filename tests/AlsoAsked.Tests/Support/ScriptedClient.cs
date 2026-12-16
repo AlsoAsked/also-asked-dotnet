@@ -7,7 +7,7 @@ using AlsoAsked.Tests.Conformance;
 namespace AlsoAsked.Tests.Support;
 
 /// <summary>A client over the scenario runner's in-process transport, with inline scripted exchanges on virtual time.</summary>
-internal sealed class ScriptedClient : IDisposable
+internal sealed class ScriptedClient
 {
     internal const string BasePath = "/s/inline/v1.1";
 
@@ -89,6 +89,4 @@ internal sealed class ScriptedClient : IDisposable
 
     internal static string List(params string[] exchanges) =>
         "[" + string.Join(",", exchanges) + "]";
-
-    public void Dispose() => Client.Dispose();
 }

@@ -54,7 +54,7 @@ public sealed class Search
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
     /// if (search.IsDeleted)
@@ -88,7 +88,7 @@ public sealed class Search
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
     /// if (search.IsDeleted)
@@ -113,7 +113,7 @@ public sealed class Search
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
     /// if (search.IsDeleted)

@@ -22,7 +22,7 @@ credits. A live key (`aa-live-...`) calls the live API, which needs a Pro plan.
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.PerformSearchAsync(
     ["how to brew coffee"],
     new SearchOptions { Language = "en", Region = "gb" }
@@ -74,7 +74,7 @@ need them.
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.PerformSearchAsync(
     ["When to plant out broad beans?", "How to grow broad beans?"],
     new SearchOptions
@@ -107,7 +107,7 @@ unless you set `Fresh = true`.
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
 Console.WriteLine($"Started {pending.Id}");
 
@@ -224,7 +224,7 @@ Everything the SDK throws extends `AlsoAskedException`. Catch the cases you hand
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 try
 {
     var search = await client.PerformSearchAsync(["how to make cold brew"]);
@@ -277,7 +277,7 @@ queue job, the database row), and pass it every time that work runs:
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 string[] terms = ["When to plant out broad beans?"];
 
 // Once, when you create the job. Store it with the job.
@@ -301,7 +301,7 @@ again with `e.IdempotencyKey` rather than starting a new one.
 ```csharp
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables(
+var client = AlsoAskedClient.FromEnvironmentVariables(
     // Production: leave MaxRetries at its default; 0 turns the client's retries off, so CI sees errors at once.
     new AlsoAskedClientOptions { Environment = ApiEnvironment.Sandbox, MaxRetries = 0 }
 );
@@ -318,10 +318,12 @@ Console.WriteLine($"Credits: {account.Credits}");
 | `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host. |
 | `BaseUrl` | from the key | Another server, such as a mock. `FromEnvironmentVariables()` also reads `ALSOASKED_BASE_URL`. |
 | `UserAgentSuffix` | none | Text added to the `User-Agent` header. |
+| `Logger` | none | An optional logging hook that receives human-readable request diagnostics; it never includes your API key or webhook signing key. |
 
 Every method that calls the API also takes a `CancellationToken`, which bounds the whole call, retries included;
 cancelling doesn't stop or refund a search. `PerformSearchAsync` and `WaitForSearchAsync` take `waitTimeout`, 20 minutes
-by default.
+by default. Every operation also takes optional `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that
+call.
 
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
 its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. With `IHttpClientFactory`:

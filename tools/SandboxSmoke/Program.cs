@@ -149,7 +149,7 @@ internal static class Program
         List<string> created
     )
     {
-        using var client = Client(key, http);
+        var client = Client(key, http);
         var account = await client.GetAccountAsync();
         var remaining = account.Meta.RateLimit?.Remaining ?? MinRateRemaining;
         Log(
@@ -254,7 +254,7 @@ internal static class Program
         )
         {
             counter.Reset();
-            using var single = Client(key, http, retries, wait);
+            var single = Client(key, http, retries, wait);
             await ExpectAsync<RateLimitException>(single.StartSearchAsync(["[rate_limit]"]));
             Check(
                 counter.Count == 1,
@@ -291,7 +291,7 @@ internal static class Program
 
     private static async Task DeleteAsync(string key, HttpClient http, List<string> created)
     {
-        using var client = Client(key, http);
+        var client = Client(key, http);
         foreach (var id in created.Distinct(StringComparer.Ordinal))
         {
             try

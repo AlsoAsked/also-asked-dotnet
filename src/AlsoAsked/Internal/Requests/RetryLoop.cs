@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
@@ -12,12 +13,19 @@ internal sealed class RetryLoop
     private readonly Attempts attempts;
     private readonly RequestErrors errors;
     private readonly Seams seams;
+    private readonly Action<string>? logger;
 
-    internal RetryLoop(Attempts attempts, RequestErrors errors, Seams seams)
+    internal RetryLoop(
+        Attempts attempts,
+        RequestErrors errors,
+        Seams seams,
+        Action<string>? logger = null
+    )
     {
         this.attempts = attempts;
         this.errors = errors;
         this.seams = seams;
+        this.logger = logger;
     }
 
     /// <summary>Sends one logical request with the contract's retry policy.</summary>
@@ -41,6 +49,13 @@ internal sealed class RetryLoop
             spec.CancellationToken.ThrowIfCancellationRequested();
             exchange.AttemptNumber++;
             var sent = await attempts.SendAsync(exchange).ConfigureAwait(false);
+            Diagnostics.Response(
+                logger,
+                spec,
+                exchange.AttemptNumber,
+                sent,
+                Math.Max(0, (seams.Now() - sent.SentAt).TotalMilliseconds)
+            );
             exchange.LastSent = sent;
             exchange.LastAttemptAt = sent.SentAt;
             if (sent.Kind != SentKind.None && sent.Reply is { } reply)
@@ -152,6 +167,7 @@ internal sealed class RetryLoop
         }
 
         var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
+        Diagnostics.Retry(logger, spec, exchange.AttemptNumber, sleep, $"status {reply.Status}");
         await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
         var pastBound =
             action.Conflict
@@ -192,6 +208,13 @@ internal sealed class RetryLoop
         var (sleep, cut) = Policy.BoundedDelay(
             Policy.Backoff(exchange.RetryNumber, seams.Random()),
             [spec.WaitBound]
+        );
+        Diagnostics.Retry(
+            logger,
+            spec,
+            exchange.AttemptNumber,
+            sleep,
+            sent.TimedOut ? "timeout" : "no response"
         );
         await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
         if (cut)

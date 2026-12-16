@@ -1,7 +1,7 @@
 // snippet:start quickstart ctor.fromEnv op.performSearch helper.Query.isSuccess helper.Query.resultsDepthFirst
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.PerformSearchAsync(
     ["how to brew coffee"],
     new SearchOptions { Language = "en", Region = "gb" }

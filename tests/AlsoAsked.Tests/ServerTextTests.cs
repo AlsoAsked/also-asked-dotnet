@@ -17,7 +17,7 @@ public sealed class ServerTextTests
     private static async Task<Exception> FailWithAsync(HttpResponseMessage response)
     {
         var handler = new StubHandler(_ => response);
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
         return await Assert.ThrowsAnyAsync<Exception>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
@@ -152,7 +152,7 @@ public sealed class ServerTextTests
         var handler = new StubHandler(
             (_, _) => throw new HttpRequestException("Connection reset.")
         );
-        using var client = new AlsoAskedClient(
+        var client = new AlsoAskedClient(
             "k",
             new AlsoAskedClientOptions
             {
@@ -189,7 +189,7 @@ public sealed class ServerTextTests
                     "reset while sending;X-Api-Key=" + TestClients.ApiKey + ";"
                 )
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)

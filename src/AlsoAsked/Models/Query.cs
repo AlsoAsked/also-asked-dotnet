@@ -28,7 +28,7 @@ public sealed class Query
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.PerformSearchAsync(
     ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
     ///     new SearchOptions
@@ -63,7 +63,7 @@ public sealed class Query
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.PerformSearchAsync(
     ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
     ///     new SearchOptions

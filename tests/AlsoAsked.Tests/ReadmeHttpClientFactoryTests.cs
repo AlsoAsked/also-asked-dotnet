@@ -83,7 +83,7 @@ public sealed class ReadmeHttpClientFactoryTests
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         using var provider = services.BuildServiceProvider();
         var http = provider.GetRequiredService<IHttpClientFactory>().CreateClient("alsoasked");
-        using var client = new AlsoAskedClient(
+        var client = new AlsoAskedClient(
             TestClients.ApiKey,
             new AlsoAskedClientOptions
             {

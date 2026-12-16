@@ -30,13 +30,13 @@ public sealed class AlsoAskedClientOptions
     /// <summary>
     /// Gets or sets the limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>. When
     /// unset, a synchronous <see cref="AlsoAskedClient.PerformSearchAsync"/> POST gets 130 seconds and every other
-    /// request 30 seconds; when set, it applies to every request.
+    /// request 30 seconds; when set, it applies to every request. Each operation can override it for one call.
     /// </summary>
     public TimeSpan? RequestTimeout { get; set; }
 
     /// <summary>
     /// Gets or sets the number of retries after no response, a 5xx or a 429. When unset, 2; 0 turns retries off.
-    /// Retries of a 409 don't count.
+    /// Retries of a 409 don't count. Each operation can override it for one call.
     /// </summary>
     public int? MaxRetries { get; set; }
 
@@ -44,7 +44,7 @@ public sealed class AlsoAskedClientOptions
     /// Gets or sets the longest 429 <c>Retry-After</c> the client sleeps for before a retry, as a
     /// <see cref="TimeSpan"/>. When unset, 60 seconds; <see cref="TimeSpan.Zero"/> raises the 429 at once. Polls
     /// inside <see cref="AlsoAskedClient.PerformSearchAsync"/> and <see cref="AlsoAskedClient.WaitForSearchAsync"/>
-    /// are bounded by their wait timeout instead.
+    /// are bounded by their wait timeout instead. Each operation can override it for one call.
     /// </summary>
     /// <remarks>
     /// <inheritdoc cref="AlsoAskedClient.GetAccountAsync" path="/remarks"/>
@@ -63,4 +63,11 @@ public sealed class AlsoAskedClientOptions
 
     /// <summary>Gets or sets the text appended to the User-Agent header after a space.</summary>
     public string? UserAgentSuffix { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional logging hook that receives human-readable diagnostics synchronously, one message per
+    /// request attempt, retry or response. The messages never contain the API key or the webhook signing key. When
+    /// unset, nothing is logged. Exceptions from the hook aren't caught.
+    /// </summary>
+    public Action<string>? Logger { get; set; }
 }

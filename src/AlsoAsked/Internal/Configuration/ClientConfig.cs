@@ -38,6 +38,9 @@ internal sealed class ClientConfig
 
     internal HttpClient? HttpClient { get; init; }
 
+    /// <summary>Gets the optional logging hook for human-readable request diagnostics.</summary>
+    internal Action<string>? Logger { get; init; }
+
     /// <summary>Validates the key and the options and applies the defaults.</summary>
     internal static ClientConfig Create(string? apiKey, AlsoAskedClientOptions options)
     {
@@ -83,6 +86,7 @@ internal sealed class ClientConfig
             MaxRetryWait = maxRetryWait,
             UserAgent = BuildUserAgent(options.UserAgentSuffix),
             HttpClient = options.HttpClient,
+            Logger = options.Logger,
         };
     }
 

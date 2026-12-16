@@ -41,7 +41,7 @@ const string accountJson = """
     """;
 using var handler = new FakeHandler(accountJson);
 using var http = new HttpClient(handler);
-using var client = new AlsoAskedClient(
+var client = new AlsoAskedClient(
     "aa-sandbox-0000000000000000",
     new AlsoAskedClientOptions { HttpClient = http }
 );

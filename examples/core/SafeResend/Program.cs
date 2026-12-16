@@ -5,7 +5,7 @@ string[] terms = ["When to plant out broad beans?"];
 
 // Production: leave MaxRetries at its default; 0 shows the unknown outcome at once.
 var clientOptions = new AlsoAskedClientOptions { MaxRetries = 0 };
-using var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
+var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
 
 Search search;
 try

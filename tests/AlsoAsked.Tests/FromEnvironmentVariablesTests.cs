@@ -28,7 +28,7 @@ public sealed class FromEnvironmentVariablesTests
     public void TheKeyComesFromTheEnvironment()
     {
         ClientConfig? seen = null;
-        using var client = Create(new() { ["ALSOASKED_API_KEY"] = Key }, observe: config =>
+        var client = Create(new() { ["ALSOASKED_API_KEY"] = Key }, observe: config =>
             seen = config
         );
 
@@ -59,10 +59,10 @@ public sealed class FromEnvironmentVariablesTests
             ["ALSOASKED_BASE_URL"] = "https://env.example.test/v1.1",
         };
 
-        using var fromEnvironment = Create(environment, observe: config => seen = config);
+        var fromEnvironment = Create(environment, observe: config => seen = config);
         Assert.Equal("https://env.example.test/v1.1", seen!.BaseUrl);
 
-        using var fromOption = Create(
+        var fromOption = Create(
             environment,
             new AlsoAskedClientOptions { BaseUrl = new Uri("https://option.example.test/v1.1") },
             config => seen = config
@@ -75,7 +75,7 @@ public sealed class FromEnvironmentVariablesTests
     {
         ClientConfig? seen = null;
 
-        using var client = Create(
+        var client = Create(
             new() { ["ALSOASKED_API_KEY"] = Key, ["ALSOASKED_BASE_URL"] = string.Empty },
             observe: config => seen = config
         );
@@ -104,11 +104,29 @@ public sealed class FromEnvironmentVariablesTests
             ["ALSOASKED_BASE_URL"] = "https://env.example.test/v1.1",
         };
 
-        using var client = Create(environment, options, config => seen = config);
+        var client = Create(environment, options, config => seen = config);
 
         Assert.Equal(5, seen!.MaxRetries);
         Assert.EndsWith("tests/1.0", seen.UserAgent, StringComparison.Ordinal);
         Assert.Null(options.BaseUrl);
+    }
+
+    [Fact]
+    public void TheLoggerSurvivesTheEnvironmentBaseUrlCopy()
+    {
+        var lines = new List<string>();
+        Action<string> logger = lines.Add;
+        var options = new AlsoAskedClientOptions { Logger = logger };
+        ClientConfig? seen = null;
+        var environment = new Dictionary<string, string?>
+        {
+            ["ALSOASKED_API_KEY"] = Key,
+            ["ALSOASKED_BASE_URL"] = "https://env.example.test/v1.1",
+        };
+
+        var client = Create(environment, options, config => seen = config);
+
+        Assert.Same(logger, seen!.Logger);
     }
 
     [Fact]
@@ -122,7 +140,7 @@ public sealed class FromEnvironmentVariablesTests
             Environment.SetEnvironmentVariable("ALSOASKED_BASE_URL", null);
             Assert.Throws<ConfigurationException>(() => AlsoAskedClient.FromEnvironmentVariables());
             Environment.SetEnvironmentVariable("ALSOASKED_API_KEY", Key);
-            using var client = AlsoAskedClient.FromEnvironmentVariables();
+            var client = AlsoAskedClient.FromEnvironmentVariables();
             Assert.Equal(ApiEnvironment.Sandbox, client.Environment);
         }
         finally

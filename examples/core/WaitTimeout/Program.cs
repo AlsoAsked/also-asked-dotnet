@@ -1,7 +1,7 @@
 // snippet:start wait_timeout op.startSearch helper.waitForSearch helper.Search.isComplete
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.StartSearchAsync(["When to plant out broad beans?"]);
 
 try

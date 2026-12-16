@@ -1,7 +1,7 @@
 // snippet:start search_options op.performSearch
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.PerformSearchAsync(
     ["When to plant out broad beans?", "How to grow broad beans?"],
     new SearchOptions

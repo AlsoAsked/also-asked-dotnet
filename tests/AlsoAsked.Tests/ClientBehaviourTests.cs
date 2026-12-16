@@ -22,7 +22,7 @@ public sealed class ClientBehaviourTests
             (_, _) =>
                 throw new TaskCanceledException("The request timed out.", new TimeoutException())
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             client.GetAccountAsync(TestContext.Current.CancellationToken)
@@ -38,7 +38,7 @@ public sealed class ClientBehaviourTests
         using var handler = new StubHandler(
             (_, _) => throw new TaskCanceledException("HttpClient.Timeout elapsed.")
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             client.GetAccountAsync(TestContext.Current.CancellationToken)
@@ -57,7 +57,7 @@ public sealed class ClientBehaviourTests
                 return Task.FromResult(new HttpResponseMessage());
             }
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             client.GetAccountAsync(source.Token)
@@ -76,7 +76,7 @@ public sealed class ClientBehaviourTests
         {
             Timeout = TimeSpan.FromSeconds(30),
         };
-        using var client = new AlsoAskedClient(
+        var client = new AlsoAskedClient(
             TestClients.ApiKey,
             new AlsoAskedClientOptions
             {
@@ -104,7 +104,7 @@ public sealed class ClientBehaviourTests
                     new IOException("reset by peer")
                 )
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
             client.GetAccountAsync(TestContext.Current.CancellationToken)
@@ -120,7 +120,7 @@ public sealed class ClientBehaviourTests
         using var handler = new StubHandler(_ =>
             TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         await client.PerformSearchAsync(
             ["broad beans"],
@@ -158,7 +158,7 @@ public sealed class ClientBehaviourTests
                     "gzip"
                 )
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var gzipped = await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
         var plain = await client.GetSearchAsync("plainbody", TestContext.Current.CancellationToken);
@@ -175,7 +175,7 @@ public sealed class ClientBehaviourTests
         using var handler = new StubHandler(_ =>
             TestClients.Bytes(HttpStatusCode.OK, body, "gzip")
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -190,7 +190,7 @@ public sealed class ClientBehaviourTests
         using var handler = new StubHandler(_ =>
             TestClients.Bytes(HttpStatusCode.NoContent, [], "gzip")
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var meta = await client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
 

@@ -139,4 +139,52 @@ internal static class Arguments
 
         return waitTimeout.Value.TotalMilliseconds;
     }
+
+    /// <summary>Checks a per-call request timeout: above zero.</summary>
+    internal static double? RequestTimeout(TimeSpan? requestTimeout)
+    {
+        if (requestTimeout is null)
+        {
+            return null;
+        }
+
+        if (requestTimeout.Value <= TimeSpan.Zero)
+        {
+            throw Invalid(nameof(requestTimeout), "requestTimeout must be above zero.");
+        }
+
+        return requestTimeout.Value.TotalMilliseconds;
+    }
+
+    /// <summary>Checks a per-call retry count: zero or more.</summary>
+    internal static int? MaxRetries(int? maxRetries)
+    {
+        if (maxRetries is null)
+        {
+            return null;
+        }
+
+        if (maxRetries.Value < 0)
+        {
+            throw Invalid(nameof(maxRetries), "maxRetries must be zero or more.");
+        }
+
+        return maxRetries;
+    }
+
+    /// <summary>Checks a per-call maximum rate-limit wait: zero or more.</summary>
+    internal static double? MaxRetryWait(TimeSpan? maxRetryWait)
+    {
+        if (maxRetryWait is null)
+        {
+            return null;
+        }
+
+        if (maxRetryWait.Value < TimeSpan.Zero)
+        {
+            throw Invalid(nameof(maxRetryWait), "maxRetryWait must be zero or more.");
+        }
+
+        return maxRetryWait.Value.TotalMilliseconds;
+    }
 }

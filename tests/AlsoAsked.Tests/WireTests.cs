@@ -40,7 +40,7 @@ public sealed class WireTests
         using var http = InjectedClient(configuration);
         var options = session.Options();
         options.HttpClient = http;
-        using var client = new AlsoAskedClient(MockSession.SandboxKey, options);
+        var client = new AlsoAskedClient(MockSession.SandboxKey, options);
 
         var search = await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
 
@@ -59,7 +59,7 @@ public sealed class WireTests
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var options = session.Options();
         options.HttpClient = http;
-        using var client = new AlsoAskedClient(MockSession.SandboxKey, options);
+        var client = new AlsoAskedClient(MockSession.SandboxKey, options);
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             client.GetAccountAsync(TestContext.Current.CancellationToken)

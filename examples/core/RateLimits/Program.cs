@@ -2,7 +2,7 @@
 using AlsoAsked;
 
 // MaxRetryWait is the longest 429 Retry-After the client sleeps through; zero turns the wait off.
-using var client = AlsoAskedClient.FromEnvironmentVariables(
+var client = AlsoAskedClient.FromEnvironmentVariables(
     new AlsoAskedClientOptions { MaxRetryWait = TimeSpan.FromSeconds(60) }
 );
 

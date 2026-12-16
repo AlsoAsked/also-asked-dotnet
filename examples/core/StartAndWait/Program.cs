@@ -1,7 +1,7 @@
 // snippet:start start_and_wait op.startSearch helper.waitForSearch
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
 Console.WriteLine($"Started {pending.Id}");
 

@@ -1,7 +1,7 @@
 // snippet:start idempotency_key helper.newIdempotencyKey
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 string[] terms = ["When to plant out broad beans?"];
 
 // Once, when you create the job. Store it with the job.

@@ -28,7 +28,7 @@ public sealed class ReturnedValueTests
                 ("X-Request-Id", "req_1")
             )
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
         var token = TestContext.Current.CancellationToken;
 
         var account = await client.GetAccountAsync(token);
@@ -56,7 +56,7 @@ public sealed class ReturnedValueTests
     public async Task TheOptionsOfAnUnknownOutcomeAreACopyEachTime()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
+        var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
         var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
@@ -79,7 +79,7 @@ public sealed class ReturnedValueTests
     public async Task TheTermsOfAnUnknownOutcomeCantBeCastAndChanged()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
+        var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
         var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
@@ -102,7 +102,7 @@ public sealed class ReturnedValueTests
         var handler = new StubHandler(_ =>
             TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
             client.StartSearchAsync(
@@ -131,7 +131,7 @@ public sealed class ReturnedValueTests
         var handler = new StubHandler(_ =>
             TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
             client.StartSearchAsync(
@@ -150,7 +150,7 @@ public sealed class ReturnedValueTests
         var handler = new StubHandler(_ =>
             TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         await client.StartSearchAsync(
             ["beans \ud83d\ude00"],

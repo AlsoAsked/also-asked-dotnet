@@ -1,7 +1,7 @@
 // snippet:start list_searches op.listSearches helper.SearchSummary.isDeleted
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var page = await client.ListSearchesAsync(page: 1, count: 4);
 
 foreach (var summary in page.Results)

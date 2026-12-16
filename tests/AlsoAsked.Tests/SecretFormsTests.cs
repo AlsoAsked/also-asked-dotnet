@@ -197,7 +197,7 @@ public sealed class SecretFormsTests
                     ),
                 }
         );
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
         var token = TestContext.Current.CancellationToken;
         return await Capture(
             name switch
@@ -266,7 +266,7 @@ public sealed class SecretFormsTests
     [Fact]
     public async Task ARealConnectionFailureKeepsItsCauseChainFreeOfTheKey()
     {
-        using var client = new AlsoAskedClient(
+        var client = new AlsoAskedClient(
             TestClients.ApiKey,
             new AlsoAskedClientOptions
             {
@@ -287,7 +287,7 @@ public sealed class SecretFormsTests
     [Fact]
     public void TheClientKeepsTheKeyOutOfToString()
     {
-        using var client = new AlsoAskedClient(TestClients.ApiKey);
+        var client = new AlsoAskedClient(TestClients.ApiKey);
         Assert.DoesNotContain(TestClients.ApiKey, client.ToString(), StringComparison.Ordinal);
     }
 }

@@ -1,7 +1,7 @@
 // snippet:start handle_errors op.performSearch
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 try
 {
     var search = await client.PerformSearchAsync(["how to make cold brew"]);

@@ -84,7 +84,7 @@ internal static class ScenarioRunner
             await server.ConnectsAsync(clear: true).ConfigureAwait(false);
         }
 
-        using var client = ClientFactory.Build(scenario, setup.Placeholders, setup.Seams, injected);
+        var client = ClientFactory.Build(scenario, setup.Placeholders, setup.Seams, injected);
         var played = await PlayStepsAsync(setup, client, outcomes).ConfigureAwait(false);
         var failures = new List<string>(constructProblems);
         failures.AddRange(setup.KeySeam.Failures());
@@ -244,7 +244,6 @@ internal static class ScenarioRunner
             setup.Seams.Probe = null;
         }
 
-        using (client)
         {
             if (expected.Has("error"))
             {

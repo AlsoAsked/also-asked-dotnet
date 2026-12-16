@@ -57,7 +57,7 @@ public sealed class RedactionTests
             ("CF-Ray", z),
             ("X-AlsoAsked-Credits", "110")
         );
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var search = await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
 
@@ -86,7 +86,7 @@ public sealed class RedactionTests
                 + z
                 + "\"}]}"
         );
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<ValidationException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -112,7 +112,7 @@ public sealed class RedactionTests
             ),
         };
         response.Content.Headers.TryAddWithoutValidation("Allow", z);
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<MethodNotAllowedException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -131,7 +131,7 @@ public sealed class RedactionTests
             HttpStatusCode.BadRequest,
             "{\"status\":\"" + z + "\",\"message\":\"" + z + "\"}"
         );
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<ApiException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -154,7 +154,7 @@ public sealed class RedactionTests
         response.Content.Headers.TryAddWithoutValidation("Content-Type", z);
         response.Headers.TryAddWithoutValidation("X-Request-Id", z);
         response.Headers.TryAddWithoutValidation("CF-Ray", z);
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<ApiException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -177,7 +177,7 @@ public sealed class RedactionTests
         var z = Token(key);
         var response = new HttpResponseMessage(HttpStatusCode.Found);
         response.Headers.TryAddWithoutValidation("Location", z);
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -198,10 +198,10 @@ public sealed class RedactionTests
             Content = new StringContent("{\"id\":\"ok\"}", Encoding.UTF8),
         };
         encoded.Content.Headers.TryAddWithoutValidation("Content-Encoding", z);
-        using (var client = Client(new StubHandler(_ => encoded), key))
+        var encodedClient = Client(new StubHandler(_ => encoded), key);
         {
             var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-                client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                encodedClient.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
             );
 
             Assert.Contains(RedactedToken(), error.Message, StringComparison.Ordinal);
@@ -212,10 +212,10 @@ public sealed class RedactionTests
             HttpStatusCode.OK,
             "{\"id\":\"ok\",\"" + z + "\":1,\"" + z + "\":2}"
         );
-        using (var client = Client(new StubHandler(_ => duplicate), key))
+        var duplicateClient = Client(new StubHandler(_ => duplicate), key);
         {
             var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-                client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                duplicateClient.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
             );
 
             Assert.NotNull(error.InnerException);
@@ -226,10 +226,10 @@ public sealed class RedactionTests
         }
 
         var malformed = TestClients.Json(HttpStatusCode.OK, "{\"id\":\"" + z + "\",");
-        using (var client = Client(new StubHandler(_ => malformed), key))
+        var malformedClient = Client(new StubHandler(_ => malformed), key);
         {
             var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-                client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                malformedClient.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
             );
 
             Assert.NotNull(error.InnerException);
@@ -256,7 +256,7 @@ public sealed class RedactionTests
             ("X-Request-Id", z),
             ("CF-Ray", z)
         );
-        using var client = Client(new StubHandler(_ => response), key);
+        var client = Client(new StubHandler(_ => response), key);
 
         var error = await Assert.ThrowsAsync<SearchDeletedException>(() =>
             client.WaitForSearchAsync(

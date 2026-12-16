@@ -1,7 +1,7 @@
 // snippet:start perform_search op.performSearch ctor.SearchOptions ctor.Coordinates helper.newIdempotencyKey helper.Query.isSuccess helper.Query.resultsDepthFirst
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.PerformSearchAsync(
     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
     new SearchOptions

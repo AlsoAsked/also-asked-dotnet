@@ -6,7 +6,7 @@ var terms = Enumerable
     .Select(number => $"how to grow broad beans {number}")
     .ToList();
 const int batchSize = 100;
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 
 for (var start = 0; start < terms.Count; start += batchSize)
 {

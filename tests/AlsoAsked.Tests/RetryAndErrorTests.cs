@@ -29,11 +29,9 @@ public sealed class RetryAndErrorTests
     {
         var body =
             """{"status":"internal_server","message":"oops","ray_id":"8f00000000000009-LHR"}""";
-        using (
-            var first = Create(List(Exchange("GET", Path, 500, body)), options =>
-                options.MaxRetries = 0
-            )
-        )
+        var first = Create(List(Exchange("GET", Path, 500, body)), options =>
+            options.MaxRetries = 0
+        );
         {
             var error = await Assert.ThrowsAsync<ServerException>(() =>
                 first.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -43,7 +41,7 @@ public sealed class RetryAndErrorTests
             Assert.Contains("8f00000000000009-LHR", error.Message, StringComparison.Ordinal);
         }
 
-        using var later = Create(
+        var later = Create(
             List(
                 Exchange("GET", Path, 500, body, headers: ",[\"CF-Ray\",\"8f00000000000001-LHR\"]"),
                 Exchange("GET", Path, 500, body)
@@ -61,25 +59,13 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task BodyRayIdsAreRecordedForEveryAttemptAndRedirect()
     {
-        using (
-            var attempts = Create(
-                List(
-                    Exchange(
-                        "GET",
-                        Path,
-                        502,
-                        """{"status":502,"error_code":502,"ray_id":"body-a"}"""
-                    ),
-                    Exchange(
-                        "GET",
-                        Path,
-                        502,
-                        """{"status":502,"error_code":502,"ray_id":"body-b"}"""
-                    )
-                ),
-                options => options.MaxRetries = 1
-            )
-        )
+        var attempts = Create(
+            List(
+                Exchange("GET", Path, 502, """{"status":502,"error_code":502,"ray_id":"body-a"}"""),
+                Exchange("GET", Path, 502, """{"status":502,"error_code":502,"ray_id":"body-b"}""")
+            ),
+            options => options.MaxRetries = 1
+        );
         {
             var error = await Assert.ThrowsAsync<ApiException>(() =>
                 attempts.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -93,7 +79,7 @@ public sealed class RetryAndErrorTests
             );
         }
 
-        using var redirect = Create(
+        var redirect = Create(
             List(
                 Exchange(
                     "GET",
@@ -131,7 +117,7 @@ public sealed class RetryAndErrorTests
             }
         )
         {
-            using var invalid = Create(
+            var invalid = Create(
                 List(
                     Exchange(
                         "GET",
@@ -154,7 +140,7 @@ public sealed class RetryAndErrorTests
     public async Task ABackoffCutByTheWaitTimeoutAfterANonAmbiguousServerErrorIsATimeout()
     {
         var failure = """{"status":"internal_server","message":"oops"}""";
-        using var scripted = Create(List(Exchange("POST", "/search", 500, failure)));
+        var scripted = Create(List(Exchange("POST", "/search", 500, failure)));
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
@@ -174,7 +160,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AWaitTimeoutOfZeroEndsTheCallBeforeAnyRequest()
     {
-        using var scripted = Create("[]");
+        var scripted = Create("[]");
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
@@ -198,7 +184,7 @@ public sealed class RetryAndErrorTests
     public async Task AConflictWaitCutByTheWaitTimeoutIsOutcomeUnknownWithTheKey()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
+        var scripted = Create(List(Exchange("POST", "/search", 409, conflict)));
 
         var error = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
             scripted.Client.PerformSearchAsync(
@@ -215,7 +201,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ADecodedListCantBeCastAndChanged()
     {
-        using var scripted = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
+        var scripted = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
@@ -232,7 +218,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AZeroWaitSendsOnePollAndThenTimesOut()
     {
-        using var running = Create(List(Exchange("GET", Path, 200, TestClients.RunningSearchJson)));
+        var running = Create(List(Exchange("GET", Path, 200, TestClients.RunningSearchJson)));
 
         var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             running.Client.WaitForSearchAsync(
@@ -243,7 +229,7 @@ public sealed class RetryAndErrorTests
         );
         Assert.NotNull(error.LastSearch);
 
-        using var complete = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
+        var complete = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
         var search = await complete.Client.WaitForSearchAsync(
             SearchId,
             TimeSpan.Zero,
@@ -256,7 +242,7 @@ public sealed class RetryAndErrorTests
     public async Task APollsBackoffAfterA429RestartsAfterAnyOtherResponse()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("GET", Path, 429, limited),
                 Exchange("GET", Path, 429, limited),
@@ -283,7 +269,7 @@ public sealed class RetryAndErrorTests
     public async Task AnAttemptThatEndsTheCallDrawsNoJitter()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("GET", "/account", 429, limited, headers: ",[\"Retry-After\",\"1\"]"),
                 Exchange("GET", "/account", 429, limited, headers: ",[\"Retry-After\",\"1\"]"),
@@ -311,7 +297,7 @@ public sealed class RetryAndErrorTests
     public async Task AResponseAfterItsBoundEndedDrawsNoJitter()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 409, conflict, delayHeaders: 16),
                 Exchange(
@@ -372,7 +358,7 @@ public sealed class RetryAndErrorTests
             Environment = ApiEnvironment.Sandbox,
             MaxRetries = 1,
         };
-        using var client = new AlsoAskedClient(ApiKey, options, seams);
+        var client = new AlsoAskedClient(ApiKey, options, seams);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             client.GetSearchAsync(SearchId, source.Token)
@@ -386,7 +372,7 @@ public sealed class RetryAndErrorTests
     public async Task ALateConflictSleepPastTheStartSearchBudgetEndsTheCallWithoutAnotherPost()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"14\"]")),
             null,
             0.999
@@ -418,7 +404,7 @@ public sealed class RetryAndErrorTests
     public async Task ALateConflictSleepPastTheWaitTimeoutKeepsTheConflictMessage()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"14\"]")),
             null,
             0
@@ -451,7 +437,7 @@ public sealed class RetryAndErrorTests
     public async Task AConflictFollowedByALostResponseKeepsTheConflictMessage()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"1\"]"),
                 Exchange("POST", "/search", 200, fault: "reset-after-write")
@@ -482,7 +468,7 @@ public sealed class RetryAndErrorTests
     public async Task AConflictFollowedByAnotherResponseUsesTheGenericOutcomeMessage()
     {
         var conflict = """{"status":"idempotency_key_in_progress","message":"in progress"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 409, conflict, headers: ",[\"Retry-After\",\"1\"]"),
                 Exchange("POST", "/search", 500, """{"message":"oops"}""")
@@ -511,7 +497,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AStatusOf600IsNotAServerErrorAndIsNotRetried()
     {
-        using var get = Create(
+        var get = Create(
             List(Exchange("GET", "/account", 600, """{"message":"weird"}""")),
             options => options.MaxRetries = 2
         );
@@ -525,7 +511,7 @@ public sealed class RetryAndErrorTests
         Assert.Single(get.Transport.Log);
         Assert.Empty(get.Clock.Sleeps);
 
-        using var post = Create(
+        var post = Create(
             List(Exchange("POST", "/search", 600, """{"message":"weird"}""")),
             options => options.MaxRetries = 2
         );
@@ -546,7 +532,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AStatusOf599IsStillRetriedAsAServerError()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("GET", "/account", 599, """{"message":"weird"}"""),
                 Exchange("GET", "/account", 599, """{"message":"weird"}""")
@@ -567,7 +553,7 @@ public sealed class RetryAndErrorTests
     public async Task ASleepReturningLateAfterA429StillEndsInThe429sRateLimitError()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"10\"]")),
             null,
             0.5
@@ -588,7 +574,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AnArgumentErrorFromAnAsyncMethodIsInTheReturnedTask()
     {
-        using var scripted = Create(List());
+        var scripted = Create(List());
 
         var wait = scripted.Client.WaitForSearchAsync(
             "",
@@ -645,7 +631,7 @@ public sealed class RetryAndErrorTests
             + "\",\"updated_at\":\"2026-12-01T12:00:00Z\",\"cached_at\":\""
             + text
             + "\"}";
-        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+        var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
@@ -691,7 +677,7 @@ public sealed class RetryAndErrorTests
             + ",\"updated_at\":\"2026-12-01T12:00:00Z\",\"cached_at\":"
             + value
             + "}";
-        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+        var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
@@ -747,7 +733,7 @@ public sealed class RetryAndErrorTests
             + status
             + "\",\"deleted\":false,\"queries\":[{\"term\":\"broad beans\",\"status\":\"success\",\"results\":[{\"question\":\"A?\",\"position\":[1]}]}],"
             + "\"created_at\":\"2026-12-01T12:00:00+00:00\",\"updated_at\":\"2026-12-01T12:00:00+00:00\"}";
-        using var scripted = Create(List(Exchange("GET", Path, 200, json)));
+        var scripted = Create(List(Exchange("GET", Path, 200, json)));
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
@@ -763,7 +749,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ATimeoutAfterAnAnsweredAttemptCarriesTheLastResponsesDetails()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange(
                     "GET",
@@ -790,7 +776,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AnErrorResponseWithoutARequestIdTakesTheLastOneTheCallSaw()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("GET", Path, 500, headers: ",[\"X-Request-Id\",\"req-1\"]"),
                 Exchange("GET", Path, 500)
@@ -809,7 +795,7 @@ public sealed class RetryAndErrorTests
     public async Task ARateLimitWaitCutByTheWaitTimeoutIsTheRateLimitError()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]"))
         );
 
@@ -827,7 +813,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ARetriedConnectionFailureCutByTheWaitTimeoutKeepsWhatTheCallKnew()
     {
-        using var post = Create(List(Exchange("POST", "/search", 200, fault: "reset-after-write")));
+        var post = Create(List(Exchange("POST", "/search", 200, fault: "reset-after-write")));
         var postError = await Assert.ThrowsAsync<SearchOutcomeUnknownException>(() =>
             post.Client.PerformSearchAsync(
                 ["broad beans"],
@@ -860,7 +846,7 @@ public sealed class RetryAndErrorTests
             StringComparison.Ordinal
         );
 
-        using var wait = Create(List(Exchange("GET", Path, 200, fault: "reset-before-write")));
+        var wait = Create(List(Exchange("GET", Path, 200, fault: "reset-before-write")));
         var waitError = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             wait.Client.WaitForSearchAsync(
                 SearchId,
@@ -889,9 +875,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task AWaitTimeoutThatPassesBeforeTheNextPollEndsTheWaitWithTheLastSearch()
     {
-        using var scripted = Create(
-            List(Exchange("GET", Path, 200, TestClients.RunningSearchJson))
-        );
+        var scripted = Create(List(Exchange("GET", Path, 200, TestClients.RunningSearchJson)));
 
         var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             scripted.Client.WaitForSearchAsync(
@@ -926,7 +910,7 @@ public sealed class RetryAndErrorTests
             };
             return response;
         });
-        using var client = TestClients.Create(handler, maxRetries: 2);
+        var client = TestClients.Create(handler, maxRetries: 2);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -949,7 +933,7 @@ public sealed class RetryAndErrorTests
         {
             Content = null,
         });
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -971,7 +955,7 @@ public sealed class RetryAndErrorTests
             );
             return response;
         });
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -984,7 +968,7 @@ public sealed class RetryAndErrorTests
     public async Task ARateLimitOfAnIteratorRequestCarriesItsPageAndItsStackTrace()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("GET", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]")),
             options => options.MaxRetryWait = TimeSpan.Zero
         );
@@ -1009,25 +993,10 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public void IteratingADisposedClientThrowsBeforeReturningTheEnumerable()
-    {
-        using var scripted = Create(List());
-        scripted.Client.Dispose();
-
-        Assert.Throws<ConfigurationException>(() =>
-        {
-            scripted.Client.IterateSearchesAsync(
-                cancellationToken: TestContext.Current.CancellationToken
-            );
-        });
-        Assert.Empty(scripted.Transport.Log);
-    }
-
-    [Fact]
     public async Task ARateLimitOfAPlainListCallHasNoPage()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(Exchange("GET", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]")),
             options => options.MaxRetryWait = TimeSpan.Zero
         );
@@ -1050,7 +1019,7 @@ public sealed class RetryAndErrorTests
                 "https://api.example.test:8443/v1.1/elsewhere"
             ),
         });
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -1078,7 +1047,7 @@ public sealed class RetryAndErrorTests
             Content = new StringContent("{}", Encoding.UTF8, "application/json"),
             RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://elsewhere.example/x"),
         });
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -1105,7 +1074,7 @@ public sealed class RetryAndErrorTests
             );
             return response;
         });
-        using var client = TestClients.Create(handler);
+        var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
@@ -1143,7 +1112,7 @@ public sealed class RetryAndErrorTests
         string body
     )
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 200, fault: "reset-after-write"),
                 Exchange("POST", "/search", status, body)
@@ -1165,7 +1134,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ATypedBodyOnItsOwnStatusAfterALostPostProvesNoSearchExists()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 200, fault: "reset-after-write"),
                 Exchange(
@@ -1189,7 +1158,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task TheGetThatConfirmsADeleteIsRetriedWithItsOwnBudget()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("DELETE", Path, 200, fault: "reset-after-write"),
                 Exchange(
@@ -1214,7 +1183,7 @@ public sealed class RetryAndErrorTests
     {
         const string Message =
             "Check that the URL includes the API version, for example https://alsoaskedapi.com/v1.1/search.";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange(
                     "GET",
@@ -1275,7 +1244,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ALayeredContentEncodingIsNamedNotTreatedAsGzip()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange(
                     "GET",
@@ -1295,113 +1264,10 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task APerformSearchRunningWhenTheClientIsDisposedStillReturnsThePaidForSearch()
-    {
-        using var scripted = Create(
-            List(
-                Exchange("POST", "/search", 200, TestClients.RunningSearchJson),
-                Exchange("GET", Path, 200, TestClients.SearchJson)
-            )
-        );
-        scripted.Clock.At(2_000, scripted.Client.Dispose);
-
-        var search = await scripted.Client.PerformSearchAsync(
-            ["broad beans"],
-            cancellationToken: TestContext.Current.CancellationToken
-        );
-
-        Assert.True(search.IsComplete);
-    }
-
-    [Fact]
-    public async Task AWaitForSearchRunningWhenTheClientIsDisposedStillReturnsTheSearch()
-    {
-        using var scripted = Create(
-            List(
-                Exchange("GET", Path, 200, TestClients.RunningSearchJson),
-                Exchange("GET", Path, 200, TestClients.SearchJson)
-            )
-        );
-        scripted.Clock.At(2_000, scripted.Client.Dispose);
-
-        var search = await scripted.Client.WaitForSearchAsync(
-            SearchId,
-            cancellationToken: TestContext.Current.CancellationToken
-        );
-
-        Assert.True(search.IsComplete);
-        Assert.Equal(2, scripted.Transport.Log.Count);
-    }
-
-    [Fact]
-    public async Task ARetryRunningWhenTheClientIsDisposedFinishesTheCall()
-    {
-        using var scripted = Create(
-            List(
-                Exchange(
-                    "POST",
-                    "/search",
-                    500,
-                    """{"status":"internal_server","message":"oops"}"""
-                ),
-                Exchange("POST", "/search", 200, TestClients.RunningSearchJson)
-            )
-        );
-        scripted.Clock.At(100, scripted.Client.Dispose);
-
-        var search = await scripted.Client.StartSearchAsync(
-            ["broad beans"],
-            new SearchOptions { IdempotencyKey = Key },
-            TestContext.Current.CancellationToken
-        );
-
-        Assert.Equal(SearchId, search.Id);
-        Assert.Equal(2, scripted.Transport.Log.Count);
-    }
-
-    [Fact]
-    public async Task DisposingDuringIterationStopsAtTheNextPage()
-    {
-        var page = """{"results":[{"id":"first"}],"total":2,"page":1}""";
-        using var scripted = Create(List(Exchange("GET", "/search", 200, page)));
-        var seen = new System.Collections.Generic.List<string>();
-
-        await Assert.ThrowsAsync<ConfigurationException>(async () =>
-        {
-            await foreach (
-                var item in scripted.Client.IterateSearchesAsync(
-                    page: 1,
-                    count: 1,
-                    cancellationToken: TestContext.Current.CancellationToken
-                )
-            )
-            {
-                seen.Add(item.Id);
-                scripted.Client.Dispose();
-            }
-        });
-
-        Assert.Equal(["first"], seen);
-        Assert.Single(scripted.Transport.Log);
-    }
-
-    [Fact]
-    public void NewIdempotencyKeyWorksAfterDispose()
-    {
-        using var scripted = Create(List());
-        scripted.Client.Dispose();
-
-        var key = scripted.Client.NewIdempotencyKey();
-
-        Assert.True(Matcher.IsUuid4(key));
-        Assert.Empty(scripted.Transport.Log);
-    }
-
-    [Fact]
     public async Task StartSearchSleepsThroughARateLimitLongerThanTheWaitLimit()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"1500\"]"),
                 Exchange("POST", "/search", 200, TestClients.RunningSearchJson)
@@ -1421,7 +1287,7 @@ public sealed class RetryAndErrorTests
     [Fact]
     public async Task ATwoHundredWithAnEncodingTheSdkCantReadIsAnUnexpectedResponseNamingIt()
     {
-        using var scripted = Create(
+        var scripted = Create(
             List(
                 Exchange(
                     "GET",

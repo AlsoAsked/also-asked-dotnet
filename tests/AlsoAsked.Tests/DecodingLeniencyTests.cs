@@ -60,7 +60,7 @@ public sealed class DecodingLeniencyTests
 
     private static async Task<Search> ReadSearch(string body)
     {
-        using var scripted = Create(List(Exchange("GET", Path, 200, body)));
+        var scripted = Create(List(Exchange("GET", Path, 200, body)));
         return await scripted.Client.GetSearchAsync(
             SearchId,
             TestContext.Current.CancellationToken
@@ -75,7 +75,7 @@ public sealed class DecodingLeniencyTests
     )
     {
         var body = "{\"id\":\"acc\",\"credits\":" + token + "}";
-        using var scripted = Create(List(Exchange("GET", "/account", 200, body)));
+        var scripted = Create(List(Exchange("GET", "/account", 200, body)));
 
         var account = await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
 
@@ -88,7 +88,7 @@ public sealed class DecodingLeniencyTests
     public async Task AccountCreditsFromIntegralFloatsAndExponentsDecode()
     {
         var body = """{"id":"acc","credits":52.0,"web_credits":1.1e2,"api_credits":5.2e1}""";
-        using var scripted = Create(List(Exchange("GET", "/account", 200, body)));
+        var scripted = Create(List(Exchange("GET", "/account", 200, body)));
 
         var account = await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
 
@@ -149,7 +149,7 @@ public sealed class DecodingLeniencyTests
     )
     {
         var body = "{\"results\":[],\"total\":" + token + ",\"page\":" + token + "}";
-        using var scripted = Create(List(Exchange("GET", "/search", 200, body)));
+        var scripted = Create(List(Exchange("GET", "/search", 200, body)));
 
         var page = await scripted.Client.ListSearchesAsync(
             cancellationToken: TestContext.Current.CancellationToken
@@ -198,7 +198,7 @@ public sealed class DecodingLeniencyTests
     [Fact]
     public async Task APageSummaryElementThatIsNotAnObjectHasNoId()
     {
-        using var scripted = Create(List(Exchange("GET", "/search", 200, """{"results":[5]}""")));
+        var scripted = Create(List(Exchange("GET", "/search", 200, """{"results":[5]}""")));
 
         await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             scripted.Client.ListSearchesAsync(
@@ -267,7 +267,7 @@ public sealed class DecodingLeniencyTests
     [InlineData("""{"id":{}}""")]
     public async Task ATwoHundredWithoutAStringIdIsAnUnexpectedResponse(string body)
     {
-        using var scripted = Create(List(Exchange("GET", Path, 200, body)));
+        var scripted = Create(List(Exchange("GET", Path, 200, body)));
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
             scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)

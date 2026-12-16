@@ -51,7 +51,7 @@ public sealed class SearchSummary
     ///
     /// // Production: leave MaxRetryWait at its default; zero throws at the first rate limit to show the resume below.
     /// var clientOptions = new AlsoAskedClientOptions { MaxRetryWait = TimeSpan.Zero };
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
+    /// var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
     /// var seen = new HashSet&lt;string&gt;(StringComparer.Ordinal);
     /// var page = 1;
     /// var finished = false;

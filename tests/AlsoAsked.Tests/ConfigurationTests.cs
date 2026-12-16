@@ -119,7 +119,7 @@ public sealed class ConfigurationTests
     {
         if (accepted)
         {
-            using var client = new AlsoAskedClient(
+            var client = new AlsoAskedClient(
                 TestClients.ApiKey,
                 new AlsoAskedClientOptions
                 {

@@ -1,7 +1,7 @@
 // snippet:start get_account op.getAccount
 using AlsoAsked;
 
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 var account = await client.GetAccountAsync();
 
 Console.WriteLine($"Plan: {account.PlanType}");

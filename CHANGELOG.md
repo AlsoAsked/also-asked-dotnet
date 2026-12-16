@@ -6,8 +6,15 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ## [Unreleased]
 
+### Added
+
+- `AlsoAskedClientOptions.Logger` accepts an optional logging hook for human-readable request diagnostics.
+- Every operation accepts per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides.
+
 ### Changed
 
+- **Breaking:** `AlsoAskedClient` no longer implements `IDisposable` and has no `Dispose()`; it owns no connection to
+  close.
 - An exception from `PerformSearchAsync` after the search was created is no longer retryable. Its message says to call
   `WaitForSearchAsync` instead, so you don't pay for a second search.
 - Only statuses 500 through 599 count as server errors, so a status of 600 or above is no longer retried.
@@ -29,7 +36,6 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
   an extra `POST`.
 - A call that ends before sending anything says "No request was sent" in its message.
 - `SearchInputs.Terms` is read-only.
-- `IterateSearchesAsync` on a disposed client throws at once, and `NewIdempotencyKey()` keeps working after disposal.
 - Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
 
 ## [1.0.0] - 2026-12-13

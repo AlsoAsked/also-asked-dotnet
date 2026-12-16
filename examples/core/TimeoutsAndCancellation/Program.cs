@@ -2,7 +2,7 @@
 using AlsoAsked;
 
 string[] terms = ["When to plant out broad beans?"];
-using var client = AlsoAskedClient.FromEnvironmentVariables();
+var client = AlsoAskedClient.FromEnvironmentVariables();
 
 // Created before the call, so it survives a timeout or a cancel.
 var options = new SearchOptions { IdempotencyKey = client.NewIdempotencyKey() };
@@ -13,7 +13,7 @@ var impatientOptions = new AlsoAskedClientOptions
     MaxRetries = 0,
     RequestTimeout = TimeSpan.FromMilliseconds(1),
 };
-using var impatient = AlsoAskedClient.FromEnvironmentVariables(impatientOptions);
+var impatient = AlsoAskedClient.FromEnvironmentVariables(impatientOptions);
 try
 {
     await impatient.GetAccountAsync();

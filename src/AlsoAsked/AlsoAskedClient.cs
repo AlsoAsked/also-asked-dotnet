@@ -22,7 +22,7 @@ namespace AlsoAsked;
 /// Every method accepts a <see cref="CancellationToken"/>. Cancelling neither stops nor refunds a search, and an
 /// idempotency key the client generated is lost on cancellation unless you read or supplied it.
 /// </remarks>
-public sealed class AlsoAskedClient : IDisposable
+public sealed class AlsoAskedClient
 {
     private static readonly Lazy<HttpClient> SharedClient = new(CreateSharedClient);
 
@@ -30,7 +30,6 @@ public sealed class AlsoAskedClient : IDisposable
     private readonly Seams seams;
     private readonly RequestErrors errors;
     private readonly RetryLoop loop;
-    private int closed;
 
     /// <summary>Creates a client for an API key.</summary>
     /// <param name="apiKey">
@@ -57,7 +56,7 @@ public sealed class AlsoAskedClient : IDisposable
         errors = new RequestErrors(() => seams.Now(), apiKey);
         var transport = seams.Transport
             ?? new HttpClientTransport(config.HttpClient ?? SharedClient.Value);
-        loop = new RetryLoop(new Attempts(config, seams, transport), errors, seams);
+        loop = new RetryLoop(new Attempts(config, seams, transport), errors, seams, config.Logger);
     }
 
     /// <summary>
@@ -125,7 +124,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var account = await client.GetAccountAsync();
     ///
     /// Console.WriteLine($"Plan: {account.PlanType}");
@@ -139,11 +138,38 @@ public sealed class AlsoAskedClient : IDisposable
     /// </code>
     /// </example>
     /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The account, with the response's <see cref="Account.Meta"/>.</returns>
-    public async Task<Account> GetAccountAsync(CancellationToken cancellationToken = default)
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
+    public async Task<Account> GetAccountAsync(
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
+    )
     {
-        ThrowIfClosed();
-        var outcome = await SendAsync("GET", "/account", cancellationToken: cancellationToken)
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
+        var outcome = await SendAsync(
+                "GET",
+                "/account",
+                cancellationToken: cancellationToken,
+                overrides: overrides
+            )
             .ConfigureAwait(false);
         return SearchFlow.ReadAccount(errors, outcome);
     }
@@ -156,7 +182,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var page = await client.ListSearchesAsync(page: 1, count: 4);
     ///
     /// foreach (var summary in page.Results)
@@ -182,23 +208,48 @@ public sealed class AlsoAskedClient : IDisposable
     /// The searches per page, 1 to 100. When <see langword="null"/>, the server uses 10.
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>
     /// The page. Its <see cref="SearchPage.Meta"/> carries the rate limit, for pacing a long walk.
     /// </returns>
-    public Task<SearchPage> ListSearchesAsync(
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
+    public async Task<SearchPage> ListSearchesAsync(
         int? page = null,
         int? count = null,
-        CancellationToken cancellationToken = default
-    ) => ListPageAsync(page, count, iterating: false, cancellationToken);
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
+    )
+    {
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
+        return await ListPageAsync(page, count, false, overrides, cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     private async Task<SearchPage> ListPageAsync(
         int? page,
         int? count,
         bool iterating,
+        CallOverrides overrides,
         CancellationToken cancellationToken
     )
     {
-        ThrowIfClosed();
         var query = new List<string>();
         if (page is { } pageValue)
         {
@@ -215,7 +266,8 @@ public sealed class AlsoAskedClient : IDisposable
                 "/search",
                 query: query.Count > 0 ? "?" + string.Join("&", query) : string.Empty,
                 iteratorPage: iterating ? page : null,
-                cancellationToken: cancellationToken
+                cancellationToken: cancellationToken,
+                overrides: overrides
             )
             .ConfigureAwait(false);
         return SearchFlow.ReadPage(errors, outcome);
@@ -229,7 +281,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
     /// if (search.IsDeleted)
@@ -249,19 +301,40 @@ public sealed class AlsoAskedClient : IDisposable
     /// </example>
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The search. A deleted search has <see cref="Search.IsDeleted"/> set and no queries.</returns>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public async Task<Search> GetSearchAsync(
         string searchId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
     )
     {
-        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
         var outcome = await SendAsync(
                 "GET",
                 Paths.Search(valid),
-                cancellationToken: cancellationToken
+                cancellationToken: cancellationToken,
+                overrides: overrides
             )
             .ConfigureAwait(false);
         return SearchFlow.ReadSearch(errors, outcome);
@@ -275,27 +348,48 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var meta = await client.DeleteSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     /// Console.WriteLine($"Deleted; request ID {meta.RequestId ?? "none"}");
     /// </code>
     /// </example>
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The response metadata of the DELETE; you may ignore it.</returns>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public async Task<ResponseMeta> DeleteSearchAsync(
         string searchId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
     )
     {
-        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
         var outcome = await SendAsync(
                 "DELETE",
                 Paths.Search(valid),
                 deleteSearchId: valid,
-                cancellationToken: cancellationToken
+                cancellationToken: cancellationToken,
+                overrides: overrides
             )
             .ConfigureAwait(false);
         return outcome.Meta;
@@ -341,7 +435,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.PerformSearchAsync(
     ///     ["When to plant out broad beans?", "How to grow broad beans?", "When to harvest broad beans?"],
     ///     new SearchOptions
@@ -380,15 +474,45 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see langword="null"/>, 20 minutes.
     /// </param>
     /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The complete search, whose queries may still include errored terms.</returns>
     /// <exception cref="SearchOutcomeUnknownException">The search may exist; resend with its key.</exception>
     /// <exception cref="SearchWaitTimeoutException">The search is still running when the wait ends.</exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public Task<Search> PerformSearchAsync(
         IReadOnlyList<string> terms,
         SearchOptions? options = null,
         TimeSpan? waitTimeout = null,
-        CancellationToken cancellationToken = default
-    ) => PerformOrStartAsync(terms, options, waitTimeout, wait: true, cancellationToken);
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
+    ) =>
+        PerformOrStartAsync(
+            terms,
+            options,
+            waitTimeout,
+            wait: true,
+            requestTimeout,
+            maxRetries,
+            maxRetryWait,
+            cancellationToken
+        );
 
     /// <summary>
     /// Starts a search and returns at once, before it is complete. Costs one credit per unique term without stored
@@ -415,7 +539,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
     /// Console.WriteLine($"Started {pending.Id}");
     ///
@@ -426,13 +550,43 @@ public sealed class AlsoAskedClient : IDisposable
     /// <param name="terms">The terms, in order. Send trimmed terms.</param>
     /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
     /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The search as created, not yet complete.</returns>
     /// <exception cref="SearchOutcomeUnknownException">The search may exist; resend with its key.</exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public Task<Search> StartSearchAsync(
         IReadOnlyList<string> terms,
         SearchOptions? options = null,
-        CancellationToken cancellationToken = default
-    ) => PerformOrStartAsync(terms, options, null, wait: false, cancellationToken);
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
+    ) =>
+        PerformOrStartAsync(
+            terms,
+            options,
+            null,
+            wait: false,
+            requestTimeout,
+            maxRetries,
+            maxRetryWait,
+            cancellationToken
+        );
 
     /// <summary>
     /// Waits until an existing search is complete. It typically takes 15 to 30 seconds and can block for up to 20
@@ -448,7 +602,7 @@ public sealed class AlsoAskedClient : IDisposable
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.StartSearchAsync(["When to plant out broad beans?"]);
     ///
     /// try
@@ -471,24 +625,51 @@ public sealed class AlsoAskedClient : IDisposable
     /// <see langword="null"/>, 20 minutes.
     /// </param>
     /// <param name="cancellationToken">Cancels the wait; it doesn't stop or refund the search.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The complete search.</returns>
     /// <exception cref="SearchWaitTimeoutException">
     /// The search is still running; call <see cref="WaitForSearchAsync"/> again, don't perform it again.
     /// </exception>
     /// <exception cref="SearchDeletedException">The search was deleted.</exception>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public async Task<Search> WaitForSearchAsync(
         string searchId,
         TimeSpan? waitTimeout = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
     )
     {
-        ThrowIfClosed();
         var valid = Arguments.SearchId(searchId);
         var limit = Arguments.WaitTimeout(waitTimeout);
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
         var state = SearchState.Resume(valid, seams.Now());
         var bound = new Bound(limit ?? config.WaitTimeout, seams.Monotonic);
-        return await WaitAsync(valid, state, bound, pollFirstAtOnce: true, cancellationToken)
+        return await WaitAsync(
+                valid,
+                state,
+                bound,
+                pollFirstAtOnce: true,
+                overrides,
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
@@ -506,7 +687,7 @@ public sealed class AlsoAskedClient : IDisposable
     ///
     /// // Production: leave MaxRetryWait at its default; zero throws at the first rate limit to show the resume below.
     /// var clientOptions = new AlsoAskedClientOptions { MaxRetryWait = TimeSpan.Zero };
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
+    /// var client = AlsoAskedClient.FromEnvironmentVariables(clientOptions);
     /// var seen = new HashSet&lt;string&gt;(StringComparer.Ordinal);
     /// var page = 1;
     /// var finished = false;
@@ -539,34 +720,55 @@ public sealed class AlsoAskedClient : IDisposable
     /// <param name="page">The page to start from, for resuming after a <see cref="RateLimitException"/>.</param>
     /// <param name="count">The searches per request, 1 to 100. When <see langword="null"/>, 100.</param>
     /// <param name="cancellationToken">Cancels the iteration.</param>
+    /// <param name="requestTimeout">
+    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
+    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// </param>
+    /// <param name="maxRetries">
+    /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
+    /// <see cref="AlsoAskedClientOptions.MaxRetries"/>. Zero turns retries off.
+    /// </param>
+    /// <param name="maxRetryWait">
+    /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
+    /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
+    /// </param>
     /// <returns>The searches.</returns>
     /// <exception cref="RateLimitException">
     /// A 429 asked for a wait beyond <see cref="AlsoAskedClientOptions.MaxRetryWait"/>; its
     /// <see cref="RateLimitException.Page"/> is the page to resume from.
     /// </exception>
+    [SuppressMessage(
+        "Design",
+        "CA1068:CancellationToken parameters must come last",
+        Justification = "The contract places the per-call overrides after the cancellation token."
+    )]
     public IAsyncEnumerable<SearchSummary> IterateSearchesAsync(
         int? page = null,
         int? count = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null,
+        int? maxRetries = null,
+        TimeSpan? maxRetryWait = null
     )
     {
-        ThrowIfClosed();
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
         return WalkSearchesAsync(
             page ?? 1,
             count ?? Defaults.IterateSearchesCount,
+            overrides,
             cancellationToken
         );
     }
 
     /// <summary>
     /// Creates a new idempotency key, a UUID v4 from the operating system's secure random generator, so you can store
-    /// it before the call. It sends nothing, so it also works after the client is disposed.
+    /// it before the call. It sends nothing.
     /// </summary>
     /// <example>
     /// <code language="csharp">
     /// using AlsoAsked;
     ///
-    /// using var client = AlsoAskedClient.FromEnvironmentVariables();
+    /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// string[] terms = ["When to plant out broad beans?"];
     ///
     /// // Once, when you create the job. Store it with the job.
@@ -588,27 +790,6 @@ public sealed class AlsoAskedClient : IDisposable
         return Arguments.IdempotencyKey(seams.NewKey());
     }
 
-    /// <summary>
-    /// Closes the client. Every later call that could send a request throws <see cref="ConfigurationException"/>
-    /// before sending anything; <see cref="NewIdempotencyKey"/> still works because it sends nothing. A call already
-    /// in progress finishes, including its retries and wait polls, and the next page of
-    /// <see cref="IterateSearchesAsync"/> is a new call that throws. An injected
-    /// <see cref="AlsoAskedClientOptions.HttpClient"/> is left open.
-    /// </summary>
-    public void Dispose() =>
-        // The shared client outlives every client and an injected one belongs to the caller, so nothing is released.
-        Interlocked.Exchange(ref closed, 1);
-
-    private void ThrowIfClosed()
-    {
-        if (Volatile.Read(ref closed) != 0)
-        {
-            throw new ConfigurationException(
-                "The client is closed: it was disposed. Create a new AlsoAskedClient to make more calls."
-            );
-        }
-    }
-
     private static AlsoAskedClientOptions Copy(AlsoAskedClientOptions source) =>
         new()
         {
@@ -619,6 +800,7 @@ public sealed class AlsoAskedClient : IDisposable
             MaxRetryWait = source.MaxRetryWait,
             HttpClient = source.HttpClient,
             UserAgentSuffix = source.UserAgentSuffix,
+            Logger = source.Logger,
         };
 
     [SuppressMessage(
@@ -661,10 +843,12 @@ public sealed class AlsoAskedClient : IDisposable
         string query = "",
         string? deleteSearchId = null,
         int? iteratorPage = null,
+        CallOverrides overrides = default,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var timeout = overrides.RequestTimeout ?? config.OtherRequestTimeout;
         return await loop.RequestAsync(
                 new RequestSpec
                 {
@@ -673,10 +857,11 @@ public sealed class AlsoAskedClient : IDisposable
                     Query = query,
                     DeleteSearchId = deleteSearchId,
                     IteratorPage = iteratorPage,
-                    RequestTimeout = config.OtherRequestTimeout,
-                    TimeoutIsDefault = config.RequestTimeout is null,
-                    MaxRetries = config.MaxRetries,
-                    MaxRetryWait = config.MaxRetryWait,
+                    RequestTimeout = timeout,
+                    TimeoutIsDefault =
+                        overrides.RequestTimeout is null && config.RequestTimeout is null,
+                    MaxRetries = overrides.MaxRetries ?? config.MaxRetries,
+                    MaxRetryWait = overrides.MaxRetryWait ?? config.MaxRetryWait,
                     CancellationToken = cancellationToken,
                 }
             )
@@ -688,11 +873,14 @@ public sealed class AlsoAskedClient : IDisposable
         SearchOptions? options,
         TimeSpan? waitTimeout,
         bool wait,
+        TimeSpan? requestTimeout,
+        int? maxRetries,
+        TimeSpan? maxRetryWait,
         CancellationToken cancellationToken
     )
     {
-        ThrowIfClosed();
         var values = Arguments.Terms(terms);
+        var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
         var given = options ?? new SearchOptions();
         var key = given.IdempotencyKey is null
             ? NewIdempotencyKey()
@@ -710,29 +898,16 @@ public sealed class AlsoAskedClient : IDisposable
         );
         var bound = new Bound(waitLimit ?? config.WaitTimeout, seams.Monotonic);
         var outcome = await loop.RequestAsync(
-                new RequestSpec
-                {
-                    Method = "POST",
-                    Path = "/search",
-                    Body = asynchronous => SearchFlow.WriteBody(values, copy, asynchronous),
-                    IdempotencyKeyHeader = key,
-                    MetaIdempotencyKey = key,
-                    Search = SearchCall.Post(
-                        state,
-                        SearchFlow.AsyncDecider(bound),
-                        wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Monotonic)
-                    ),
-                    // startSearch has no wait bound of its own (CONTRACT.md, "Retries, timeouts and deadlines").
-                    WaitBound = wait ? bound : null,
-                    CancellationToken = cancellationToken,
-                    RequestTimeout =
-                        wait && values.Count == 1
-                            ? config.SyncPostRequestTimeout
-                            : config.OtherRequestTimeout,
-                    TimeoutIsDefault = config.RequestTimeout is null,
-                    MaxRetries = config.MaxRetries,
-                    MaxRetryWait = config.MaxRetryWait,
-                }
+                PostSearchRequest(
+                    values,
+                    copy,
+                    key,
+                    state,
+                    bound,
+                    wait,
+                    overrides,
+                    cancellationToken
+                )
             )
             .ConfigureAwait(false);
         var (search, finished) = SearchFlow.StartedSearch(errors, outcome, state, wait);
@@ -741,15 +916,59 @@ public sealed class AlsoAskedClient : IDisposable
             return search;
         }
 
-        return await WaitAsync(search.Id, state, bound, pollFirstAtOnce: false, cancellationToken)
+        return await WaitAsync(
+                search.Id,
+                state,
+                bound,
+                pollFirstAtOnce: false,
+                overrides,
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
+
+    private RequestSpec PostSearchRequest(
+        IReadOnlyList<string> values,
+        SearchOptions copy,
+        string key,
+        SearchState state,
+        Bound bound,
+        bool wait,
+        CallOverrides overrides,
+        CancellationToken cancellationToken
+    ) =>
+        new()
+        {
+            Method = "POST",
+            Path = "/search",
+            Body = asynchronous => SearchFlow.WriteBody(values, copy, asynchronous),
+            IdempotencyKeyHeader = key,
+            MetaIdempotencyKey = key,
+            Search = SearchCall.Post(
+                state,
+                SearchFlow.AsyncDecider(bound),
+                wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Monotonic)
+            ),
+            // startSearch has no wait bound of its own (CONTRACT.md, "Retries, timeouts and deadlines").
+            WaitBound = wait ? bound : null,
+            CancellationToken = cancellationToken,
+            RequestTimeout = overrides.RequestTimeout
+                ?? (
+                    wait && values.Count == 1
+                        ? config.SyncPostRequestTimeout
+                        : config.OtherRequestTimeout
+                ),
+            TimeoutIsDefault = overrides.RequestTimeout is null && config.RequestTimeout is null,
+            MaxRetries = overrides.MaxRetries ?? config.MaxRetries,
+            MaxRetryWait = overrides.MaxRetryWait ?? config.MaxRetryWait,
+        };
 
     private async Task<Search> WaitAsync(
         string searchId,
         SearchState state,
         Bound bound,
         bool pollFirstAtOnce,
+        CallOverrides overrides,
         CancellationToken cancellationToken
     )
     {
@@ -784,7 +1003,7 @@ public sealed class AlsoAskedClient : IDisposable
             }
 
             // waitForSearch's first GET waits for its headers as long as any request; later polls stop at the bound.
-            var configured = config.OtherRequestTimeout;
+            var configured = overrides.RequestTimeout ?? config.OtherRequestTimeout;
             var outcome = await loop.RequestAsync(
                     new RequestSpec
                     {
@@ -794,8 +1013,8 @@ public sealed class AlsoAskedClient : IDisposable
                             ? configured
                             : Math.Min(configured, bound.Remaining()),
                         TimeoutIsDefault = false,
-                        MaxRetries = config.MaxRetries,
-                        MaxRetryWait = config.MaxRetryWait,
+                        MaxRetries = overrides.MaxRetries ?? config.MaxRetries,
+                        MaxRetryWait = overrides.MaxRetryWait ?? config.MaxRetryWait,
                         Search = SearchCall.PollOf(state),
                         MetaIdempotencyKey = state.IdempotencyKey,
                         WaitBound = bound,
@@ -815,17 +1034,22 @@ public sealed class AlsoAskedClient : IDisposable
     private async IAsyncEnumerable<SearchSummary> WalkSearchesAsync(
         int firstPage,
         int count,
+        CallOverrides overrides,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        ThrowIfClosed();
         var page = firstPage;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var more = true;
         while (more)
         {
-            ThrowIfClosed();
-            var result = await ListPageAsync(page, count, iterating: true, cancellationToken)
+            var result = await ListPageAsync(
+                    page,
+                    count,
+                    iterating: true,
+                    overrides,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
 
             foreach (var item in result.Results)

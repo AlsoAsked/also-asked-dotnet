@@ -308,10 +308,6 @@ internal static class StepCaller
             case "helper.newIdempotencyKey":
                 Expect(args);
                 return client.NewIdempotencyKey();
-            case "method.close":
-                Expect(args);
-                client.Dispose();
-                return null;
             case "helper.sampleWebhookBody":
                 Expect(args);
                 return new JsonObject

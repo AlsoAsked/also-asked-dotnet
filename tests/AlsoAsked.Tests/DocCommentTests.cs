@@ -19,6 +19,7 @@ public sealed class DocCommentTests
     private static readonly HashSet<string> RowsWithoutDotnetSymbol = new(StringComparer.Ordinal)
     {
         "helper.isAlsoAskedError",
+        "helper.resend",
     };
 
     private static void RequireCorpus()

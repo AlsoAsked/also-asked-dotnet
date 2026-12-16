@@ -9,7 +9,7 @@ The consumer is a throwaway console project outside the repository (net10.0; wit
 lock file, no central package management, its own package folder so a cached copy never stands in for the file under
 test). Its Program.cs is examples/core/Quickstart/Program.cs. The conformance mock server runs in `example` mode on
 loopback and the consumer reaches it through ALSOASKED_BASE_URL; its output must equal examples/expected/quickstart.txt.
-It is then published with Native AOT (warnings as errors) and the binary must print the same.
+With --native-aot it is then published with Native AOT (warnings as errors) and the binary must print the same.
 Also checks that both strong-named assemblies of a local package carry the public key token of AlsoAsked.snk.
 The package's other contents are tools/check_package.py's. Needs Python 3.11 or later and the .NET SDK of global.json;
 standard library only.
@@ -230,6 +230,11 @@ def main(argv: list[str]) -> int:
         help="the consumer's target framework; net481 runs on Windows and gets the netstandard2.0 asset",
     )
     parser.add_argument("--from-registry", metavar="VERSION", help="restore this version from nuget.org instead")
+    parser.add_argument(
+        "--native-aot",
+        action="store_true",
+        help="also publish the net10.0 consumer with Native AOT and run it",
+    )
     options = parser.parse_args(argv)
     if (options.directory is None) == (options.from_registry is None):
         parser.error("give a package directory or --from-registry VERSION, not both and not neither")
@@ -284,7 +289,12 @@ def main(argv: list[str]) -> int:
                 ),
             )
             expected = (ROOT / "examples" / "expected" / "quickstart.txt").read_text(encoding="utf-8")
-            if options.framework == "net10.0" and completed.returncode == 0 and completed.stdout == expected:
+            if (
+                options.native_aot
+                and options.framework == "net10.0"
+                and completed.returncode == 0
+                and completed.stdout == expected
+            ):
                 problems.extend(publish_native(consumer, url, expected))
         finally:
             if mock is not None:

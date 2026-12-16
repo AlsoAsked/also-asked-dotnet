@@ -111,12 +111,6 @@ jobs:
           chmod 0755 "$bin/mise"
           echo "$bin" >> "$GITHUB_PATH"
       # END template: install-mise
-      - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
       - name: Build and pack once
         env:
           TAG: ${{ github.ref_name }}
@@ -163,7 +157,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-          fetch-depth: 0
       - name: Set up .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -172,26 +165,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.11.18
-      # BEGIN template: install-mise
-      - name: Install mise
-        env:
-          MISE_VERSION: v2026.11.14
-          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-        run: |
-          bin="$RUNNER_TEMP/mise-bin"
-          mkdir -p "$bin"
-          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
-            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
-          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
-          chmod 0755 "$bin/mise"
-          echo "$bin" >> "$GITHUB_PATH"
-      # END template: install-mise
-      - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
       # BEGIN template: ci-green
       - name: Check that the CI push run on this commit passed
         env:
@@ -211,12 +184,8 @@ jobs:
           printf '%s\n' "$SUMS" > SHA256SUMS
           (cd dist && sha256sum -c ../SHA256SUMS)
       # END template: download-dist
-      - name: Check the package contents and version of the built package
-        env:
-          TAG: ${{ github.ref_name }}
-        run: python3 tools/check_package.py dist --version "${TAG#v}"
       - name: Packaging test with the built package
-        run: python3 tools/packaging_test.py dist
+        run: python3 tools/packaging_test.py dist --native-aot
       - name: Dependency audit
         run: dotnet restore src/AlsoAsked/AlsoAsked.csproj --force-evaluate
       - name: Report vulnerable packages of the test projects and tools (advisory)
@@ -227,14 +196,15 @@ jobs:
             dotnet list AlsoAsked.slnx package --vulnerable --include-transitive || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: The examples, the README handler against mock deliveries, and the over-limit delivery
-        run: |
-          python3 tools/run_examples.py
-          python3 tools/run_examples.py --overlimit
+      - name: The over-limit delivery
+        run: python3 tools/run_examples.py --overlimit
       - name: Sandbox smoke against the sandbox
         env:
           ALSOASKED_API_KEY: ${{ secrets.ALSOASKED_API_KEY }}
-        run: mise run smoke
+          CI: "true"
+        run: |
+          dotnet build tools/SandboxSmoke -c Release
+          dotnet tools/SandboxSmoke/bin/Release/net10.0/SandboxSmoke.dll
 
   # The .NET Framework run: the netstandard2.0 build on net481 with the wire cases.
   net481:

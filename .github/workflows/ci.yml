@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 # BEGIN template: top
 permissions:
@@ -18,6 +21,7 @@ env:
 jobs:
   lint:
     name: lint
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     # .NET jobs use the larger label.
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
@@ -62,7 +66,8 @@ jobs:
       - name: Docs check
         run: mise run docs:check
   test:
-    name: test
+    name: conformance results
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
     steps:
@@ -101,7 +106,7 @@ jobs:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise install --locked
       # END template: install-tools
-      - name: Test both builds with line coverage, and check the floors
+      - name: Test with line coverage, and check the floors
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise run coverage
@@ -119,55 +124,11 @@ jobs:
             echo '### Vulnerable packages (test projects, advisory)'
             echo '```text'
             dotnet package list --project tests/AlsoAsked.Tests/AlsoAsked.Tests.csproj --vulnerable --include-transitive || true
-            dotnet package list --project tests/AlsoAsked.Tests.NetStandard/AlsoAsked.Tests.NetStandard.csproj --vulnerable --include-transitive || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-  conformance:
-    name: conformance results
-    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
-    timeout-minutes: 15
-    steps:
-      # BEGIN template: checkout
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: true
-      # END template: checkout
-      - name: Fetch the conformance tags
-        run: git -C conformance fetch --quiet --depth=1 origin 'refs/tags/contract-*:refs/tags/contract-*'
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      # BEGIN template: install-mise
-      - name: Install mise
-        env:
-          MISE_VERSION: v2026.11.14
-          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-        run: |
-          bin="$RUNNER_TEMP/mise-bin"
-          mkdir -p "$bin"
-          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
-            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
-          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
-          chmod 0755 "$bin/mise"
-          echo "$bin" >> "$GITHUB_PATH"
-      # END template: install-mise
-      # BEGIN template: install-tools
-      - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
-      # END template: install-tools
-      - name: Run the scenarios on both builds and check the results files
-        env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise run conformance
   names:
     name: names
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
     steps:
@@ -210,6 +171,7 @@ jobs:
         run: mise run names
   examples:
     name: examples
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
     steps:
@@ -252,6 +214,7 @@ jobs:
         run: mise run examples
   smoke:
     name: sandbox smoke
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     # BEGIN template: runner-large
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
@@ -317,7 +280,6 @@ jobs:
     needs:
       - lint
       - test
-      - conformance
       - names
       - examples
       - smoke

@@ -8,21 +8,17 @@ var builder = Host.CreateApplicationBuilder(args);
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() =>
-        new SocketsHttpHandler
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton(services =>
+    AlsoAskedClient.FromEnvironmentVariables(
+        new AlsoAskedClientOptions
         {
-            AllowAutoRedirect = false,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            HttpClient = services
+                .GetRequiredService<IHttpClientFactory>()
+                .CreateClient("alsoasked"),
         }
     )
-    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
-builder.Services.AddSingleton(services =>
-{
-    var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("alsoasked");
-    return AlsoAskedClient.FromEnvironmentVariables(
-        new AlsoAskedClientOptions { HttpClient = http }
-    );
-});
+);
 
 // The factory logs every request at Information, with the URL; keep that out of this example's output.
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);

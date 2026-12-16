@@ -48,17 +48,8 @@ Three things to know before you build on this:
   and a [webhook](#webhooks) instead.
 - **Every term has its own status.** A search with the status `success` can still hold a term with `no_results` or
   `error`, so check `query.IsSuccess`.
-- **Results are a tree.** Each question has the questions that appeared under it:
-
-```text
-Search          Id, Status, Depth, Language, Region, CreatedAt
-├─ Meta         RequestId, Credits, RateLimit
-└─ Queries[]    one Query per term: Term, Status
-   └─ Results[]     Result: Question, AnswerExcerpt, AnswerHref, AnswerPageTitle, AiOverview, Position
-      └─ Results[]  the child questions, down to the search's depth
-```
-
-`ResultsDepthFirst()` on a search, query or result walks the whole tree in one loop.
+- **Results are a tree.** Each question has the questions that appeared under it in `Results`.
+  `ResultsDepthFirst()` on a search, query or result walks the whole tree in one loop.
 
 ## What the client does
 
@@ -210,18 +201,17 @@ internal sealed class SearchesThisAppMade
 }
 ```
 
-- The signing key is `ALSOASKED_WEBHOOK_SIGNING_KEY`, read here through the app's configuration.
 - Pass the raw body (here the request's `Body` stream), verify inside the request handler, answer with a 2xx within 30
-  seconds, and do the work in a background service.
+  seconds, and do the work in a background service. The code answers 401 for a verification failure, 2xx for a
+  malformed body and 413 for a body over the cap.
+- One signing key signs live and sandbox events, so the handler ignores the events of the other environment.
 - Events can arrive when a search is created, when it starts and when it finishes, and one can be delivered more than
   once. Deduplicate on `webhookEvent.EventId`, and let the background service check `IsComplete` on the search it
   fetches.
-- One signing key signs live and sandbox events, so the handler ignores the events of the other environment.
-- An event carries the whole search, so a large search is a large request: about 250 MB for 1,000 terms at depth 3.
-  Kestrel answers a body over `MaxRequestBodySize` (30,000,000 bytes by default) with a 413. The handler raises that
-  limit for its endpoint with `[RequestSizeLimit]`, to the 1 GiB that `VerifyAsync` reads by default (its
-  `maxBodyBytes`). Don't set a smaller cap: a body over it fails a valid event with a 413, and AlsoAsked retries it
-  for about 45 minutes. Or set `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
+- A delivery can be hundreds of megabytes: a 1,000-term depth-3 search is about 250 MB. Kestrel's default body limit of
+  30,000,000 bytes answers a body over it with a 413 before the SDK reads it, so the handler raises it for the
+  endpoint with `[RequestSizeLimit]`, to the 1 GiB that `VerifyAsync` reads by default. Or set
+  `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
 
 The handler is a complete program in
 [the examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples/webhooks/aspnetcore-minimal-api).
@@ -334,7 +324,7 @@ cancelling doesn't stop or refund a search. `PerformSearchAsync` and `WaitForSea
 by default.
 
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
-its own redirect setting, and its `Timeout` caps each attempt, so with `IHttpClientFactory` build it like this:
+its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. With `IHttpClientFactory`:
 
 <!-- snippet: custom_http_client -->
 ```csharp
@@ -347,21 +337,17 @@ var builder = Host.CreateApplicationBuilder(args);
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() =>
-        new SocketsHttpHandler
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton(services =>
+    AlsoAskedClient.FromEnvironmentVariables(
+        new AlsoAskedClientOptions
         {
-            AllowAutoRedirect = false,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            HttpClient = services
+                .GetRequiredService<IHttpClientFactory>()
+                .CreateClient("alsoasked"),
         }
     )
-    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
-builder.Services.AddSingleton(services =>
-{
-    var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("alsoasked");
-    return AlsoAskedClient.FromEnvironmentVariables(
-        new AlsoAskedClientOptions { HttpClient = http }
-    );
-});
+);
 
 // The factory logs every request at Information, with the URL; keep that out of this example's output.
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
@@ -371,10 +357,6 @@ var client = host.Services.GetRequiredService<AlsoAskedClient>();
 var account = await client.GetAccountAsync();
 Console.WriteLine($"Credits: {account.Credits}");
 ```
-
-On .NET 8 and 9 and on .NET Framework, the `netstandard2.0` build has no pooled connection lifetime, so the client the SDK creates keeps its connections, and its DNS lookups, for the life of the process. If your server's address can change, pass an `HttpClient` built as above. Don't put a retry or resilience handler (Polly, `Microsoft.Extensions.Http.Resilience`) on that client: the SDK retries by the API's own rules, and a handler that reads `Retry-After` first makes .NET rewrite the header, so the SDK can see a date form the API never sends. On .NET Framework, an `HttpClient` you pass in keeps its two-connections-per-server default unless you set `MaxConnectionsPerServer` on its handler yourself; the SDK sets it only on the client it creates.
-
-Proxy and CA trust come from `HttpClient`'s defaults: the environment's proxy settings (including `HTTPS_PROXY` and `NO_PROXY`) and the platform's trusted certificate authorities. The SDK configures neither; pass your own `HttpClient` to change them. The conformance proxy wire case records whether the stack used `HTTPS_PROXY`; it is not a requirement.
 
 ## Testing
 

@@ -18,3 +18,5 @@ process on a virtual clock and through the mock server (`tests/AlsoAsked.Tests/C
   the README snippets (copied from `examples/` by `mise run fmt`), the shared blocks of `mise.toml`, `.editorconfig` and
   `.gitattributes`, `.vale.ini`, `biome.json`, and anything in `conformance/`.
 - Never change `AlsoAsked.snk`: the strong-name key is part of the assembly identity.
+- `CHANGELOG.md` is for people skimming a release: one short line per change, saying what changed for the user,
+  with no edge cases, mechanism or test detail. That detail goes in `the changelog`, in the same commit.

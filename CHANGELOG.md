@@ -13,6 +13,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Changed
 
+- Integer fields now use the platform JSON decoder, so fractions, wrong types and out-of-range numbers decode as missing; coordinates still accept any finite number.
+- Timestamps now use the platform date-time parser, require an offset and convert to UTC.
+- Response compression is negotiated and decoded by the HTTP stack; a body still carrying an unknown encoding is an `UnexpectedResponseException` naming it.
 - **Breaking:** `AlsoAskedClient` no longer implements `IDisposable` and has no `Dispose()`; it owns no connection to
   close.
 - An exception from `PerformSearchAsync` after the search was created is no longer retryable. Its message says to call

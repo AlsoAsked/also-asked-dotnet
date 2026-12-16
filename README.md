@@ -315,7 +315,7 @@ Console.WriteLine($"Credits: {account.Credits}");
 | `RequestTimeout` | 30 seconds, or 130 for `PerformSearchAsync` | How long to wait for each response. |
 | `MaxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `MaxRetryWait` | 60 seconds | The longest rate-limit wait the SDK sleeps through before it throws instead. |
-| `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host. |
+| `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host; its handler also decides response compression. |
 | `BaseUrl` | from the key | Another server, such as a mock. `FromEnvironmentVariables()` also reads `ALSOASKED_BASE_URL`. |
 | `UserAgentSuffix` | none | Text added to the `User-Agent` header. |
 | `Logger` | none | An optional logging hook that receives human-readable request diagnostics; it never includes your API key or webhook signing key. |
@@ -326,7 +326,8 @@ by default. Every operation also takes optional `requestTimeout`, `maxRetries` a
 call.
 
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
-its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. With `IHttpClientFactory`:
+its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. The shared client lets the HTTP
+stack negotiate and decode response compression. With `IHttpClientFactory`:
 
 <!-- snippet: custom_http_client -->
 ```csharp

@@ -84,13 +84,28 @@ internal sealed class HttpClientTransport : IAttemptTransport
                 stream,
                 redirected ? final : null,
                 response
-            );
+            )
+            {
+                Decompressed = IsDecompressed(response, stream),
+            };
         }
         catch
         {
             response.Dispose();
             throw;
         }
+    }
+
+    private static bool IsDecompressed(HttpResponseMessage response, Stream stream)
+    {
+        var content = response.Content?.GetType().Name ?? string.Empty;
+        if (content.IndexOf("DecompressedContent", StringComparison.Ordinal) >= 0)
+        {
+            return true;
+        }
+
+        var body = stream.GetType().Name;
+        return body is "GZipStream" or "DeflateStream" or "BrotliStream";
     }
 
     private static HttpRequestMessage BuildMessage(TransportRequest request)

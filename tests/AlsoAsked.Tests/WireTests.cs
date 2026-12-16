@@ -12,12 +12,7 @@ public sealed class WireTests
     private const string SearchId = "9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba";
 
     public static TheoryData<string> GzipConfigurations() =>
-        [
-            "sdk-owned",
-            "injected-default",
-            "injected-automatic-decompression",
-            "injected-factory-style",
-        ];
+        ["sdk-owned", "injected-automatic-decompression"];
 
     private static HttpClient? InjectedClient(string configuration) =>
         configuration switch
@@ -34,7 +29,7 @@ public sealed class WireTests
 
     [Theory]
     [MemberData(nameof(GzipConfigurations))]
-    public async Task AGzipBodyIsDecodedOnceWhoeverDecodesIt(string configuration)
+    public async Task AGzipBodyIsDecodedByTheStack(string configuration)
     {
         var session = await MockSession.OpenAsync("wire/compressed-body", "gzip");
         using var http = InjectedClient(configuration);

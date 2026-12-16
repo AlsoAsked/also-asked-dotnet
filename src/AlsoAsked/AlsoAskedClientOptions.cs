@@ -56,8 +56,9 @@ public sealed class AlsoAskedClientOptions
     /// Gets or sets the <see cref="System.Net.Http.HttpClient"/> to send requests through. It supplies only the
     /// transport: the client sets the URL and headers per request. An injected client keeps its own redirect
     /// setting, and its <see cref="System.Net.Http.HttpClient.Timeout"/> caps each attempt, so build its handler with
-    /// <c>AllowAutoRedirect = false</c> and set <c>Timeout = Timeout.InfiniteTimeSpan</c>. When unset, the client
-    /// uses one shared instance that never follows redirects.
+    /// <c>AllowAutoRedirect = false</c> and set <c>Timeout = Timeout.InfiniteTimeSpan</c>; its handler also decides
+    /// response compression. When unset, the client uses one shared instance that never follows redirects and lets
+    /// the HTTP stack negotiate and decode response compression.
     /// </summary>
     public HttpClient? HttpClient { get; set; }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
@@ -228,7 +229,6 @@ internal sealed class Attempts
         var headers = new List<KeyValuePair<string, string>>
         {
             new("Accept", "application/json"),
-            new("Accept-Encoding", "gzip"),
             new("User-Agent", config.UserAgent),
             new("X-Api-Key", config.ApiKey),
         };
@@ -270,27 +270,31 @@ internal sealed class Attempts
             buffer.Write(chunk, 0, read);
         }
 
-        // GZipStream accepts a stream that ends early, so the decoder checks the trailer: a body cut short is a
-        // failed read, like any other cut body, and the call is retried or ends as a connection error.
-        return HasGzip(response.Headers)
-            ? Gzip.Decode(buffer.GetBuffer(), (int)buffer.Length)
-            : buffer.ToArray();
-    }
-
-    private static bool HasGzip(IReadOnlyList<KeyValuePair<string, string>> headers)
-    {
-        foreach (var pair in headers)
+        var bytes = buffer.ToArray();
+        if (
+            response.Decompressed
+            && response.Status is >= 200 and < 300
+            && bytes.Length > 0
+            && !IsCompleteJson(bytes)
+        )
         {
-            if (
-                string.Equals(pair.Key, "Content-Encoding", StringComparison.OrdinalIgnoreCase)
-                && Reply.IsGzip(pair.Value)
-            )
-            {
-                return true;
-            }
+            throw new InvalidDataException("The compressed body is truncated or corrupt.");
         }
 
-        return false;
+        return bytes;
+    }
+
+    private static bool IsCompleteJson(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 }
 

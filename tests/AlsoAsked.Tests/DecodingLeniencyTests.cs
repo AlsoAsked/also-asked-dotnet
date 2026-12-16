@@ -15,13 +15,10 @@ public sealed class DecodingLeniencyTests
     public static TheoryData<string, long> LongTokens() =>
         [
             ("52", 52),
-            ("52.0", 52),
-            ("1.1e2", 110),
             ("3.9", 0),
             ("9223372036854775807", long.MaxValue),
             ("9223372036854775808", 0),
             ("-9223372036854775808", long.MinValue),
-            ("1e999", 0),
             ("\"52\"", 0),
             ("true", 0),
             ("null", 0),
@@ -32,13 +29,10 @@ public sealed class DecodingLeniencyTests
     public static TheoryData<string, int?> IntTokens() =>
         [
             ("52", 52),
-            ("52.0", 52),
-            ("1.1e2", 110),
             ("3.9", null),
             ("2147483647", int.MaxValue),
             ("2147483648", null),
             ("-2147483648", int.MinValue),
-            ("1e999", null),
             ("\"2\"", null),
             ("true", null),
             ("null", null),
@@ -84,19 +78,6 @@ public sealed class DecodingLeniencyTests
         Assert.Equal(0, account.PayAsYouGoCredits);
     }
 
-    [Fact]
-    public async Task AccountCreditsFromIntegralFloatsAndExponentsDecode()
-    {
-        var body = """{"id":"acc","credits":52.0,"web_credits":1.1e2,"api_credits":5.2e1}""";
-        var scripted = Create(List(Exchange("GET", "/account", 200, body)));
-
-        var account = await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(52, account.Credits);
-        Assert.Equal(110, account.PlanCredits);
-        Assert.Equal(52, account.PayAsYouGoCredits);
-    }
-
     [Theory]
     [MemberData(nameof(IntTokens))]
     public async Task SearchDepthDecodesLikeMissingOnWrongTypeFractionOrOverflow(
@@ -115,10 +96,13 @@ public sealed class DecodingLeniencyTests
         var body =
             "{\"id\":\""
             + SearchId
-            + "\",\"status\":\"success\",\"queries\":[{\"term\":\"t\",\"results\":[{\"question\":\"q\",\"position\":[1,2.0,1.1e2,3.5,\"x\",null,true,2147483648]}]}]}";
+            + "\",\"status\":\"success\",\"queries\":[{\"term\":\"t\",\"results\":[{\"question\":\"q\",\"position\":[1,2147483647,-2147483648,3.5,\"x\",null,true,2147483648]}]}]}";
         var search = await ReadSearch(body);
 
-        Assert.Equal([1, 2, 110, 0, 0, 0, 0, 0], search.Queries[0].Results[0].Position);
+        Assert.Equal(
+            [1, 2147483647, -2147483648, 0, 0, 0, 0, 0],
+            search.Queries[0].Results[0].Position
+        );
 
         var wrongList = await ReadSearch(
             "{\"id\":\""

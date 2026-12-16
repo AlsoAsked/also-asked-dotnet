@@ -194,14 +194,14 @@ internal static class WireReader
     private static int? Int32(JsonElement parent, string name) =>
         Property(parent, name, out var value)
         && value.ValueKind == JsonValueKind.Number
-        && TryInteger(value.GetRawText(), int.MinValue, int.MaxValue, out var parsed)
-            ? (int)parsed
+        && value.TryGetInt32(out var parsed)
+            ? parsed
             : null;
 
     private static long? Int64(JsonElement parent, string name) =>
         Property(parent, name, out var value)
         && value.ValueKind == JsonValueKind.Number
-        && TryInteger(value.GetRawText(), long.MinValue, long.MaxValue, out var parsed)
+        && value.TryGetInt64(out var parsed)
             ? parsed
             : null;
 
@@ -213,12 +213,7 @@ internal static class WireReader
         }
 
         return
-            double.TryParse(
-                value.GetRawText(),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out var parsed
-            )
+            value.TryGetDouble(out var parsed)
             && !double.IsNaN(parsed)
             && !double.IsInfinity(parsed)
             ? parsed
@@ -227,7 +222,26 @@ internal static class WireReader
 
     private static DateTimeOffset? Timestamp(JsonElement parent, string name) =>
         Property(parent, name, out var value) && value.ValueKind == JsonValueKind.String
-            ? UtcTimestampConverter.Parse(value.GetString()!)
+            ? ParseTimestamp(value.GetString()!)
+            : null;
+
+    private static readonly string[] TimestampFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:sszzz",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+    ];
+
+    private static DateTimeOffset? ParseTimestamp(string text) =>
+        DateTimeOffset.TryParseExact(
+            text,
+            TimestampFormats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed
+        )
+            ? parsed
             : null;
 
     private static List<string?>? Strings(JsonElement parent, string name)
@@ -257,9 +271,8 @@ internal static class WireReader
         foreach (var item in value.EnumerateArray())
         {
             positions.Add(
-                item.ValueKind == JsonValueKind.Number
-                && TryInteger(item.GetRawText(), int.MinValue, int.MaxValue, out var parsed)
-                    ? (int)parsed
+                item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var parsed)
+                    ? parsed
                     : 0
             );
         }
@@ -318,273 +331,4 @@ internal static class WireReader
 
         return results;
     }
-
-    /// <summary>
-    /// Reads a JSON number that holds an integer, 52 and 52.0 and 1.1e2 alike, exactly, without floating-point
-    /// rounding, and returns false when it is fractional or outside the given range. The token must be a JSON
-    /// number.
-    /// </summary>
-    internal static bool TryInteger(string token, long min, long max, out long value)
-    {
-        value = 0;
-        if (
-            !SplitNumber(
-                token,
-                out var digits,
-                out var fractionLength,
-                out var exponent,
-                out var negative
-            )
-        )
-        {
-            return false;
-        }
-
-        var firstSignificant = 0;
-        while (firstSignificant < digits.Length && digits[firstSignificant] == '0')
-        {
-            firstSignificant++;
-        }
-
-        if (firstSignificant == digits.Length)
-        {
-            return min <= 0 && max >= 0;
-        }
-
-        var significantLength = digits.Length - firstSignificant;
-        var scale = exponent - fractionLength;
-        return scale < 0
-            ? TryNegativeScale(
-                digits,
-                firstSignificant,
-                significantLength,
-                (int)(-scale),
-                negative,
-                min,
-                max,
-                out value
-            )
-            : TryPositiveScale(
-                digits,
-                firstSignificant,
-                significantLength,
-                scale,
-                negative,
-                min,
-                max,
-                out value
-            );
-    }
-
-    private static bool SplitNumber(
-        string token,
-        out char[] digits,
-        out int fractionLength,
-        out long exponent,
-        out bool negative
-    )
-    {
-        digits = [];
-        fractionLength = 0;
-        exponent = 0;
-        negative = token.Length > 0 && token[0] == '-';
-        var index = negative ? 1 : 0;
-        var integerStart = index;
-        while (index < token.Length && IsDigit(token[index]))
-        {
-            index++;
-        }
-
-        var integerLength = index - integerStart;
-        if (integerLength == 0)
-        {
-            return false;
-        }
-
-        var fractionStart = 0;
-        if (index < token.Length && token[index] == '.')
-        {
-            index++;
-            fractionStart = index;
-            while (index < token.Length && IsDigit(token[index]))
-            {
-                index++;
-            }
-
-            fractionLength = index - fractionStart;
-        }
-
-        if (!TryExponent(token, ref index, out exponent) || index != token.Length)
-        {
-            return false;
-        }
-
-        digits = new char[integerLength + fractionLength];
-        token.CopyTo(integerStart, digits, 0, integerLength);
-        if (fractionLength > 0)
-        {
-            token.CopyTo(fractionStart, digits, integerLength, fractionLength);
-        }
-
-        return true;
-    }
-
-    private static bool TryExponent(string token, ref int index, out long exponent)
-    {
-        exponent = 0;
-        if (index >= token.Length || (token[index] != 'e' && token[index] != 'E'))
-        {
-            return true;
-        }
-
-        index++;
-        var exponentNegative = false;
-        if (index < token.Length && (token[index] == '+' || token[index] == '-'))
-        {
-            exponentNegative = token[index] == '-';
-            index++;
-        }
-
-        var start = index;
-        while (index < token.Length && IsDigit(token[index]))
-        {
-            index++;
-        }
-
-        var length = index - start;
-        if (length == 0)
-        {
-            return false;
-        }
-
-        if (length > 9)
-        {
-            exponent = exponentNegative ? -1_000_000_000L : 1_000_000_000L;
-            return true;
-        }
-
-#if NET6_0_OR_GREATER
-        exponent = long.Parse(
-            token.AsSpan(start, length),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture
-        );
-#else
-        exponent = long.Parse(
-            token.Substring(start, length),
-            NumberStyles.None,
-            CultureInfo.InvariantCulture
-        );
-#endif
-        if (exponentNegative)
-        {
-            exponent = -exponent;
-        }
-
-        return true;
-    }
-
-    private static bool TryNegativeScale(
-        char[] digits,
-        int firstSignificant,
-        int significantLength,
-        int drop,
-        bool negative,
-        long min,
-        long max,
-        out long value
-    )
-    {
-        value = 0;
-        if (drop > significantLength)
-        {
-            return false;
-        }
-
-        var cut = digits.Length - drop;
-        for (var position = cut; position < digits.Length; position++)
-        {
-            if (digits[position] != '0')
-            {
-                return false;
-            }
-        }
-
-        significantLength -= drop;
-        return ParseDigits(
-            digits,
-            firstSignificant,
-            significantLength,
-            negative,
-            min,
-            max,
-            out value
-        );
-    }
-
-    private static bool TryPositiveScale(
-        char[] digits,
-        int firstSignificant,
-        int significantLength,
-        long scale,
-        bool negative,
-        long min,
-        long max,
-        out long value
-    )
-    {
-        value = 0;
-        if (scale > 19 - significantLength)
-        {
-            return false;
-        }
-
-        var padded = new char[significantLength + (int)scale];
-        Array.Copy(digits, firstSignificant, padded, 0, significantLength);
-        for (var position = significantLength; position < padded.Length; position++)
-        {
-            padded[position] = '0';
-        }
-
-        return ParseDigits(padded, 0, padded.Length, negative, min, max, out value);
-    }
-
-    private static bool ParseDigits(
-        char[] digits,
-        int offset,
-        int length,
-        bool negative,
-        long min,
-        long max,
-        out long value
-    )
-    {
-        value = 0;
-        var chars = new char[length + (negative ? 1 : 0)];
-        var position = 0;
-        if (negative)
-        {
-            chars[position++] = '-';
-        }
-
-        Array.Copy(digits, offset, chars, position, length);
-        if (
-            !long.TryParse(
-                new string(chars),
-                NumberStyles.AllowLeadingSign,
-                CultureInfo.InvariantCulture,
-                out var parsed
-            )
-            || parsed < min
-            || parsed > max
-        )
-        {
-            return false;
-        }
-
-        value = parsed;
-        return true;
-    }
-
-    private static bool IsDigit(char character) => character is >= '0' and <= '9';
 }

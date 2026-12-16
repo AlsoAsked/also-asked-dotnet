@@ -61,6 +61,9 @@ internal sealed class TransportResponse : IDisposable
     /// <summary>Gets the URI the response came from when it differs from the one sent, else null.</summary>
     internal Uri? FinalUri { get; }
 
+    /// <summary>Gets a value indicating whether the HTTP stack decompressed the response body.</summary>
+    internal bool Decompressed { get; init; }
+
     public void Dispose()
     {
         Body.Dispose();

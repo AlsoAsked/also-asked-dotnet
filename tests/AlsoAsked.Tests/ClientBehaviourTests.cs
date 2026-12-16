@@ -135,7 +135,7 @@ public sealed class ClientBehaviourTests
         Assert.Contains("broad beans", post.Body, StringComparison.Ordinal);
         Assert.Equal(TestClients.ApiKey, post.Headers["X-Api-Key"]);
         Assert.Equal("application/json", post.Headers["Accept"]);
-        Assert.Equal("gzip", post.Headers["Accept-Encoding"]);
+        Assert.False(post.Headers.ContainsKey("Accept-Encoding"));
         Assert.True(post.Headers.ContainsKey("Idempotency-Key"));
         Assert.Null(get.ContentType);
         Assert.False(get.Headers.ContainsKey("Idempotency-Key"));
@@ -143,7 +143,7 @@ public sealed class ClientBehaviourTests
     }
 
     [Fact]
-    public async Task AGzipBodyWithItsHeaderIsDecodedAndAPlainOneIsLeftAlone()
+    public async Task ABodyWithAnEncodingLeftByTheStackIsAnUnexpectedResponseAndAPlainOneIsLeftAlone()
     {
         using var handler = new StubHandler(request =>
             request.Uri.AbsolutePath.EndsWith("/plainbody", StringComparison.Ordinal)
@@ -160,21 +160,22 @@ public sealed class ClientBehaviourTests
         );
         var client = TestClients.Create(handler);
 
-        var gzipped = await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
+            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+        );
         var plain = await client.GetSearchAsync("plainbody", TestContext.Current.CancellationToken);
 
-        Assert.Equal(SearchId, gzipped.Id);
+        Assert.Contains("gzip", error.Message, StringComparison.Ordinal);
         Assert.Equal(SearchId, plain.Id);
     }
 
     [Fact]
-    public async Task AGzipBodyWithABadTrailerIsAConnectionError()
+    public async Task AReadFailureDuringDecompressionIsAConnectionError()
     {
-        var body = TestClients.Gzip(TestClients.SearchJson);
-        body[body.Length - 6] ^= 0xFF;
-        using var handler = new StubHandler(_ =>
-            TestClients.Bytes(HttpStatusCode.OK, body, "gzip")
-        );
+        using var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new InvalidDataContent(),
+        });
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
@@ -252,5 +253,63 @@ public sealed class ClientBehaviourTests
             Disposed = true;
             base.Dispose(disposing);
         }
+    }
+
+    private sealed class InvalidDataContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            Task.CompletedTask;
+
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            Task.FromResult<Stream>(new InvalidDataStream());
+
+#if !ALSOASKED_NET481
+        protected override Task<Stream> CreateContentReadStreamAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromResult<Stream>(new InvalidDataStream());
+#endif
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return true;
+        }
+    }
+
+    private sealed class InvalidDataStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new InvalidDataException("The decompressed body is corrupt.");
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        ) => Task.FromException<int>(new InvalidDataException("The decompressed body is corrupt."));
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
     }
 }

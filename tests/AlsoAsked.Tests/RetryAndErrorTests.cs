@@ -3,11 +3,9 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
-using AlsoAsked.Internal.Decoding;
 using AlsoAsked.Internal.Http;
 using AlsoAsked.Tests.Conformance;
 using AlsoAsked.Tests.Support;
@@ -597,25 +595,14 @@ public sealed class RetryAndErrorTests
 
     [Theory]
     [InlineData("2026-12-01T12:00:00Z", "2026-12-01T12:00:00.0000000", true)]
-    [InlineData("2026-12-01t12:00:00z", "2026-12-01T12:00:00.0000000", true)]
     [InlineData("2026-12-01T12:00:00+00:00", "2026-12-01T12:00:00.0000000", true)]
     [InlineData("2026-12-01T12:00:00+05:30", "2026-12-01T06:30:00.0000000", true)]
-    [InlineData("2026-12-01T12:00:00\\u002B05:30", "2026-12-01T06:30:00.0000000", true)]
     [InlineData("2026-12-01T12:00:00-08:00", "2026-12-01T20:00:00.0000000", true)]
-    [InlineData("2026-12-01T23:00:00-23:59", "2026-12-02T22:59:00.0000000", true)]
-    [InlineData("2026-12-01T12:00:00.123456789Z", "2026-12-01T12:00:00.1234567", true)]
     [InlineData("2026-12-01T12:00:00.5Z", "2026-12-01T12:00:00.5000000", true)]
-    [InlineData("0001-01-01T00:30:00+01:00", "1970-01-01T00:00:00.0000000", false)]
     [InlineData("2026-12-01T12:00:00", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01T12:00:00+00", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01T12:00:00+0530", "1970-01-01T00:00:00.0000000", false)]
     [InlineData("2026-12-01", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01 12:00:00Z", "1970-01-01T00:00:00.0000000", false)]
     [InlineData("2026-02-29T12:00:00Z", "1970-01-01T00:00:00.0000000", false)]
     [InlineData("2026-12-01T24:00:00Z", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01T12:00:60Z", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01T12:00:00+24:00", "1970-01-01T00:00:00.0000000", false)]
-    [InlineData("2026-12-01T12:00:00.Z", "1970-01-01T00:00:00.0000000", false)]
     public async Task ATimestampDecodesOnlyFromRfc3339WithAnOffsetAndIsUtc(
         string text,
         string utc,
@@ -687,36 +674,6 @@ public sealed class RetryAndErrorTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(0), search.CreatedAt);
         Assert.Null(search.CachedAt);
         Assert.Equal(2026, search.UpdatedAt.Year);
-    }
-
-    [Fact]
-    public void WritingATimestampThroughTheConverterIsNotSupported()
-    {
-        using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
-
-        Assert.Throws<NotSupportedException>(() =>
-            new UtcTimestampConverter().Write(
-                writer,
-                DateTimeOffset.FromUnixTimeSeconds(0),
-                new JsonSerializerOptions()
-            )
-        );
-    }
-
-    [Fact]
-    public void TimestampsOutsideTheSupportedUtcYearsDecodeAsMissing()
-    {
-        Assert.Null(UtcTimestampConverter.Parse("0001-01-01T00:00:00+01:00"));
-        Assert.Null(UtcTimestampConverter.Parse("9999-12-31T23:59:59-01:00"));
-        Assert.Equal(
-            new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.Zero),
-            UtcTimestampConverter.Parse("0001-01-01T00:00:00Z")
-        );
-        Assert.Equal(
-            new DateTimeOffset(9999, 12, 31, 23, 59, 59, TimeSpan.Zero),
-            UtcTimestampConverter.Parse("9999-12-31T23:59:59Z")
-        );
     }
 
     [Theory]

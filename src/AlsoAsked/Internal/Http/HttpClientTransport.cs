@@ -16,6 +16,7 @@ namespace AlsoAsked.Internal.Http;
 internal sealed class HttpClientTransport : IAttemptTransport
 {
     private readonly HttpClient client;
+    private readonly bool sharedClient;
 
 #if !NET6_0_OR_GREATER
     // .NET 6 and later expose the unparsed values as HttpHeaders.NonValidated; the netstandard2.0 build reads it when
@@ -31,7 +32,11 @@ internal sealed class HttpClientTransport : IAttemptTransport
         System.Reflection.PropertyInfo[]?
     > ItemProperties = new();
 
-    internal HttpClientTransport(HttpClient client) => this.client = client;
+    internal HttpClientTransport(HttpClient client, bool sharedClient = false)
+    {
+        this.client = client;
+        this.sharedClient = sharedClient;
+    }
 
     public async Task<TransportResponse> SendAsync(
         TransportRequest request,
@@ -96,7 +101,7 @@ internal sealed class HttpClientTransport : IAttemptTransport
         }
     }
 
-    private static bool IsDecompressed(HttpResponseMessage response, Stream stream)
+    private bool IsDecompressed(HttpResponseMessage response, Stream stream)
     {
         var content = response.Content?.GetType().Name ?? string.Empty;
         if (content.IndexOf("DecompressedContent", StringComparison.Ordinal) >= 0)
@@ -105,7 +110,17 @@ internal sealed class HttpClientTransport : IAttemptTransport
         }
 
         var body = stream.GetType().Name;
-        return body is "GZipStream" or "DeflateStream" or "BrotliStream";
+        if (body is "GZipStream" or "DeflateStream" or "BrotliStream")
+        {
+            return true;
+        }
+
+        // Some handlers (notably .NET Framework) decompress inside the transport and remove the compressed length.
+        return sharedClient
+            && response.Content is not null
+            && response.Content.Headers.ContentLength is null
+            && response.Headers.TransferEncodingChunked != true
+            && (int)response.StatusCode is not (204 or 304);
     }
 
     private static HttpRequestMessage BuildMessage(TransportRequest request)

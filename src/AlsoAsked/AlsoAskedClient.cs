@@ -56,7 +56,10 @@ public sealed class AlsoAskedClient
         seams.Probe?.ConfigResolved(config);
         errors = new RequestErrors(() => seams.Now(), apiKey);
         var transport = seams.Transport
-            ?? new HttpClientTransport(config.HttpClient ?? SharedClient.Value);
+            ?? new HttpClientTransport(
+                config.HttpClient ?? SharedClient.Value,
+                config.HttpClient is null
+            );
         loop = new RetryLoop(new Attempts(config, seams, transport), errors, seams, config.Logger);
     }
 

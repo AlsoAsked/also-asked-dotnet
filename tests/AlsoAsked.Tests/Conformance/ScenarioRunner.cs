@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -10,7 +11,7 @@ using AlsoAsked.Tests.Support;
 
 namespace AlsoAsked.Tests.Conformance;
 
-/// <summary>Runs one scenario in process (virtual time) or through the mock server, and returns its result entry.</summary>
+/// <summary>Drives one scenario in process (virtual time) or through the mock server and records its raw observation.</summary>
 internal static class ScenarioRunner
 {
     private static readonly Dictionary<string, string> InProcessPlaceholders = new(
@@ -35,7 +36,7 @@ internal static class ScenarioRunner
         "realTime",
     ];
 
-    internal static async Task<RunResult> RunAsync(
+    internal static async Task<ScenarioRun> RunAsync(
         string scenarioId,
         string? caseName,
         bool socket,
@@ -50,13 +51,29 @@ internal static class ScenarioRunner
         var steps = scenario.At("steps").Items().ToList();
         if (construct is not null && steps.Count == 0)
         {
-            return RunResult.FromFailures(ConstructFailures(setup, construct), "in-process");
+            var onlyConstruct = new JsonObject
+            {
+                ["kind"] = "scenario",
+                ["pass"] = "in-process",
+                ["construct"] = ObserveConstruct(setup, construct),
+            };
+            return new ScenarioRun(onlyConstruct, UnknownExpectations(expected));
         }
 
-        var constructProblems = construct is null ? [] : ConstructFailures(setup, construct);
-        if (construct.Has("error"))
+        JsonObject? constructObservation = null;
+        if (construct is not null)
         {
-            return RunResult.FromFailures(constructProblems, setup.PassName);
+            constructObservation = ObserveConstruct(setup, construct);
+            if (construct.Has("error"))
+            {
+                var constructError = new JsonObject
+                {
+                    ["kind"] = "scenario",
+                    ["pass"] = setup.PassName,
+                    ["construct"] = constructObservation,
+                };
+                return new ScenarioRun(constructError, UnknownExpectations(expected));
+            }
         }
 
         using var injected = setup.Socket ? ClientFactory.InjectedClient(scenario) : null;
@@ -68,10 +85,7 @@ internal static class ScenarioRunner
                 scenario,
                 setup.Clock,
                 BasePathOf(setup.BaseUrl),
-                Corpus.ApiKeyOf(scenario),
-                setup.Seams,
-                outcomes,
-                setup.Placeholders
+                setup.Seams
             );
             setup.Seams.Transport =
                 scenario.At("client").At("options").At("httpClient").Str() == "marker-header"
@@ -86,36 +100,53 @@ internal static class ScenarioRunner
 
         var client = ClientFactory.Build(scenario, setup.Placeholders, setup.Seams, injected);
         var played = await PlayStepsAsync(setup, client, outcomes).ConfigureAwait(false);
-        var failures = new List<string>(constructProblems);
-        failures.AddRange(setup.KeySeam.Failures());
-        failures.AddRange(CheckPlayed(setup, played, fake));
+        var observation = new JsonObject
+        {
+            ["kind"] = "scenario",
+            ["pass"] = setup.PassName,
+            ["steps"] = ObserveSteps(played, expected),
+            ["startedAt"] = played.StartMono / 1000,
+            ["elapsed"] = played.Elapsed,
+            ["realTime"] = played.RealSeconds,
+            ["keysAsked"] = setup.KeySeam.Asked,
+        };
+        if (constructObservation is not null)
+        {
+            observation["construct"] = constructObservation;
+        }
+
         if (fake is not null)
         {
-            failures.AddRange(CheckFake(fake));
+            observation["requests"] = RequestsJson(fake.Log);
+        }
+
+        var problems = new List<string>(UnknownExpectations(expected));
+        problems.AddRange(played.Problems);
+        if (fake is not null)
+        {
+            problems.AddRange(HeaderBindingFailures(scenario, played.Steps, fake.Log));
         }
 
         if (setup.SessionId is not null && server is not null)
         {
-            failures.AddRange(
-                await CheckServerAsync(server, setup.SessionId).ConfigureAwait(false)
-            );
+            var verdict = await server.VerdictAsync(setup.SessionId).ConfigureAwait(false);
+            observation["server"] = new JsonObject
+            {
+                ["failures"] = ArrayOrEmpty(verdict.At("failures")),
+                ["unconsumed"] = ArrayOrEmpty(verdict.At("unconsumed")),
+                ["unchecked"] = ArrayOrEmpty(verdict.At("unchecked")),
+            };
             if (expected.Has("proxySawConnect"))
             {
                 var connects = await server.ConnectsAsync(clear: false).ConfigureAwait(false);
-                Xunit.TestContext.Current.SendDiagnosticMessage(
-                    $"{scenarioId}: the proxy saw {connects.At("connects").Items().Count()} CONNECT line(s)"
-                );
+                observation["proxySawConnect"] = connects.At("connects").Items().Any();
             }
         }
 
-        var outcome = RunResult.FromFailures(failures, setup.PassName);
-        if (failures.Count == 0 && fake is not null)
-        {
-            outcome.Trace = TraceOf(fake, played);
-        }
-
-        return outcome;
+        return new ScenarioRun(observation, problems);
     }
+
+    private static JsonNode ArrayOrEmpty(JsonNode? node) => node?.DeepClone() ?? new JsonArray();
 
     private static string BasePathOf(string baseUrl)
     {
@@ -214,63 +245,58 @@ internal static class ScenarioRunner
         );
     }
 
-    private static List<string> ConstructFailures(Setup setup, JsonNode expected)
+    private static JsonObject ObserveConstruct(Setup setup, JsonNode expected)
     {
-        var failures = new List<string>();
         ClientConfig? resolved = null;
         setup.Seams.Probe = new ConfigProbe(config => resolved = config);
-        AlsoAskedClient client;
+        object? outcome;
         try
         {
-            client = ClientFactory.Build(setup.Scenario, setup.Placeholders, setup.Seams, null);
+            outcome = ClientFactory.Build(setup.Scenario, setup.Placeholders, setup.Seams, null);
         }
-        catch (Exception error) when (error is AlsoAskedException)
+        catch (Exception error)
         {
-            if (!expected.Has("error"))
-            {
-                return [$"c1: unexpected error {error.GetType().Name}: {error.Message}"];
-            }
-
-            return OutcomeChecker.CheckError(
-                "c1",
-                error,
-                expected.At("error")!,
-                new Dictionary<string, string>(),
-                Corpus.SecretsOf(setup.Scenario)
-            );
+            outcome = error;
         }
         finally
         {
             setup.Seams.Probe = null;
         }
 
+        if (outcome is Exception failure)
         {
-            if (expected.Has("error"))
-            {
-                return ["c1: expected error, construction succeeded"];
-            }
-
-            var value = new JsonObject
-            {
-                ["environment"] = client.Environment,
-                ["baseUrl"] = resolved?.BaseUrl,
-                ["defaults"] = resolved is null ? null : DefaultsDump(resolved, setup.Seams),
-            };
-            failures.AddRange(Matcher.Missing(value, expected.At("value"), "construct"));
-            if (
-                expected.At("secretsAbsent").Bool() == true
-                && OutcomeChecker.LeakedSecret(
-                    Corpus.SecretsOf(setup.Scenario),
-                    OutcomeChecker.SecretForms(client)
-                )
-                    is not null
-            )
-            {
-                failures.Add("secretsAbsent a secret appears in the client");
-            }
+            return Observations.Error(failure, expected);
         }
 
-        return failures;
+        if (expected.Has("error"))
+        {
+            return new JsonObject { ["kind"] = "value", ["type"] = Observations.TypeName(outcome) };
+        }
+
+        var client = (AlsoAskedClient)outcome!;
+        var value = new JsonObject
+        {
+            ["environment"] = client.Environment,
+            ["baseUrl"] = resolved?.BaseUrl,
+            ["defaults"] = resolved is null ? null : DefaultsDump(resolved, setup.Seams),
+        };
+        var observation = new JsonObject
+        {
+            ["kind"] = "value",
+            ["type"] = Observations.TypeName(client),
+            ["value"] = value,
+        };
+        if (expected.At("secretsAbsent").Bool() == true)
+        {
+            observation["strings"] = Observations.Strings(Observations.StringForms(client));
+        }
+
+        if (expected.Has("stringFormsOmit"))
+        {
+            observation["displayStrings"] = Observations.Strings(Observations.DisplayForms(client));
+        }
+
+        return observation;
     }
 
     /// <summary>
@@ -376,10 +402,6 @@ internal static class ScenarioRunner
                                     .ConfigureAwait(false)
                             );
                         }
-                        catch (BindingException)
-                        {
-                            throw;
-                        }
                         catch (Exception error)
                         {
                             return (id, (object?)error);
@@ -403,182 +425,135 @@ internal static class ScenarioRunner
         );
     }
 
-    private static List<string> CheckPlayed(Setup setup, Played played, InProcessTransport? fake)
+    private static JsonObject ObserveSteps(Played played, JsonNode expected)
     {
-        var expected = setup.Expected;
-        var failures = new List<string>(played.Problems);
-        foreach (var (key, _) in expected.Entries().Where(pair => !ExpectKeys.Contains(pair.Key)))
-        {
-            failures.Add($"unknown expectation {key}");
-        }
-
-        if (expected.At("realTime").At("max").Num() is { } ceiling && played.RealSeconds > ceiling)
-        {
-            failures.Add(
-                $"the call took {played.RealSeconds:F2} real seconds, over the {ceiling} s ceiling"
-            );
-        }
-
-        var distinct = expected.At("distinctIdempotencyKeys").Strings().ToList();
-        if (distinct.Count > 0 && fake is not null)
-        {
-            var keys = fake
-                .Exchanges.Where(item => distinct.Contains(item.Id))
-                .Select(item => item.Key)
-                .ToList();
-            if (keys.Distinct().Count() != keys.Count)
-            {
-                failures.Add(
-                    $"Idempotency-Key values of {string.Join(", ", distinct)} must all differ"
-                );
-            }
-        }
-
-        var distinctSteps = expected.At("distinctSteps").Strings().ToList();
-        if (distinctSteps.Count > 0)
-        {
-            failures.AddRange(OutcomeChecker.CheckDistinctSteps(distinctSteps, played.Steps));
-        }
-
-        foreach (var (stepId, outcome) in expected.At("steps").Entries())
-        {
-            played.Steps.TryGetValue(stepId, out var actual);
-            var cancelled =
-                played.Sources.TryGetValue(stepId, out var source)
-                && source.IsCancellationRequested;
-            failures.AddRange(
-                OutcomeChecker.Check(
-                    stepId,
-                    actual,
-                    outcome!,
-                    setup.Scenario,
-                    new Dictionary<string, string>(),
-                    cancelled
-                )
-            );
-        }
-
-        if (expected.Has("elapsed"))
-        {
-            var bounds = expected.At("elapsed");
-            var minimum = bounds.At("min").Num() ?? 0;
-            var maximum = bounds.At("max").Num() ?? double.PositiveInfinity;
-            if (!(minimum - 1e-6 <= played.Elapsed && played.Elapsed <= maximum + 1e-6))
-            {
-                failures.Add($"elapsed {played.Elapsed} outside {bounds.Compact()}");
-            }
-        }
-
-        return failures;
-    }
-
-    /// <summary>Checks the in-process transport: every scripted exchange was used, and each request matched its expectations.</summary>
-    private static List<string> CheckFake(InProcessTransport fake)
-    {
-        var failures = new List<string>();
-        // A cancelled step excuses neither an unconsumed reply nor an unexpected request (CONTRACT.md, "Runners").
-        if (fake.Remaining > 0)
-        {
-            failures.Add($"unconsumed exchanges: {fake.Remaining}");
-        }
-
-        foreach (var exchange in fake.Exchanges)
-        {
-            failures.AddRange(exchange.Failures.Select(failure => $"{failure} ({exchange.Id})"));
-        }
-
-        failures.AddRange(fake.Unexpected.Select(item => $"unexpected request {item}"));
-        return failures;
-    }
-
-    /// <summary>Asks the mock server for its verdict on the session: the wire-level checks it ran itself.</summary>
-    private static string MoveExchangeId(string failure)
-    {
-        const string Prefix = "exchange ";
-        var colon = failure.IndexOf(": ", StringComparison.Ordinal);
-        return failure.StartsWith(Prefix, StringComparison.Ordinal) && colon > Prefix.Length
-            ? $"{failure.Substring(colon + 2)} ({failure.Substring(Prefix.Length, colon - Prefix.Length)})"
-            : failure;
-    }
-
-    private static async Task<List<string>> CheckServerAsync(MockServer server, string sessionId)
-    {
-        var verdict = await server.VerdictAsync(sessionId).ConfigureAwait(false);
-        // The mock server opens a failure with "exchange x1: "; the runner moves the ID to the end so a reason opens with its key.
-        var failures = verdict.At("failures").Strings().Select(MoveExchangeId).ToList();
-        if (verdict.At("unconsumed").Items().Any())
-        {
-            failures.Add($"unconsumed {verdict.At("unconsumed").Compact()}");
-        }
-
-        var unverified = UnverifiedChecks(verdict);
-        if (unverified.Count > 0)
-        {
-            failures.Add($"unchecked {string.Join(", ", unverified)}");
-        }
-
-        return failures;
-    }
-
-    /// <summary>The mock server's checks it could not perform, less the two documented allowances.</summary>
-    internal static List<string> UnverifiedChecks(JsonNode verdict) =>
-        verdict
-            .At("unchecked")
-            .Strings()
-            .Where(item =>
-                !(
-                    item.Contains("the reset comes before it is read", StringComparison.Ordinal)
-                    || item.Contains("(checked in process)", StringComparison.Ordinal)
-                )
-            )
-            .ToList();
-
-    /// <summary>The normalised trace of an in-process run: the requests with their virtual time, and each step's outcome.</summary>
-    private static JsonObject TraceOf(InProcessTransport fake, Played played)
-    {
-        static double Round(double value) =>
-            Math.Round(value * 100, MidpointRounding.AwayFromZero) / 100;
         var steps = new JsonObject();
         foreach (var (id, outcome) in played.Steps)
         {
-            if (outcome is OperationCanceledException && played.Sources.ContainsKey(id))
-            {
-                steps[id] = new JsonObject { ["cancelled"] = true };
-            }
-            else if (outcome is Exception error)
-            {
-                var dump = Normaliser.Error(error);
-                steps[id] = new JsonObject
-                {
-                    ["error"] = dump["class"].Str(),
-                    ["retryable"] = dump["retryable"]?.DeepClone(),
-                    ["attempts"] = dump["attempts"]?.DeepClone(),
-                };
-            }
-            else
-            {
-                steps[id] = new JsonObject { ["ok"] = true };
-            }
+            var cancelled =
+                played.Sources.TryGetValue(id, out var source) && source.IsCancellationRequested;
+            steps[id] = Observations.Outcome(outcome, expected.At("steps").At(id), cancelled);
         }
 
+        return steps;
+    }
+
+    private static List<string> UnknownExpectations(JsonNode expected) =>
+        [
+            .. expected
+                .Entries()
+                .Where(pair => !ExpectKeys.Contains(pair.Key))
+                .Select(pair => $"unknown expectation {pair.Key}"),
+        ];
+
+    private static JsonArray RequestsJson(IEnumerable<LoggedRequest> log)
+    {
         var requests = new JsonArray();
-        foreach (var entry in fake.Log)
+        foreach (var entry in log)
         {
             requests.Add(
                 new JsonObject
                 {
-                    ["request"] = entry.Request,
-                    ["at"] = Round((entry.Mono - (entry.Origin ?? played.StartMono)) / 1000),
+                    ["exchange"] = entry.Exchange,
+                    ["method"] = entry.Method,
+                    ["path"] = entry.Path,
+                    ["urlPath"] = entry.UrlPath,
+                    ["query"] = Pairs(entry.Query),
+                    ["headers"] = Pairs(entry.Headers),
+                    ["body"] = entry.Body?.DeepClone(),
+                    ["bodyPresent"] = entry.BodyPresent,
+                    ["timeToHeaders"] = NumberOrNull(entry.TimeToHeaders),
+                    ["at"] = entry.At,
+                    ["laneStartedAt"] = NumberOrNull(entry.LaneStartedAt),
                 }
             );
         }
 
-        return new JsonObject
+        return requests;
+    }
+
+    private static JsonNode? NumberOrNull(double? value) =>
+        value is { } number ? JsonValue.Create(number) : null;
+
+    private static JsonArray Pairs(IEnumerable<KeyValuePair<string, string>> pairs)
+    {
+        var array = new JsonArray();
+        foreach (var (name, value) in pairs)
         {
-            ["elapsed"] = Round(played.Elapsed),
-            ["requests"] = requests,
-            ["steps"] = steps,
-        };
+            array.Add(new JsonArray(name, value));
+        }
+
+        return array;
+    }
+
+    private static List<string> HeaderBindingFailures(
+        JsonNode scenario,
+        IReadOnlyDictionary<string, object?> steps,
+        IReadOnlyList<LoggedRequest> log
+    )
+    {
+        var failures = new List<string>();
+        foreach (var exchange in scenario.At("exchanges").Items())
+        {
+            var required = exchange.At("request").At("headers").At("required");
+            foreach (var (name, wanted) in required.Entries())
+            {
+                if (wanted is not JsonObject binding || !binding.ContainsKey("$ref"))
+                {
+                    continue;
+                }
+
+                var reference = binding["$ref"].Str() ?? string.Empty;
+                var id = exchange.At("id").Str();
+                var request = log.FirstOrDefault(item => item.Exchange == id);
+                if (request is null)
+                {
+                    continue;
+                }
+
+                var values = request
+                    .Headers.Where(pair =>
+                        string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    .Select(pair => pair.Value)
+                    .ToList();
+                if (values.Count > 1)
+                {
+                    continue;
+                }
+
+                object? resolved;
+                try
+                {
+                    resolved = StepCaller.Reference(reference, steps);
+                }
+                catch (BindingException error)
+                {
+                    failures.Add($"header {name} binding {reference} unresolved: {error.Message}");
+                    continue;
+                }
+
+                if (resolved is null)
+                {
+                    failures.Add($"header {name} binding {reference} is null");
+                    continue;
+                }
+
+                var expected =
+                    resolved as string
+                    ?? Convert.ToString(resolved, CultureInfo.InvariantCulture)
+                    ?? throw new InvalidOperationException(
+                        $"binding {reference} has no string form for header {name}"
+                    );
+                var actual = values.FirstOrDefault();
+                if (actual != expected)
+                {
+                    failures.Add($"header {name} {actual} != binding {reference}");
+                }
+            }
+        }
+
+        return failures;
     }
 
     /// <summary>What a scenario run needs before its first step: the scenario, its clock, placeholders and seams.</summary>

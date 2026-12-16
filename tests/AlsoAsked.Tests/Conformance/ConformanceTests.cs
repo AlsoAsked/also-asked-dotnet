@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -277,36 +278,26 @@ public sealed class ConformanceTests
         }
 
         var server = socket ? await ConformanceFixture.ServerAsync().ConfigureAwait(false) : null;
-        RunResult outcome;
+        ScenarioRun run;
         try
         {
-            outcome = await ScenarioRunner
-                .RunAsync(id, caseName, socket, server)
-                .ConfigureAwait(false);
+            run = await ScenarioRunner.RunAsync(id, caseName, socket, server).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not Xunit.Sdk.XunitException)
         {
-            outcome = new RunResult(
-                "failed",
-                [pass],
-                $"the runner threw {error.GetType().Name}: {error.Message}"
-            );
+            var message = $"the runner threw {error.GetType().Name}: {error.Message}";
+            ConformanceResults.Record(key, new RunResult("failed", [pass], message));
             TestContext.Current.SendDiagnosticMessage(error.ToString());
-        }
-
-        ConformanceResults.Record(key, outcome);
-        if (entry.Tags.Contains("negative-control"))
-        {
-            // A negative control proves the runner can fail: it must fail, and say what differed.
-            Assert.True(
-                outcome.Failed,
-                $"{key} is a negative control and must fail, but it passed."
-            );
-            Assert.False(string.IsNullOrEmpty(outcome.Reason), $"{key} failed without a reason.");
+            Assert.Fail($"{key} ({pass}): {message}");
             return;
         }
 
-        Assert.True(!outcome.Failed, $"{key} ({pass}): {outcome.Reason}");
+        var observationPass = run.Observation.At("pass").Str() ?? pass;
+        ConformanceResults.RecordObservation(key, observationPass, run.Observation);
+        if (run.Problems.Count > 0)
+        {
+            ConformanceResults.Record(key, RunResult.FromFailures(run.Problems, observationPass));
+        }
     }
 
     private static string VectorKey(string name) => "webhook-vector/" + name;
@@ -321,10 +312,13 @@ public sealed class ConformanceTests
     private static async Task RunVectorAsync(string key)
     {
         RequireFixtures();
-        var resultKey = VectorKey(key.Split('|')[0]);
+        var parts = key.Split('|');
+        var vector = Corpus.LoadVector(parts[0]);
+        var resultKey = VectorKey(parts[0]);
+        VectorOutcome outcome;
         try
         {
-            await CheckVectorAsync(key);
+            outcome = await VectorRunner.RunAsync(vector, parts[1]).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -335,63 +329,60 @@ public sealed class ConformanceTests
             throw;
         }
 
-        ConformanceResults.Record(resultKey, new RunResult("passed", ["in-process"]));
+        var expected = vector.At("expect")!;
+        var wanted = expected.Has("error")
+            ? new JsonObject { ["error"] = expected.At("error")!.DeepClone() }
+            : new JsonObject { ["value"] = expected.At("event")!.DeepClone() };
+        ConformanceResults.RecordObservation(
+            resultKey,
+            "in-process",
+            new JsonObject
+            {
+                ["kind"] = "vector",
+                ["pass"] = "in-process",
+                ["outcome"] = Observations.Outcome(outcome.Value, wanted, false),
+            }
+        );
+        var problems = VectorProblems(key, vector, outcome);
+        if (problems.Count > 0)
+        {
+            ConformanceResults.Record(
+                resultKey,
+                new RunResult("failed", ["in-process"], string.Join("; ", problems))
+            );
+            Assert.Fail(string.Join(Environment.NewLine, problems));
+        }
     }
 
-    private static async Task CheckVectorAsync(string key)
+    /// <summary>The vector checks the central checker doesn't make: read chunks and unknown expectation keys.</summary>
+    private static List<string> VectorProblems(string key, JsonNode vector, VectorOutcome outcome)
     {
-        var parts = key.Split('|');
-        var vector = Corpus.LoadVector(parts[0]);
-        var outcome = await VectorRunner.RunAsync(vector, parts[1]);
+        var problems = new List<string>();
         var expected = vector.At("expect")!;
         var unknown = expected
             .Entries()
             .Select(pair => pair.Key)
             .Where(name => name is not ("event" or "error"))
             .ToList();
-        Assert.True(unknown.Count == 0, $"{key}: unknown expectation {string.Join(", ", unknown)}");
-        if (expected.Has("event"))
+        if (unknown.Count > 0)
         {
-            var value = outcome.Value;
-            Assert.False(value is Exception, $"{key}: {(value as Exception)?.Message}");
-            Assert.Empty(Matcher.Missing(Normaliser.Value(value), expected.At("event"), "event"));
-            return;
+            problems.Add($"{key}: unknown expectation {string.Join(", ", unknown)}");
         }
 
-        var error = Assert.IsAssignableFrom<Exception>(outcome.Value);
-        var wanted = expected.At("error")!;
-        var signingKey = VectorRunner.Key(vector);
-        string[] secrets = signingKey.Trim().Length > 0 ? [signingKey] : [];
-        var failures = OutcomeChecker.CheckError(
-            key,
-            error,
-            wanted,
-            new Dictionary<string, string>(),
-            secrets
-        );
         if (vector.At("reads").At("maxChunksRead").Num() is { } maxChunks)
         {
             if (outcome.ChunksRead > maxChunks)
             {
-                failures.Add($"{key}: read {outcome.ChunksRead} chunks, over {maxChunks}");
+                problems.Add($"{key}: read {outcome.ChunksRead} chunks, over {maxChunks}");
             }
         }
 
         if (outcome.SynchronousRead)
         {
-            failures.Add($"{key}: the body was read synchronously");
+            problems.Add($"{key}: the body was read synchronously");
         }
 
-        if (
-            secrets.Length > 0
-            && wanted.At("secretsAbsent").Bool() != true
-            && OutcomeChecker.LeakedSecret(secrets, OutcomeChecker.SecretForms(error)) is not null
-        )
-        {
-            failures.Add($"{key}: the signing key appears in the error's forms");
-        }
-
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        return problems;
     }
 
     [Fact]
@@ -404,13 +395,26 @@ public sealed class ConformanceTests
             Assert.Skip("No scenario ran, so there are no results to write.");
         }
 
-        var path = ConformanceResults.Write();
         var socketPass = ConformanceFixture.SocketRan || ConformanceResults.AnySocket;
-        var check = await ConformanceResults.CheckAsync(path, socketPass);
+        var write = await ConformanceResults.WriteAsync();
+        if (write.ResultsPath is null)
+        {
+            var missing =
+                $"python3 isn't available to run check_observations.py; the raw observations are in {write.Observations}.";
+            if (Corpus.InCi)
+            {
+                Assert.Fail(missing);
+            }
+
+            Assert.Skip(missing);
+        }
+
+        var resultsPath = write.ResultsPath!;
+        var check = await ConformanceResults.CheckAsync(resultsPath, socketPass);
         if (check is null)
         {
             var missing =
-                $"python3 isn't available to run check_results.py; the results are in {path}.";
+                $"python3 isn't available to run check_results.py; the results are in {resultsPath}.";
             if (Corpus.InCi)
             {
                 Assert.Fail(missing);
@@ -421,7 +425,7 @@ public sealed class ConformanceTests
 
         Assert.True(
             check.Value.ExitCode == 0,
-            $"check_results.py failed on {path}:\n{check.Value.Output}"
+            $"check_results.py failed on {resultsPath}:\n{check.Value.Output}"
         );
     }
 }

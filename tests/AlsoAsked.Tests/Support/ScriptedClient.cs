@@ -48,7 +48,7 @@ internal sealed class ScriptedClient
             Sleep = clock.Sleep,
             Random = () => random.Length == 0 ? 0 : random[Math.Min(index++, random.Length - 1)],
         };
-        var transport = new InProcessTransport(scenario, clock, BasePath, ApiKey, seams);
+        var transport = new InProcessTransport(scenario, clock, BasePath, seams);
         seams.Transport = transport;
         var options = new AlsoAskedClientOptions
         {

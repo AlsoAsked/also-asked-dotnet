@@ -6,7 +6,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace AlsoAsked.Tests.Conformance;
 
@@ -16,10 +15,6 @@ internal static class Corpus
     internal const string Language = "dotnet";
     internal const double DefaultClockStart = 1_796_126_400;
 
-    private static readonly Lazy<JsonNode?> ErrorsData = new(() =>
-        JsonUtil.ReadFile(ContractPath("errors.json"))
-    );
-    private static readonly Lazy<Dictionary<string, string>> Symbols = new(LoadSymbols);
     private static readonly Lazy<IReadOnlyList<ManifestEntry>> LazyManifest = new(LoadManifest);
     private static readonly Lazy<IReadOnlyDictionary<string, Condition>> LazyConditions = new(
         LoadConditions
@@ -69,9 +64,6 @@ internal static class Corpus
             "true",
             StringComparison.OrdinalIgnoreCase
         );
-
-    private static string ContractPath(string file) =>
-        Path.Combine(Root, "conformance", "contract", file);
 
     private static string FindRoot()
     {
@@ -137,22 +129,6 @@ internal static class Corpus
                 ),
                 StringComparer.Ordinal
             );
-
-    private static Dictionary<string, string> LoadSymbols()
-    {
-        var names = JsonUtil.ReadFile(Path.Combine(ConformanceDir, "contract", "names.json"));
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var row in names.At("rows").Items())
-        {
-            var cell = row.At("cells").At(Language);
-            if (cell.At("symbol").Str() is { } symbol)
-            {
-                map[row.At("id").Str()!] = symbol.Split('.').Last();
-            }
-        }
-
-        return map;
-    }
 
     /// <summary>Counts the expanded scenario files on disk.</summary>
     internal static int ExpandedScenarioFiles()
@@ -246,37 +222,6 @@ internal static class Corpus
         return leftOut;
     }
 
-    private static readonly Regex Placeholder = new(
-        @"\{(?<name>[A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}",
-        RegexOptions.CultureInvariant
-    );
-
-    /// <summary>Fills a message part's <c>{concept}</c> and <c>{call.name}</c> placeholders from this SDK's names.</summary>
-    internal static string Fill(string text, IReadOnlyDictionary<string, string> values) =>
-        Placeholder.Replace(text, match =>
-        {
-            var name = match.Groups["name"].Value;
-            if (values.TryGetValue(name, out var given))
-            {
-                return given;
-            }
-
-            if (name.StartsWith("call.", StringComparison.Ordinal))
-            {
-                var form = ErrorsData
-                    .Value.At("callForms")
-                    .At(name.Substring(5))
-                    .At(Language)
-                    .Str();
-                if (form is not null)
-                {
-                    return Fill(form, values);
-                }
-            }
-
-            return Symbols.Value.TryGetValue(name, out var symbol) ? symbol : match.Value;
-        });
-
     /// <summary>Merges one case over a scenario, as the mock server's <c>merge_case</c> does.</summary>
     private static JsonObject MergeCase(JsonObject scenario, JsonNode? caseData)
     {
@@ -336,30 +281,6 @@ internal static class Corpus
             null => string.Empty,
             _ => value,
         };
-    }
-
-    /// <summary>The secrets a scenario's outcomes must not show: its API key, and the signing key of each webhook vector a step names.</summary>
-    internal static List<string> SecretsOf(JsonNode scenario)
-    {
-        var secrets = new List<string>();
-        if (ApiKeyOf(scenario) is { Length: > 0 } apiKey)
-        {
-            secrets.Add(apiKey);
-        }
-
-        foreach (var step in scenario.At("steps").Items())
-        {
-            if (step.At("args").At("vector").Str() is { } name)
-            {
-                var key = VectorRunner.Key(LoadVector(name));
-                if (key.Trim().Length > 0)
-                {
-                    secrets.Add(key);
-                }
-            }
-        }
-
-        return secrets;
     }
 
     /// <summary>The synthetic webhook signing keys of the vectors: SHA-384 of a fixed sentence.</summary>

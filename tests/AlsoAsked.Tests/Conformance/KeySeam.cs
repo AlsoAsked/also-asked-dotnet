@@ -25,11 +25,6 @@ internal sealed class KeySeam
             : "overflow-key-" + asked.ToString("0000", CultureInfo.InvariantCulture);
     }
 
-    internal IEnumerable<string> Failures()
-    {
-        if (values is not null && asked > values.Count)
-        {
-            yield return $"the SDK asked for {asked} keys, but the scenario lists {values.Count}";
-        }
-    }
+    /// <summary>Gets how many times the seam was asked for a key.</summary>
+    internal int Asked => asked;
 }

@@ -58,7 +58,7 @@ internal sealed class MockSession
         var verdict = await server.VerdictAsync(Id);
         Assert.Empty(verdict.At("failures").Strings());
         Assert.Empty(verdict.At("unconsumed").Items());
-        Assert.Empty(ScenarioRunner.UnverifiedChecks(verdict));
+        Assert.Empty(MockServer.UnverifiedChecks(verdict));
         Assert.True(verdict.At("requests").Items().Any());
     }
 }

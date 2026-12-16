@@ -1,4 +1,19 @@
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+
 namespace AlsoAsked.Tests.Conformance;
 
-/// <summary>A request the transport saw: its text, the virtual time it arrived and its lane's start.</summary>
-internal sealed record LoggedRequest(string Request, double Mono, double? Origin);
+/// <summary>One raw request the in-process transport saw, with the exchange it consumed and the virtual time it arrived.</summary>
+internal sealed record LoggedRequest(
+    string? Exchange,
+    string Method,
+    string Path,
+    string UrlPath,
+    IReadOnlyList<KeyValuePair<string, string>> Query,
+    IReadOnlyList<KeyValuePair<string, string>> Headers,
+    JsonNode? Body,
+    bool BodyPresent,
+    double? TimeToHeaders,
+    double At,
+    double? LaneStartedAt
+);

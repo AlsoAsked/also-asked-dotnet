@@ -1,17 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using AlsoAsked.Internal.Configuration;
-using AlsoAsked.Internal.Http;
-using AlsoAsked.Tests.Support;
 using Xunit;
 
 namespace AlsoAsked.Tests.Conformance;
 
-/// <summary>Argument and in-process header bindings of the conformance runner.</summary>
+/// <summary>Argument bindings of the conformance runner.</summary>
 public sealed class BindingTests
 {
     private sealed class FakeError : Exception
@@ -132,110 +128,5 @@ public sealed class BindingTests
                 CancellationToken.None
             )
         );
-    }
-
-    [Fact]
-    public async Task AHeaderBindingResolvesFromTheStepOutcome()
-    {
-        Assert.Empty(
-            await HeaderFailuresAsync(
-                """{"Idempotency-Key":{"$ref":"s1.error.idempotencyKey"}}""",
-                "Idempotency-Key",
-                "key-from-error",
-                Steps()
-            )
-        );
-        Assert.NotEmpty(
-            await HeaderFailuresAsync(
-                """{"Idempotency-Key":{"$ref":"s1.error.idempotencyKey"}}""",
-                "Idempotency-Key",
-                "another-key",
-                Steps()
-            )
-        );
-        Assert.NotEmpty(
-            await HeaderFailuresAsync(
-                """{"Idempotency-Key":{"$ref":"missing.error.idempotencyKey"}}""",
-                "Idempotency-Key",
-                "key-from-error",
-                Steps()
-            )
-        );
-    }
-
-    [Fact]
-    public async Task RequiredPlaceholdersMustBePresentAndMatch()
-    {
-        Assert.Empty(
-            await HeaderFailuresAsync(
-                """{"X-Api-Key":"$apiKey"}""",
-                "X-Api-Key",
-                ScriptedClient.ApiKey,
-                Steps()
-            )
-        );
-        Assert.NotEmpty(
-            await HeaderFailuresAsync("""{"X-Api-Key":"$apiKey"}""", "X-Api-Key", null, Steps())
-        );
-        Assert.Empty(
-            await HeaderFailuresAsync("""{"X-Test":"$any"}""", "X-Test", "some value", Steps())
-        );
-        Assert.NotEmpty(
-            await HeaderFailuresAsync("""{"X-Test":"$any"}""", "X-Test", null, Steps())
-        );
-        Assert.NotEmpty(
-            await HeaderFailuresAsync("""{"X-Test":"$bogus"}""", "X-Test", "some value", Steps())
-        );
-    }
-
-    private static async Task<List<string>> HeaderFailuresAsync(
-        string required,
-        string headerName,
-        string? headerValue,
-        Dictionary<string, object?> steps
-    )
-    {
-        var scenario = JsonNode.Parse(
-            $$"""
-            {
-              "exchanges": [
-                {
-                  "id": "x1",
-                  "request": {
-                    "method": "GET",
-                    "path": "/account",
-                    "headers": { "required": {{required}} }
-                  },
-                  "reply": { "status": 200, "headers": [] }
-                }
-              ]
-            }
-            """
-        )!;
-        var clock = new VirtualClock(Corpus.ParseTime("2026-12-01T12:00:00Z"), 0);
-        var transport = new InProcessTransport(
-            scenario,
-            clock,
-            "/s/inprocess/v1.1",
-            ScriptedClient.ApiKey,
-            new Seams(),
-            steps
-        );
-        var headers = new List<KeyValuePair<string, string>>();
-        if (headerValue is not null)
-        {
-            headers.Add(new(headerName, headerValue));
-        }
-
-        var request = new TransportRequest(
-            HttpMethod.Get,
-            new Uri("http://127.0.0.1/s/inprocess/v1.1/account"),
-            headers,
-            null
-        );
-        using var response = await transport
-            .SendAsync(request, 1000, CancellationToken.None)
-            .ConfigureAwait(false);
-        return transport.Exchanges[0].Failures;
     }
 }

@@ -40,6 +40,9 @@ internal sealed class RunResult
     /// <summary>Gets or sets the normalised trace of an in-process run that passed.</summary>
     internal JsonNode? Trace { get; set; }
 
+    /// <summary>Gets or sets a note the central checker adds, such as whether the proxy saw a CONNECT.</summary>
+    internal string? Note { get; set; }
+
     internal bool Failed => Status == "failed";
 
     internal static RunResult FromFailures(IReadOnlyCollection<string> failures, string pass) =>
@@ -50,6 +53,30 @@ internal sealed class RunResult
     /// <summary>The result of a pass a runtime condition leaves out: nothing ran, and the pass is not applicable.</summary>
     internal static RunResult LeftOut(string pass, string reason) =>
         new("not-applicable", [], reason, new Dictionary<string, string> { [pass] = reason });
+
+    /// <summary>Reads a result entry the central checker wrote.</summary>
+    internal static RunResult FromJson(JsonNode? entry)
+    {
+        var notApplicable = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, why) in entry.At("notApplicable").Entries())
+        {
+            if (why.Str() is { } text)
+            {
+                notApplicable[name] = text;
+            }
+        }
+
+        return new RunResult(
+            entry.At("status").Str() ?? "failed",
+            entry.At("pass").Strings(),
+            entry.At("reason").Str(),
+            notApplicable
+        )
+        {
+            Trace = entry.At("trace")?.DeepClone(),
+            Note = entry.At("note").Str(),
+        };
+    }
 
     /// <summary>
     /// Combines the results of a scenario's passes: failed if either failed, with the passes that ran listed and the
@@ -88,6 +115,7 @@ internal sealed class RunResult
         )
         {
             Trace = earlier.Trace ?? outcome.Trace,
+            Note = earlier.Note ?? outcome.Note,
         };
     }
 
@@ -120,6 +148,11 @@ internal sealed class RunResult
             }
 
             node["notApplicable"] = leftOut;
+        }
+
+        if (Note is not null)
+        {
+            node["note"] = Note;
         }
 
         if (Trace is not null && !Failed)

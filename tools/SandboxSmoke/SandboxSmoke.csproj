@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The sandbox smoke suite (contract): runs against the sandbox with ALSOASKED_API_KEY, via
+  <!-- The sandbox smoke suite: runs against the sandbox with ALSOASKED_API_KEY, via
        `mise run smoke`. Not packed, not in AlsoAsked.slnx, built by `mise run lint`. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

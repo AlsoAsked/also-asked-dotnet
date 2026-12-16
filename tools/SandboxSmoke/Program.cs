@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace AlsoAsked.Tools.SandboxSmoke;
 
 /// <summary>
-/// The sandbox smoke suite (contract), after the TypeScript repo's tests/package/sandbox-smoke.mjs. It reads the
+/// The sandbox smoke suite, after the TypeScript repo's tests/package/sandbox-smoke.mjs. It reads the
 /// rate-limit and credit thresholds first: below one it skips on a push and fails with <c>--release</c>. It asserts exact
 /// request counts for <c>[server_error]</c>, <c>[unexpected_error]</c> and <c>[rate_limit]</c>, runs the replay, 402,
 /// <c>[error]</c>, <c>[no_results]</c>, <c>[delay N]</c> and <c>[timeout]</c> cases, iterates a few pages, and deletes the

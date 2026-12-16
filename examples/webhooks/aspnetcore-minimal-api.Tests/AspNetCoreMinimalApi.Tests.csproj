@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The tests of the README's webhook handler, run in memory with WebApplicationFactory (contract). -->
+  <!-- The tests of the README's webhook handler, run in memory with WebApplicationFactory. -->
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />

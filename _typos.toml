@@ -1,4 +1,4 @@
-# This repo's words, layered over conformance/shared/_typos.toml (contract).
+# This repo's words, layered over conformance/shared/_typos.toml.
 [default.extend-words]
 # API region codes and the locale constants named after them (Bosnia and Herzegovina, Faroe Islands, Pitcairn Islands).
 ba = "ba"

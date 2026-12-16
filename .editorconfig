@@ -16,7 +16,7 @@ indent_size = 4
 indent_style = tab
 # END shared
 
-# .NET analyzer settings (contract). AnalysisLevel is 10.0-all, so every CA rule is on; each rule turned off
+# .NET analyzer settings. AnalysisLevel is 10.0-all, so every CA rule is on; each rule turned off
 # or changed below carries its reason.
 
 [*.{csproj,props,targets,slnx,xml}]
@@ -43,12 +43,11 @@ dotnet_sort_system_directives_first = true
 dotnet_diagnostic.CA1303.severity = none
 
 [src/**.cs]
-# CA1032: errors have only constructors that take their required data, and those are internal (contract).
+# CA1032: errors have only constructors that take their required data, and those are internal.
 dotnet_diagnostic.CA1032.severity = none
 
 # StyleCop.Analyzers runs in src only, with only these documentation rules on, as errors; every other StyleCop rule
-# is off, so it doesn't clash with CSharpier. SA1600 stays off, because it also covers internal elements (plan
-# section 3, review, review).
+# is off, so it doesn't clash with CSharpier. SA1600 stays off, because it also covers internal elements.
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.DocumentationRules.severity = none
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.LayoutRules.severity = none
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.MaintainabilityRules.severity = none
@@ -99,7 +98,7 @@ dotnet_diagnostic.MA0048.severity = none
 
 [tests/**.cs]
 # CA2007 and MA0004 (ConfigureAwait): xUnit's suppressors cover only test classes and methods, not helpers; tests
-# have no synchronisation context to avoid (contract, review).
+# have no synchronisation context to avoid.
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.MA0004.severity = none
 # CA1707: xUnit test names may use underscores.
@@ -111,7 +110,7 @@ dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.MA0004.severity = none
 
 [examples/**.cs]
-# Examples are app code that the README copies (contract), so they read as an app author writes:
+# Examples are app code that the README copies, so they read as an app author writes:
 # CA2007 and MA0004: ConfigureAwait is library guidance; apps don't need it.
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.MA0004.severity = none

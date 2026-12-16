@@ -1,4 +1,4 @@
-"""Check the packed .nupkg: both assets, their XML docs and the README (contract, review).
+"""Check the packed .nupkg: both assets, their XML docs and the README.
 
 Usage:
     python3 tools/check_package.py artifacts/package [--version 1.0.0-beta.1]

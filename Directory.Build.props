@@ -1,5 +1,5 @@
 <Project>
-  <!-- Settings for every project in the repo: the SDK, its tests, examples and tools (contract, .NET). -->
+  <!-- Settings for every project in the repo: the SDK, its tests, examples and tools. -->
   <PropertyGroup>
     <!-- The package version, read by the release task (conformance/ci/release/languages.json): it equals the tag at a
          release and 1.0.0-dev between releases. -->
@@ -29,7 +29,7 @@
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <!-- The dependency audit covers every target framework (the netstandard2.0 build pulls in System.Text.Json and
          friends) and every advisory level. Advisories are errors only in src/AlsoAsked (its csproj); elsewhere they
-         stay warnings, so a test-only or example-only advisory never blocks a release (contract, review). -->
+         stay warnings, so a test-only or example-only advisory never blocks a release. -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>

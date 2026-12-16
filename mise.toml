@@ -96,7 +96,7 @@ description = "Install the packed .nupkg (run `mise run pack` first) into a clea
 run = "python3 tools/packaging_test.py artifacts/package"
 
 [tasks.smoke]
-description = "The sandbox smoke suite (contract) with ALSOASKED_API_KEY, a sandbox key; pass --release to fail instead of skip below the thresholds, --allow-skip to skip without a key"
+description = "The sandbox smoke suite with ALSOASKED_API_KEY, a sandbox key; pass --release to fail instead of skip below the thresholds, --allow-skip to skip without a key"
 env = { CI = "true" }
 run = [
   "dotnet build tools/SandboxSmoke -c Release",

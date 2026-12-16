@@ -333,7 +333,7 @@ public static class Webhooks
         "ApiDesign",
         "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "The overloads differ in the required headers parameter, so the optional ones never decide "
-            + "between them (review)."
+            + "between them."
     )]
     public static async Task<WebhookEvent> VerifyAsync<TValues>(
         Stream body,
@@ -483,7 +483,7 @@ public static class Webhooks
         "ApiDesign",
         "RS0026:Do not add multiple public overloads with optional parameters",
         Justification = "The overloads differ in the required headers parameter, so the optional ones never decide "
-            + "between them (review)."
+            + "between them."
     )]
     public static async Task<WebhookEvent> VerifyAsync(
         Stream body,

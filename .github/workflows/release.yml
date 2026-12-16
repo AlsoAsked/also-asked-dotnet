@@ -5,7 +5,7 @@ on:
     tags:
       - "v*"
   # The nuget.org token exchange by hand: it proves that the trusted-publishing policy accepts this repo, workflow
-  # and environment, and pushes nothing (contract).
+  # and environment, and pushes nothing.
   workflow_dispatch:
 
 # BEGIN template: top
@@ -236,7 +236,7 @@ jobs:
           ALSOASKED_API_KEY: ${{ secrets.ALSOASKED_API_KEY }}
         run: mise run smoke
 
-  # The .NET Framework run: the netstandard2.0 build on net481 with the wire cases (contract).
+  # The .NET Framework run: the netstandard2.0 build on net481 with the wire cases.
   net481:
     name: net481
     needs: [build]

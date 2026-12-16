@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- A C# 7.3 consumer, the .NET Framework default language version, compiled against the netstandard2.0 build: it
-       must keep compiling (review, C2). Built only; .NET Framework doesn't run on Linux. The SDK references
+       must keep compiling. Built only; .NET Framework doesn't run on Linux. The SDK references
        Microsoft.NETFramework.ReferenceAssemblies itself, so net481 builds without a targeting pack. -->
   <PropertyGroup>
     <TargetFramework>net481</TargetFramework>

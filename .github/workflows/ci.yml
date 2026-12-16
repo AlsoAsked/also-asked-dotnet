@@ -18,7 +18,7 @@ env:
 jobs:
   lint:
     name: lint
-    # .NET jobs use the larger label (contract).
+    # .NET jobs use the larger label.
     runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
     steps:
@@ -292,7 +292,7 @@ jobs:
         run: mise install --locked
       # END template: install-tools
       # Below the credit or rate-limit thresholds the suite skips on a push (exit 0); a skip never counts as passed
-      # for a release (contract).
+      # for a release.
       - name: Sandbox smoke
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}

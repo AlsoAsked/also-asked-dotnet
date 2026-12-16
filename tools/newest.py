@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test the library against the newest allowed versions of its runtime dependencies (contract).
+"""Test the library against the newest allowed versions of its runtime dependencies.
 
 With --examples it raises every pin of examples/Directory.Packages.props the same way and runs the examples and the
 over-limit delivery instead of the suite.

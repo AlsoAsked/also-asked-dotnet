@@ -588,7 +588,7 @@ public sealed class AlsoAskedClient : IDisposable
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
-        Justification = "On the client by contract in every SDK (contract, review)."
+        Justification = "On the client by contract in every SDK."
     )]
     public string NewIdempotencyKey()
     {

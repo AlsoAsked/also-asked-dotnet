@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The same tests as AlsoAsked.Tests, run on .NET 10 against the netstandard2.0 build (contract, review). -->
+  <!-- The same tests as AlsoAsked.Tests, run on .NET 10 against the netstandard2.0 build. -->
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);ALSOASKED_NETSTANDARD_BUILD</DefineConstants>
   </PropertyGroup>

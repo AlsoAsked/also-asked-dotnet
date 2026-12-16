@@ -1,13 +1,12 @@
 """Check line coverage of the shipped library code from Cobertura reports.
 
 Usage:
-    python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml artifacts/coverage/netstandard2.0.cobertura.xml
+    python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml
 
-Lines of src/AlsoAsked count as covered when any report covers them (each report is one build: net10.0 or
-netstandard2.0). Every report must contain coverable library lines, so an empty report from a failed mapping is an
-error rather than silently ignored. The floors: 90% of the library's lines overall, and 100% of the lines of the
-webhook, retry and error files. An exclusion is a line in EXCLUDED_LINES with a one-line reason; a whole file is left
-out of the library by EXCLUDED_FILES.
+Lines of src/AlsoAsked count as covered when any report covers them. Every report must contain coverable library
+lines, so an empty report from a failed mapping is an error rather than silently ignored. The floors: 90% of the
+library's lines overall, and 100% of the lines of the webhook, retry and error files. An exclusion is a line in
+EXCLUDED_LINES with a one-line reason; a whole file is left out of the library by EXCLUDED_FILES.
 
 Standard library only.
 """
@@ -26,7 +25,6 @@ OVERALL_FLOOR = 90.0
 # Files that aren't shipped logic, each with the reason.
 EXCLUDED_FILES = {
     "src/AlsoAsked/Constants/Locales.cs": "generated constants (tools/generate_locales.py)",
-    "src/AlsoAsked/Internal/IsExternalInit.cs": "a compiler shim for the netstandard2.0 build with no executable lines",
 }
 
 # Files held to 100% of their lines.

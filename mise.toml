@@ -58,28 +58,26 @@ run = [
 ]
 
 [tasks.test]
-description = "Unit tests on the net10.0 build and, through AlsoAsked.Tests.NetStandard, the netstandard2.0 build"
+description = "Unit tests on the net10.0 build"
 env = { CI = "true" }
 run = "dotnet test --solution AlsoAsked.slnx -c Release"
 
 [tasks.conformance]
-description = "Run the conformance scenarios in process and through the mock server on both builds, then check each results file with conformance/tools/check_results.py (the release gate's conformance job)"
+description = "Run the conformance scenarios in process and through the mock server, then check the results file with conformance/tools/check_results.py (the release gate's conformance job)"
 env = { CI = "true" }
 run = [
-  "rm -f artifacts/conformance-net10.0.json artifacts/conformance-netstandard2.0.json",
+  "rm -f artifacts/conformance-net10.0.json",
   "dotnet test --project tests/AlsoAsked.Tests -c Release --filter-class AlsoAsked.Tests.Conformance.ConformanceTests",
-  "dotnet test --project tests/AlsoAsked.Tests.NetStandard -c Release --filter-class AlsoAsked.Tests.Conformance.ConformanceTests",
-  '''version="$(python3 -c "import re; print(re.search(r'<Version>([^<]+)</Version>', open('Directory.Build.props').read()).group(1))")"; contract="$(git -C conformance describe --tags --exact-match)"; for build in net10.0 netstandard2.0; do python3 conformance/tools/check_results.py "artifacts/conformance-$build.json" --language dotnet --skips conformance-skips.json --sdk-version "$version" --contract "$contract" --socket-pass || exit 1; done''',
+  '''version="$(python3 -c "import re; print(re.search(r'<Version>([^<]+)</Version>', open('Directory.Build.props').read()).group(1))")"; contract="$(git -C conformance describe --tags --exact-match)"; python3 conformance/tools/check_results.py "artifacts/conformance-net10.0.json" --language dotnet --skips conformance-skips.json --sdk-version "$version" --contract "$contract" --socket-pass''',
 ]
 
 [tasks.coverage]
-description = "Run both test projects with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files. It is the whole suite, so `check` and CI run it instead of `test`"
+description = "Run the test project with line coverage and check the floors (tools/check_coverage.py): 90% of the library, 100% of the webhook, retry and error files. It is the whole suite, so `check` and CI run it instead of `test`"
 env = { CI = "true" }
 run = [
   "rm -rf artifacts/coverage",
   'dotnet test --project tests/AlsoAsked.Tests -c Release --coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/net10.0.cobertura.xml"',
-  'dotnet test --project tests/AlsoAsked.Tests.NetStandard -c Release --coverage --coverage-output-format cobertura --coverage-output "$PWD/artifacts/coverage/netstandard2.0.cobertura.xml"',
-  "python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml artifacts/coverage/netstandard2.0.cobertura.xml",
+  "python3 tools/check_coverage.py artifacts/coverage/net10.0.cobertura.xml",
 ]
 
 [tasks.pack]

@@ -69,20 +69,4 @@ public sealed class BuildTests
         Assert.Equal(".NETCoreApp,Version=v10.0", framework);
 #endif
     }
-
-#if !ALSOASKED_NET481
-    [Fact]
-    public void CoverageSourceRootMappingCoversTheLibraryReference()
-    {
-        var assemblyName = typeof(BuildTests).Assembly.GetName().Name;
-        var path = Path.Combine(
-            AppContext.BaseDirectory,
-            ".msCoverageExtensionSourceRootsMapping_" + assemblyName
-        );
-
-        Assert.True(File.Exists(path), $"Expected coverage source-root mapping at {path}.");
-        var mapping = File.ReadAllText(path);
-        Assert.Contains("AlsoAsked.csproj|", mapping, StringComparison.Ordinal);
-    }
-#endif
 }

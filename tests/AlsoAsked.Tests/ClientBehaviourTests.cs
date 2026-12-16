@@ -67,6 +67,34 @@ public sealed class ClientBehaviourTests
     }
 
     [Fact]
+    public async Task AnInjectedClientTimeoutBelowTheServerWaitMakesASearchAsync()
+    {
+        using var handler = new StubHandler(_ =>
+            TestClients.Json(HttpStatusCode.OK, TestClients.SearchJson)
+        );
+        using var http = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+        };
+        using var client = new AlsoAskedClient(
+            TestClients.ApiKey,
+            new AlsoAskedClientOptions
+            {
+                BaseUrl = new Uri(TestClients.BaseUrl),
+                MaxRetries = 0,
+                HttpClient = http,
+            }
+        );
+
+        await client.PerformSearchAsync(
+            ["broad beans"],
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.Contains("\"async\":true", handler.Requests[0].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AFailureBeforeAnyResponseIsAConnectionErrorWithItsCause()
     {
         using var handler = new StubHandler(

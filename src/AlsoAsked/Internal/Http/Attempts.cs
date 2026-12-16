@@ -194,7 +194,7 @@ internal sealed class Attempts
             : exchange.Spec.WaitBound;
 
     /// <summary>Returns the body to send and the time to headers: shortened to the wait bound and, for an async POST, to the default.</summary>
-    private static (byte[]? Body, double Timeout) Prepare(Exchange exchange)
+    private (byte[]? Body, double Timeout) Prepare(Exchange exchange)
     {
         var spec = exchange.Spec;
         var remaining = AttemptBound(exchange)?.Remaining();
@@ -202,6 +202,12 @@ internal sealed class Attempts
             1,
             remaining is null ? spec.RequestTimeout : Math.Min(spec.RequestTimeout, remaining.Value)
         );
+        var stackTimeout = config.HttpClient?.Timeout;
+        if (stackTimeout is { } limit && limit != Timeout.InfiniteTimeSpan)
+        {
+            timeout = Math.Max(1, Math.Min(timeout, limit.TotalMilliseconds));
+        }
+
         if (!exchange.IsPost || spec.Search is null)
         {
             return (spec.Body?.Invoke(false), timeout);

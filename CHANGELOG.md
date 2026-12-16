@@ -20,6 +20,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Fixed
 
+- An injected `HttpClient`'s `Timeout` now limits each request attempt, and a short one makes a one-term
+  `PerformSearchAsync` start asynchronously instead of being cut short.
 - A response field of the wrong type decodes as missing instead of failing the whole response.
 - Gzip responses made of several members decode as one body.
 - A `BaseUrl` with `.` or `..` segments, a backslash, or whitespace throws `ConfigurationException`.

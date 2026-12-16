@@ -247,6 +247,15 @@ public sealed class WebhooksTests
     }
 
     [Fact]
+    public void VerifyAcceptsAnUppercaseHexSignature()
+    {
+        var headers = Signed();
+        headers[SignatureHeader] = headers[SignatureHeader].ToUpperInvariant();
+
+        AssertSample(Webhooks.Verify(Body, headers, Key));
+    }
+
+    [Fact]
     public void VerifyRejectsTheWrongKeyWithoutQuotingIt()
     {
         var other = new string('b', 96);
@@ -410,12 +419,13 @@ public sealed class WebhooksTests
     [Fact]
     public async Task VerifyAsyncStopsReadingJustPastTheCap()
     {
-        using var stream = new AsyncOnlyStream(new byte[100_000], 256);
+        var body = new byte[100_000];
+        using var stream = new AsyncOnlyStream(body, 256);
 
         await Assert.ThrowsAsync<WebhookBodyTooLargeException>(() =>
             Webhooks.VerifyAsync(
                 stream,
-                new Dictionary<string, string>(),
+                Signed(body),
                 Key,
                 1024,
                 TestContext.Current.CancellationToken
@@ -424,6 +434,77 @@ public sealed class WebhooksTests
 
         Assert.InRange(stream.Bytes, 1025, 1024 + 256);
         Assert.True(stream.Reads <= 6);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("timestamp")]
+    [InlineData("signature")]
+    [InlineData("tolerance")]
+    public async Task VerifyAsyncChecksTheHeaderWindowBeforeReadingTheBody(string failure)
+    {
+        var body = new byte[100_000];
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (failure != "missing")
+        {
+            headers = Signed(body, ageSeconds: failure == "tolerance" ? 400 : 0);
+        }
+
+        if (failure == "timestamp")
+        {
+            headers[TimestampHeader] = "not-a-timestamp";
+        }
+        else if (failure == "signature")
+        {
+            headers[SignatureHeader] = "not-a-signature";
+        }
+
+        using var stream = new AsyncOnlyStream(body, 256);
+
+        var error = await Assert.ThrowsAsync<WebhookVerificationException>(() =>
+            Webhooks.VerifyAsync(stream, headers, Key, 1024, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(
+            failure switch
+            {
+                "missing" => WebhookVerificationReason.MissingHeader,
+                "timestamp" => WebhookVerificationReason.InvalidTimestamp,
+                "signature" => WebhookVerificationReason.InvalidSignatureFormat,
+                _ => WebhookVerificationReason.TimestampOutsideTolerance,
+            },
+            error.Reason
+        );
+        Assert.Equal(0, stream.Bytes);
+        Assert.Equal(0, stream.Reads);
+    }
+
+    [Fact]
+    public void VerifyChecksTimestampFormatThenSignatureFormatThenTolerance()
+    {
+        var stale = Signed(ageSeconds: 400);
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [TimestampHeader] = stale[TimestampHeader],
+            [SignatureHeader] = new string('0', 96),
+        };
+
+        Assert.Equal(
+            WebhookVerificationReason.TimestampOutsideTolerance,
+            Reject(() => Webhooks.Verify(Body, headers, Key)).Reason
+        );
+
+        headers[SignatureHeader] = "not-a-signature";
+        Assert.Equal(
+            WebhookVerificationReason.InvalidSignatureFormat,
+            Reject(() => Webhooks.Verify(Body, headers, Key)).Reason
+        );
+
+        headers[TimestampHeader] = "not-a-timestamp";
+        Assert.Equal(
+            WebhookVerificationReason.InvalidTimestamp,
+            Reject(() => Webhooks.Verify(Body, headers, Key)).Reason
+        );
     }
 
     [Fact]

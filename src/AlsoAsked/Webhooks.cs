@@ -17,7 +17,10 @@ namespace AlsoAsked;
 /// Verify inside the request handler, then queue the event or its search ID, never the raw request: the signature
 /// is checked against a 300-second tolerance. Answer a <see cref="WebhookVerificationException"/> with 401, a
 /// <see cref="WebhookMalformedBodyException"/> with a 2xx and a log line, and a
-/// <see cref="WebhookBodyTooLargeException"/> with 413. One signing key signs live and sandbox events, so compare
+/// <see cref="WebhookBodyTooLargeException"/> with 413. The checks run in a fixed order: both headers present, the
+/// timestamp format, the signature format, the timestamp tolerance, the signature, then JSON decoding. The stream
+/// overloads perform the first four checks before reading the body, so a body over the cap with missing or invalid
+/// headers is a verification error and is not read. One signing key signs live and sandbox events, so compare
 /// <see cref="WebhookEvent.Environment"/> with the environment your app is set up for.
 /// </remarks>
 public static class Webhooks
@@ -149,6 +152,12 @@ public static class Webhooks
     /// ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this method reads anything: raise it for
     /// the endpoint first, with <c>[RequestSizeLimit]</c>, <c>DisableRequestSizeLimit</c> or
     /// <c>IHttpMaxRequestBodySizeFeature</c>.
+    /// </para>
+    /// <para>
+    /// The headers are checked first: both headers present, the timestamp format, the signature format and the
+    /// timestamp tolerance, before any of the body is read. Only a request that passes those checks reads the body
+    /// under <paramref name="maxBodyBytes"/>; a body over the cap with missing or invalid headers is a
+    /// <see cref="WebhookVerificationException"/>, not a <see cref="WebhookBodyTooLargeException"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -289,7 +298,7 @@ public static class Webhooks
     /// This overload takes headers with one string value each, so a <see cref="Dictionary{TKey, TValue}"/> of
     /// <see cref="string"/> passes directly. It behaves exactly as
     /// <see cref="VerifyAsync{TValues}(Stream, IEnumerable{KeyValuePair{string, TValues}}, string, long, CancellationToken)"/>
-    /// given the same headers with one value each.
+    /// given the same headers with one value each. The headers are checked before the body is read.
     /// </remarks>
     [SuppressMessage(
         "ApiDesign",
@@ -415,6 +424,15 @@ public static class Webhooks
     )
     {
         Signing.ValidateSigningKey(signingKey);
+        var checkedHeaders = CheckHeaders(header, now);
+        return VerifyBody(rawBody, signingKey, checkedHeaders);
+    }
+
+    private static (string Timestamp, string Signature) CheckHeaders(
+        Func<string, string?> header,
+        Func<double> now
+    )
+    {
         var timestamp = header(Signing.TimestampHeader);
         var signature = header(Signing.SignatureHeader);
         if (string.IsNullOrEmpty(timestamp) || string.IsNullOrEmpty(signature))
@@ -441,16 +459,6 @@ public static class Webhooks
             );
         }
 
-        if (!Signing.Matches(rawBody, signingKey, timestamp!, signature!))
-        {
-            throw Reject(
-                WebhookVerificationReason.SignatureMismatch,
-                IsHex96(signingKey)
-                    ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
-                    : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook signing key (96 hex characters); this looks like an API key."
-            );
-        }
-
         var age = Math.Abs(
             now() - double.Parse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture)
         );
@@ -459,6 +467,32 @@ public static class Webhooks
             throw Reject(
                 WebhookVerificationReason.TimestampOutsideTolerance,
                 "The webhook is authentic but its timestamp is more than 300 seconds old or ahead."
+            );
+        }
+
+        return (timestamp!, signature!);
+    }
+
+    private static WebhookEvent VerifyBody(
+        ReadOnlySpan<byte> rawBody,
+        string signingKey,
+        (string Timestamp, string Signature) checkedHeaders
+    )
+    {
+        if (
+            !Signing.Matches(
+                rawBody,
+                signingKey,
+                checkedHeaders.Timestamp,
+                checkedHeaders.Signature
+            )
+        )
+        {
+            throw Reject(
+                WebhookVerificationReason.SignatureMismatch,
+                IsHex96(signingKey)
+                    ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
+                    : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook signing key (96 hex characters); this looks like an API key."
             );
         }
 
@@ -498,6 +532,8 @@ public static class Webhooks
             );
         }
 
+        var checkedHeaders = CheckHeaders(header, now);
+
         // A stream that knows its length gets a buffer of that size, so the doubling growth can't take twice the body.
         var known = body.CanSeek ? body.Length - body.Position : 0;
         using var buffer = new MemoryStream(known > 0 && known <= maxBodyBytes ? (int)known : 0);
@@ -524,11 +560,10 @@ public static class Webhooks
             buffer.Write(chunk, 0, read);
         }
 
-        return VerifyCore(
+        return VerifyBody(
             buffer.GetBuffer().AsSpan(0, (int)buffer.Length),
-            header,
             signingKey,
-            now
+            checkedHeaders
         );
     }
 

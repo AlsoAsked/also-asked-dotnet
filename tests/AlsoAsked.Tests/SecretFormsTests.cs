@@ -81,11 +81,18 @@ public sealed class SecretFormsTests
                     )
                 );
             case "webhook-too-large":
+                var key = new string('a', 96);
+                var body = new byte[16];
+                var signed = WebhookSigner.SignWebhookForTesting(body, key, DateTimeOffset.UtcNow);
                 return await Assert.ThrowsAsync<WebhookBodyTooLargeException>(() =>
                     Webhooks.VerifyAsync(
-                        new MemoryStream(new byte[16]),
-                        new Dictionary<string, string>(),
-                        new string('a', 96),
+                        new MemoryStream(body),
+                        new Dictionary<string, string>
+                        {
+                            ["X-AlsoAsked-Signature"] = signed["x-alsoasked-signature"][0],
+                            ["X-AlsoAsked-Timestamp"] = signed["x-alsoasked-timestamp"][0],
+                        },
+                        key,
                         maxBodyBytes: 8
                     )
                 );

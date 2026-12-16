@@ -27,6 +27,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ### Fixed
 
+- An unsigned or out-of-tolerance webhook body over the size cap now fails as a verification error and is not read.
 - An injected `HttpClient`'s `Timeout` now limits each request attempt, and a short one makes a one-term
   `PerformSearchAsync` start asynchronously instead of being cut short.
 - A response field of the wrong type decodes as missing instead of failing the whole response.

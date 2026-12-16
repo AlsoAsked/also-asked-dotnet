@@ -210,14 +210,15 @@ public sealed class DocCommentTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "AlsoAsked.xml");
         Assert.True(File.Exists(path), "The library's XML documentation isn't next to the tests.");
+        var document = XDocument.Load(path);
         var name = new Regex(
             "^[MP]:" + Regex.Escape(owner + "." + symbol) + @"(\(|``|$)",
             RegexOptions.CultureInvariant
         );
-        return XDocument
-            .Load(path)
+        return document
             .Descendants("member")
             .Where(member => name.IsMatch((string?)member.Attribute("name") ?? ""))
+            .Select(member => Resolve(member, document, 0))
             .ToList();
     }
 
@@ -271,8 +272,8 @@ public sealed class DocCommentTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "AlsoAsked.xml");
         Assert.True(File.Exists(path), "The library's XML documentation isn't next to the tests.");
-        var members = XDocument
-            .Load(path)
+        var document = XDocument.Load(path);
+        var members = document
             .Descendants("member")
             .Where(member =>
                 ((string?)member.Attribute("name") ?? "").StartsWith(
@@ -282,11 +283,91 @@ public sealed class DocCommentTests
             )
             .ToList();
         return members.Count == 1
-            ? members[0]
+            ? Resolve(members[0], document, 0)
             : throw new InvalidOperationException(
                 $"{memberPrefix} matches {members.Count} documented members."
             );
     }
+
+    // The compiler leaves <inheritdoc> in the XML file, so resolve it the way a documentation viewer does.
+    private static XElement Resolve(XElement element, XDocument document, int depth)
+    {
+        var result = new XElement(element.Name, element.Attributes());
+        foreach (var node in element.Nodes())
+        {
+            if (node is XElement child && child.Name.LocalName == "inheritdoc")
+            {
+                if (depth >= 10)
+                {
+                    continue;
+                }
+
+                var cref = (string?)child.Attribute("cref");
+                var target = document
+                    .Descendants("member")
+                    .FirstOrDefault(member => (string?)member.Attribute("name") == cref);
+                if (target is null)
+                {
+                    continue;
+                }
+
+                var resolved = Resolve(target, document, depth + 1);
+                var path = (string?)child.Attribute("path");
+                if (path is null)
+                {
+                    foreach (var inherited in resolved.Elements())
+                    {
+                        result.Add(new XElement(inherited));
+                    }
+                }
+                else if (
+                    resolved.Elements().FirstOrDefault(item => "/" + item.Name.LocalName == path) is
+                    { } selected
+                )
+                {
+                    foreach (var inherited in selected.Nodes())
+                    {
+                        result.Add(
+                            inherited is XElement inheritedElement
+                                ? new XElement(inheritedElement)
+                                : new XText(((XText)inherited).Value)
+                        );
+                    }
+                }
+
+                continue;
+            }
+
+            if (node is XElement childElement)
+            {
+                var resolvedChild = Resolve(childElement, document, depth + 1);
+                if (depth == 0)
+                {
+                    var existing = result
+                        .Elements()
+                        .FirstOrDefault(item => ElementKey(item) == ElementKey(resolvedChild));
+                    existing?.Remove();
+                }
+
+                result.Add(resolvedChild);
+            }
+            else
+            {
+                result.Add(node);
+            }
+        }
+
+        return result;
+    }
+
+    private static string ElementKey(XElement element) =>
+        element.Name.LocalName switch
+        {
+            "param" or "typeparam" => element.Name.LocalName
+                + ":"
+                + (string?)element.Attribute("name"),
+            _ => element.Name.LocalName,
+        };
 
     // The doc comment's lines without their common indent and without blank lines at either end.
     private static List<string> Lines(string text)

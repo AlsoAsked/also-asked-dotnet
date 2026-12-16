@@ -150,9 +150,7 @@ public sealed class AlsoAskedClient : IDisposable
 
     /// <summary>Gets one page of the search history, newest first.</summary>
     /// <remarks>
-    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
-    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
-    /// per gap; only the cancellation token bounds the whole call.
+    /// <inheritdoc cref="GetAccountAsync" path="/remarks"/>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -225,9 +223,7 @@ public sealed class AlsoAskedClient : IDisposable
 
     /// <summary>Gets a search by its ID, with its results.</summary>
     /// <remarks>
-    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
-    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
-    /// per gap; only the cancellation token bounds the whole call.
+    /// <inheritdoc cref="GetAccountAsync" path="/remarks"/>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -273,9 +269,7 @@ public sealed class AlsoAskedClient : IDisposable
 
     /// <summary>Deletes a search from the search history.</summary>
     /// <remarks>
-    /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
-    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
-    /// per gap; only the cancellation token bounds the whole call.
+    /// <inheritdoc cref="GetAccountAsync" path="/remarks"/>
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -503,9 +497,8 @@ public sealed class AlsoAskedClient : IDisposable
     /// to pace a large walk, use <see cref="ListSearchesAsync"/>, whose page carries the rate limit.
     /// </summary>
     /// <remarks>
-    /// Under the defaults, each page request can block for up to 152 seconds (about 2.5 minutes) before its last
-    /// response headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit
-    /// bounds, per gap; only the cancellation token bounds the whole iteration.
+    /// <inheritdoc cref="GetAccountAsync" path="/remarks"/>
+    /// <para>The same bound applies to each page request of the iteration.</para>
     /// </remarks>
     /// <example>
     /// <code language="csharp">

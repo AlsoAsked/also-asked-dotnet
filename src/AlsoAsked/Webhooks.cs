@@ -116,85 +116,13 @@ public static class Webhooks
         return VerifyCore(rawBody, HeaderLookup(headers), signingKey, DefaultNow);
     }
 
-    /// <summary>Verifies a webhook request's raw body and headers, then parses the event.</summary>
+    /// <inheritdoc cref="Verify{TValues}(ReadOnlySpan{byte}, IEnumerable{KeyValuePair{string, TValues}}, string)"/>
     /// <remarks>
     /// This overload takes headers with one string value each, so a <see cref="Dictionary{TKey, TValue}"/> of
     /// <see cref="string"/> passes directly. It behaves exactly as
     /// <see cref="Verify{TValues}(ReadOnlySpan{byte}, IEnumerable{KeyValuePair{string, TValues}}, string)"/> given the
     /// same headers with one value each.
     /// </remarks>
-    /// <example>
-    /// <code language="csharp">
-    /// using AlsoAsked;
-    /// using AlsoAsked.Testing;
-    ///
-    /// var signingKey = Environment.GetEnvironmentVariable("ALSOASKED_WEBHOOK_SIGNING_KEY") ?? "";
-    ///
-    /// // Returns the HTTP status to answer a delivery with.
-    /// int Handle(
-    ///     ReadOnlyMemory&lt;byte&gt; rawBody,
-    ///     IReadOnlyDictionary&lt;string, IReadOnlyList&lt;string&gt;&gt; headers,
-    ///     string appEnvironment
-    /// )
-    /// {
-    ///     try
-    ///     {
-    ///         var webhookEvent = Webhooks.Verify(rawBody.Span, headers, signingKey);
-    ///         if (webhookEvent.Environment != appEnvironment)
-    ///         {
-    ///             Console.WriteLine(
-    ///                 $"Ignored an event from {webhookEvent.Environment ?? "an unknown environment"}"
-    ///             );
-    ///             return 200;
-    ///         }
-    ///         Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search.Id}");
-    ///         return 200;
-    ///     }
-    ///     catch (WebhookVerificationException e)
-    ///     {
-    ///         Console.WriteLine($"Rejected: {e.Reason}");
-    ///         return 401;
-    ///     }
-    ///     catch (WebhookMalformedBodyException)
-    ///     {
-    ///         Console.WriteLine("Malformed body; log it and answer 2xx so it is not redelivered");
-    ///         return 200;
-    ///     }
-    /// }
-    ///
-    /// var body = WebhookSigner.SampleBody;
-    /// var signed = WebhookSigner.SignWebhookForTesting(body.Span, signingKey, DateTimeOffset.UtcNow);
-    ///
-    /// // A delivery without the signature headers is rejected.
-    /// Handle(
-    ///     body,
-    ///     new Dictionary&lt;string, IReadOnlyList&lt;string&gt;&gt;(StringComparer.OrdinalIgnoreCase)
-    ///     {
-    ///         ["content-type"] = ["application/json"],
-    ///     },
-    ///     ApiEnvironment.Live
-    /// );
-    ///
-    /// // A signed delivery from another environment is acknowledged and ignored.
-    /// Handle(body, signed, ApiEnvironment.Sandbox);
-    ///
-    /// // A signed delivery from this app's environment is accepted.
-    /// Handle(body, signed, ApiEnvironment.Live);
-    /// </code>
-    /// </example>
-    /// <param name="rawBody">The body exactly as received, never parsed and re-serialised.</param>
-    /// <param name="headers">
-    /// The request headers, one value each; names are matched case-insensitively.
-    /// </param>
-    /// <param name="signingKey">
-    /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
-    /// </param>
-    /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">
-    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
-    /// </exception>
-    /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
-    /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
     public static WebhookEvent Verify(
         ReadOnlySpan<byte> rawBody,
         IEnumerable<KeyValuePair<string, string>> headers,
@@ -355,130 +283,14 @@ public static class Webhooks
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Reads a webhook request's body from a stream, under a cap, then verifies it with its headers and parses the
-    /// event. The body is never read synchronously.
-    /// </summary>
+    /// <inheritdoc
+    ///     cref="VerifyAsync{TValues}(Stream, IEnumerable{KeyValuePair{string, TValues}}, string, long, CancellationToken)"/>
     /// <remarks>
-    /// <para>
     /// This overload takes headers with one string value each, so a <see cref="Dictionary{TKey, TValue}"/> of
     /// <see cref="string"/> passes directly. It behaves exactly as
     /// <see cref="VerifyAsync{TValues}(Stream, IEnumerable{KeyValuePair{string, TValues}}, string, long, CancellationToken)"/>
     /// given the same headers with one value each.
-    /// </para>
-    /// <para>
-    /// Deliveries reach 250 MB (about 1,000 terms at depth 3). A cap below your largest body fails valid events with
-    /// <see cref="WebhookBodyTooLargeException"/>, which your handler answers with a 413, and AlsoAsked then retries the
-    /// delivery for about 45 minutes, so leave <c>maxBodyBytes</c> at its default of 1 GiB unless you have a reason. In
-    /// ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this method reads anything: raise it for
-    /// the endpoint first, with <c>[RequestSizeLimit]</c>, <c>DisableRequestSizeLimit</c> or
-    /// <c>IHttpMaxRequestBodySizeFeature</c>.
-    /// </para>
     /// </remarks>
-    /// <example>
-    /// <code language="csharp">
-    /// using System.Collections.Concurrent;
-    /// using System.Threading.Channels;
-    /// using AlsoAsked;
-    /// using Microsoft.AspNetCore.Mvc;
-    ///
-    /// var builder = WebApplication.CreateBuilder(args);
-    /// builder.Services.AddSingleton(_ =&gt; AlsoAskedClient.FromEnvironmentVariables());
-    /// builder.Services.AddSingleton(Channel.CreateUnbounded&lt;string&gt;());
-    /// builder.Services.AddSingleton&lt;SearchesThisAppMade&gt;();
-    /// var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
-    ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
-    /// var app = builder.Build();
-    ///
-    /// // Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
-    /// app.MapPost(
-    ///     "/webhooks/alsoasked",
-    ///     [RequestSizeLimit(1_073_741_824)]
-    ///     async (
-    ///         HttpContext context,
-    ///         AlsoAskedClient client,
-    ///         Channel&lt;string&gt; searchIds,
-    ///         SearchesThisAppMade searches,
-    ///         ILogger&lt;Program&gt; logger
-    ///     ) =&gt;
-    ///     {
-    ///         try
-    ///         {
-    ///             var webhookEvent = await Webhooks.VerifyAsync(
-    ///                 context.Request.Body,
-    ///                 context.Request.Headers,
-    ///                 signingKey,
-    ///                 cancellationToken: context.RequestAborted
-    ///             );
-    ///
-    ///             // One key signs live and sandbox events: ignore the other environment's. A v1 body has
-    ///             // no environment; accept it only for a search this app made.
-    ///             var ours = webhookEvent.Environment is null
-    ///                 ? searches.Contains(webhookEvent.Search.Id)
-    ///                 : webhookEvent.Environment == client.Environment;
-    ///             if (!ours)
-    ///                 return Results.NoContent();
-    ///
-    ///             // Queue the search ID, never the raw request, and answer within 30 seconds.
-    ///             await searchIds.Writer.WriteAsync(webhookEvent.Search.Id, context.RequestAborted);
-    ///             logger.LogInformation("Queued search {SearchId}", webhookEvent.Search.Id);
-    ///             return Results.NoContent();
-    ///         }
-    ///         catch (WebhookVerificationException e)
-    ///         {
-    ///             logger.LogWarning("Webhook not verified: {Reason}", e.Reason);
-    ///             return Results.Unauthorized();
-    ///         }
-    ///         catch (WebhookMalformedBodyException e)
-    ///         {
-    ///             // A retry rebuilds the same body, so answer 2xx.
-    ///             logger.LogError(e, "Webhook body unusable");
-    ///             return Results.NoContent();
-    ///         }
-    ///         catch (WebhookBodyTooLargeException e)
-    ///         {
-    ///             logger.LogError(e, "Webhook body over {MaxBodyBytes} bytes", e.MaxBodyBytes);
-    ///             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-    ///         }
-    ///     }
-    /// );
-    ///
-    /// app.Run();
-    ///
-    /// // Stands in for the app's own record of the searches it started.
-    /// internal sealed class SearchesThisAppMade
-    /// {
-    ///     private readonly ConcurrentDictionary&lt;string, bool&gt; _ids = new(StringComparer.Ordinal);
-    ///
-    ///     public void Add(string searchId) =&gt; _ids[searchId] = true;
-    ///
-    ///     public bool Contains(string searchId) =&gt; _ids.ContainsKey(searchId);
-    /// }
-    /// </code>
-    /// </example>
-    /// <param name="body">The request body. It is read to the end, not closed.</param>
-    /// <param name="headers">
-    /// The request headers, one value each; names are matched case-insensitively.
-    /// </param>
-    /// <param name="signingKey">
-    /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
-    /// </param>
-    /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default, so leave it
-    /// unless you have a reason: a cap below your largest body makes valid events fail with
-    /// <see cref="WebhookBodyTooLargeException"/> and a 413, and AlsoAsked then retries them for about 45 minutes. The
-    /// body is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
-    /// <see cref="InvalidArgumentException"/>.
-    /// </param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The event.</returns>
-    /// <exception cref="ConfigurationException">
-    /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
-    /// </exception>
-    /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
-    /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
-    /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
-    /// <exception cref="InvalidArgumentException"><paramref name="maxBodyBytes"/> is negative or above 2,147,483,591.</exception>
     [SuppressMessage(
         "ApiDesign",
         "RS0026:Do not add multiple public overloads with optional parameters",

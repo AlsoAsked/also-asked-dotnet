@@ -17,8 +17,9 @@ tampered, a stale, an empty and an other-environment body to it. Useful flags:
 
 - `python3 tools/run_examples.py quickstart safe_resend` runs only those examples.
 - `--write` records the current output as the expected files.
-- `mise run examples-overlimit` delivers a body above Kestrel's default 30,000,000 byte limit to the handler. It
-  runs weekly in CI, not on every push.
+- `mise run examples-overlimit` delivers a body above Kestrel's default 30,000,000 byte limit to the handler. CI runs
+  it on pushes to `main` that touch the examples, the SDK, the tools, the snapshot or the build files, and by hand;
+  release verify runs it too.
 
 ## Index
 

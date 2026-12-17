@@ -6,6 +6,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
 ### Added
 
 - `AlsoAskedClientOptions.Logger` accepts a `Microsoft.Extensions.Logging.ILogger`; diagnostics are at debug level, one
@@ -70,7 +72,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
   extra `POST`.
 - A call that ends before sending anything says "No request was sent" in its message.
 - `SearchInputs.Terms` is read-only.
-- Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
+- Ray IDs from Cloudflare error bodies are also recorded on `3xx` and decode-failure responses, and empty or
+  comma-joined values are ignored.
 
 ## [1.0.0] - 2026-12-13
 

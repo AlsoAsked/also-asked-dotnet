@@ -25,7 +25,7 @@ internal static class ClientFactory
     }
 
     /// <summary>Builds a client for the scenario's <c>client</c> spec.</summary>
-    internal static AlsoAskedClient Build(
+    internal static (AlsoAskedClient Client, ThrowingLogger? Logger) Build(
         JsonNode scenario,
         IReadOnlyDictionary<string, string> placeholders,
         Seams seams,
@@ -36,12 +36,18 @@ internal static class ClientFactory
         var key = Corpus.ApiKeyOf(scenario);
         var options = new AlsoAskedClientOptions { HttpClient = httpClient };
         var logger = spec.At("seams").At("logger").Str();
+        ThrowingLogger? throwingLogger = null;
         if (logger is not null)
         {
-            options.Logger =
-                logger == "throwing"
-                    ? new ThrowingLogger()
-                    : throw new InvalidOperationException($"unknown logger seam {logger}");
+            if (logger == "throwing")
+            {
+                throwingLogger = new ThrowingLogger();
+                options.Logger = throwingLogger;
+            }
+            else
+            {
+                throw new InvalidOperationException($"unknown logger seam {logger}");
+            }
         }
 
         var given = spec.At("options");
@@ -98,10 +104,10 @@ internal static class ClientFactory
                         : ReplacePlaceholders(baseUrl, placeholders),
                     _ => null,
                 };
-            return AlsoAskedClient.FromEnvironmentVariables(options, seams, Read);
+            return (AlsoAskedClient.FromEnvironmentVariables(options, seams, Read), throwingLogger);
         }
 
-        return new AlsoAskedClient(key, options, seams);
+        return (new AlsoAskedClient(key, options, seams), throwingLogger);
     }
 
     /// <summary>Builds the injected HTTP client a scenario's <c>httpClient</c> option names, or null for the SDK's own.</summary>

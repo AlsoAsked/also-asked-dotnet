@@ -57,7 +57,7 @@ public sealed class Search
     /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
-    /// if (search.IsDeleted)
+    /// if (search.Deleted)
     /// {
     ///     Console.WriteLine("The search was deleted");
     /// }
@@ -83,31 +83,6 @@ public sealed class Search
             _ => QueriesPresent,
         };
 
-    /// <summary>Gets whether the search was deleted.</summary>
-    /// <example>
-    /// <code language="csharp">
-    /// using AlsoAsked;
-    ///
-    /// var client = AlsoAskedClient.FromEnvironmentVariables();
-    /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
-    ///
-    /// if (search.IsDeleted)
-    /// {
-    ///     Console.WriteLine("The search was deleted");
-    /// }
-    /// if (!search.IsComplete)
-    /// {
-    ///     Console.WriteLine($"Still {search.Status}; wait for it with WaitForSearchAsync");
-    /// }
-    /// foreach (var result in search.ResultsDepthFirst())
-    /// {
-    ///     // result.ResultsDepthFirst() yields only that question's descendants.
-    ///     Console.WriteLine(result.Question);
-    /// }
-    /// </code>
-    /// </example>
-    public bool IsDeleted => Deleted;
-
     /// <summary>Returns every result of every query, depth first in pre-order, so one loop prints every question.</summary>
     /// <example>
     /// <code language="csharp">
@@ -116,7 +91,7 @@ public sealed class Search
     /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
-    /// if (search.IsDeleted)
+    /// if (search.Deleted)
     /// {
     ///     Console.WriteLine("The search was deleted");
     /// }

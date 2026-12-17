@@ -213,7 +213,6 @@ internal static class Normaliser
 
         node["queries"] = queries;
         node["isComplete"] = value.IsComplete;
-        node["isDeleted"] = value.IsDeleted;
         node["resultsDepthFirst"] = Positions(value.ResultsDepthFirst());
         return node;
     }
@@ -234,7 +233,6 @@ internal static class Normaliser
             value.CachedAt
         );
         node["terms"] = Array(value.Terms);
-        node["isDeleted"] = value.IsDeleted;
         return node;
     }
 

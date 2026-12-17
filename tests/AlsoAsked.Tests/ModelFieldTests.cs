@@ -7,7 +7,6 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using AlsoAsked.Internal.Decoding;
 using AlsoAsked.Internal.Http;
 using AlsoAsked.Internal.WebhookEvents;
@@ -16,22 +15,22 @@ using Xunit;
 
 namespace AlsoAsked.Tests;
 
-/// <summary>Each model, its wire DTO and the contract's field list name the same fields, so a new field can't skip the mapper.</summary>
+/// <summary>Each model and the contract's field list name the same fields, so a new field can't skip decoding.</summary>
 public sealed class ModelFieldTests
 {
-    private static readonly (string Model, Type Public, Type? Dto)[] Models =
+    private static readonly (string Model, Type Public)[] Models =
     [
-        ("Search", typeof(Search), typeof(SearchDto)),
-        ("SearchSummary", typeof(SearchSummary), typeof(SearchSummaryDto)),
-        ("SearchPage", typeof(SearchPage), typeof(SearchPageDto)),
-        ("Query", typeof(Query), typeof(QueryDto)),
-        ("Result", typeof(Result), typeof(ResultDto)),
-        ("Account", typeof(Account), typeof(AccountDto)),
-        ("FieldError", typeof(FieldError), null),
-        ("WebhookEvent", typeof(WebhookEvent), null),
-        ("Coordinates", typeof(Coordinates), null),
-        ("RateLimit", typeof(RateLimit), null),
-        ("ResponseMeta", typeof(ResponseMeta), null),
+        ("Search", typeof(Search)),
+        ("SearchSummary", typeof(SearchSummary)),
+        ("SearchPage", typeof(SearchPage)),
+        ("Query", typeof(Query)),
+        ("Result", typeof(Result)),
+        ("Account", typeof(Account)),
+        ("FieldError", typeof(FieldError)),
+        ("WebhookEvent", typeof(WebhookEvent)),
+        ("Coordinates", typeof(Coordinates)),
+        ("RateLimit", typeof(RateLimit)),
+        ("ResponseMeta", typeof(ResponseMeta)),
     ];
 
     [Fact]
@@ -63,10 +62,10 @@ public sealed class ModelFieldTests
 
     [Theory]
     [MemberData(nameof(ModelNames))]
-    public void TheModelAndItsDtoHaveExactlyTheFieldsOfTheContract(string name)
+    public void TheModelHasExactlyTheFieldsOfTheContract(string name)
     {
         Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
-        var (_, publicType, dtoType) = Models.Single(model => model.Model == name);
+        var (_, publicType) = Models.Single(model => model.Model == name);
         var manifest = JsonNode.Parse(
             File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "spec", "models.json"))
         )!["models"]!.AsObject();
@@ -76,14 +75,9 @@ public sealed class ModelFieldTests
         );
         var fields = manifest[name]!["fields"]!.AsArray();
         var concepts = new List<string>();
-        var wires = new List<string>();
         foreach (var field in fields)
         {
             concepts.Add(Pascal((string)field!["concept"]!));
-            var wire = field["wire"]!;
-            wires.AddRange(
-                wire is JsonArray many ? many.Select(item => (string)item!) : [(string)wire!]
-            );
         }
 
         // Meta is the response's metadata, not a wire field; the properties without a setter are helpers.
@@ -104,16 +98,6 @@ public sealed class ModelFieldTests
             concepts.Order(StringComparer.Ordinal),
             properties.Order(StringComparer.Ordinal)
         );
-        if (dtoType is not null)
-        {
-            var dtoWires = dtoType
-                .GetProperties()
-                .Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>()!.Name);
-            Assert.Equal(
-                wires.Order(StringComparer.Ordinal),
-                dtoWires.Order(StringComparer.Ordinal)
-            );
-        }
     }
 
     private static string Pascal(string concept) =>
@@ -132,19 +116,19 @@ public sealed class ModelFieldTests
         )!["models"]!.AsObject();
         var defaults = new Dictionary<string, object>
         {
-            ["Search"] = Mapper.DecodeSearch(Utf8("""{"id":"id"}"""), null),
-            ["SearchSummary"] = Mapper
+            ["Search"] = WireReader.DecodeSearch(Utf8("""{"id":"id"}"""), null),
+            ["SearchSummary"] = WireReader
                 .DecodePage(Utf8("""{"results":[{"id":"id"}]}"""), meta)
                 .Results[0],
-            ["SearchPage"] = Mapper.DecodePage(Utf8("{}"), meta),
-            ["Query"] = Mapper.DecodeSearch(Utf8("""{"id":"id","queries":[{}]}"""), null).Queries[
-                0
-            ],
-            ["Result"] = Mapper
+            ["SearchPage"] = WireReader.DecodePage(Utf8("{}"), meta),
+            ["Query"] = WireReader
+                .DecodeSearch(Utf8("""{"id":"id","queries":[{}]}"""), null)
+                .Queries[0],
+            ["Result"] = WireReader
                 .DecodeSearch(Utf8("""{"id":"id","queries":[{"results":[{}]}]}"""), null)
                 .Queries[0]
                 .Results[0],
-            ["Account"] = Mapper.DecodeAccount(Utf8("""{"id":"id"}"""), meta),
+            ["Account"] = WireReader.DecodeAccount(Utf8("""{"id":"id"}"""), meta),
             ["FieldError"] = TypedBody.Parse(Utf8("""{"errors":[{}]}""")).Errors[0],
             ["WebhookEvent"] = WebhookDecode.Decode(Utf8("""{"id":"id","event_id":"event-1"}""")),
             ["Coordinates"] = new Coordinates(0, 0),
@@ -195,10 +179,6 @@ public sealed class ModelFieldTests
                 {
                     Assert.Equal(new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero), actual);
                 }
-                else if (json == "\"derived\"")
-                {
-                    Assert.Equal("v1", actual);
-                }
                 else if (missing is JsonArray)
                 {
                     Assert.Empty(((IEnumerable)actual!).Cast<object>());
@@ -236,11 +216,13 @@ public sealed class ModelFieldTests
     [MemberData(nameof(RequiredIdFailures))]
     public void DecodersRejectMissingNullAndNonStringRequiredIds(string body)
     {
-        Assert.Throws<DecodeException>(() => Mapper.DecodeSearch(Utf8(body), null));
+        Assert.Throws<DecodeException>(() => WireReader.DecodeSearch(Utf8(body), null));
         Assert.Throws<DecodeException>(() =>
-            Mapper.DecodePage(Utf8("{\"results\":[" + body + "]}"), new ResponseMeta())
+            WireReader.DecodePage(Utf8("{\"results\":[" + body + "]}"), new ResponseMeta())
         );
-        Assert.Throws<DecodeException>(() => Mapper.DecodeAccount(Utf8(body), new ResponseMeta()));
+        Assert.Throws<DecodeException>(() =>
+            WireReader.DecodeAccount(Utf8(body), new ResponseMeta())
+        );
         Assert.Throws<WebhookMalformedBodyException>(() => WebhookDecode.Decode(Utf8(body)));
     }
 

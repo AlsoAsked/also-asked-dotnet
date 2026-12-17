@@ -54,11 +54,11 @@ public sealed class PropertyTests
             var body = "{\"id\":" + id + "," + fields + "}";
             if (id != "\"" + SearchId + "\"")
             {
-                Assert.Throws<DecodeException>(() => Mapper.DecodeSearch(Utf8(body), null));
+                Assert.Throws<DecodeException>(() => WireReader.DecodeSearch(Utf8(body), null));
                 continue;
             }
 
-            var search = Mapper.DecodeSearch(Utf8(body), null);
+            var search = WireReader.DecodeSearch(Utf8(body), null);
             Assert.Equal(SearchId, search.Id);
             Assert.NotNull(search.Queries);
             Assert.Equal(TimeSpan.Zero, search.CreatedAt.Offset);

@@ -42,7 +42,7 @@ public sealed class Result
     /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
-    /// if (search.IsDeleted)
+    /// if (search.Deleted)
     /// {
     ///     Console.WriteLine("The search was deleted");
     /// }

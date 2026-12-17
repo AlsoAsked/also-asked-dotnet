@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
 using Xunit;
@@ -15,6 +16,7 @@ public sealed class SeamsTests
 
         Assert.InRange(draw, 0.0, 1.0);
         Assert.True(draw < 1.0);
+        Assert.True(Guid.TryParse(seams.NewKey(), out _));
         await seams.Sleep(0.001, TestContext.Current.CancellationToken);
     }
 }

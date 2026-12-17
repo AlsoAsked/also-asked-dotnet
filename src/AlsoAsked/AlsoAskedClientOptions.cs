@@ -28,9 +28,11 @@ public sealed class AlsoAskedClientOptions
     public Uri? BaseUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets the limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>. When
-    /// unset, a synchronous <see cref="AlsoAskedClient.PerformSearchAsync"/> POST gets 130 seconds and every other
-    /// request 30 seconds; when set, it applies to every request. Each operation can override it for one call.
+    /// Gets or sets the limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>. When unset, a synchronous <see cref="AlsoAskedClient.PerformSearchAsync"/> POST gets 130
+    /// seconds and every other request 30 seconds; when set, it applies to every request. Each operation can override
+    /// it for one call. Each attempt's timeout is capped by the call's remaining wait timeout and cancellation token,
+    /// and a body read also fails after 30 seconds without a byte.
     /// </summary>
     public TimeSpan? RequestTimeout { get; set; }
 

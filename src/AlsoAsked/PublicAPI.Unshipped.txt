@@ -1,4 +1,6 @@
 #nullable enable
+*REMOVED*AlsoAsked.Search.IsDeleted.get -> bool
+*REMOVED*AlsoAsked.SearchSummary.IsDeleted.get -> bool
 *REMOVED*AlsoAsked.AlsoAskedClient.DeleteSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.ResponseMeta!>!
 *REMOVED*AlsoAsked.AlsoAskedClient.Dispose() -> void
 *REMOVED*AlsoAsked.AlsoAskedClient.GetAccountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Account!>!

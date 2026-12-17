@@ -1,10 +1,10 @@
-// snippet:start get_search op.getSearch helper.Search.isComplete helper.Search.isDeleted helper.Search.resultsDepthFirst helper.Result.resultsDepthFirst
+// snippet:start get_search op.getSearch helper.Search.isComplete helper.Search.resultsDepthFirst helper.Result.resultsDepthFirst
 using AlsoAsked;
 
 var client = AlsoAskedClient.FromEnvironmentVariables();
 var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
 
-if (search.IsDeleted)
+if (search.Deleted)
 {
     Console.WriteLine("The search was deleted");
 }

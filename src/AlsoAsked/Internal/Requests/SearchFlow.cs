@@ -112,13 +112,13 @@ internal static class SearchFlow
     }
 
     internal static Account ReadAccount(RequestErrors errors, Outcome outcome) =>
-        DecodeOrUnexpected(errors, outcome, body => Mapper.DecodeAccount(body, outcome.Meta));
+        DecodeOrUnexpected(errors, outcome, body => WireReader.DecodeAccount(body, outcome.Meta));
 
     internal static SearchPage ReadPage(RequestErrors errors, Outcome outcome) =>
-        DecodeOrUnexpected(errors, outcome, body => Mapper.DecodePage(body, outcome.Meta));
+        DecodeOrUnexpected(errors, outcome, body => WireReader.DecodePage(body, outcome.Meta));
 
     internal static Search ReadSearch(RequestErrors errors, Outcome outcome) =>
-        DecodeOrUnexpected(errors, outcome, body => Mapper.DecodeSearch(body, outcome.Meta));
+        DecodeOrUnexpected(errors, outcome, body => WireReader.DecodeSearch(body, outcome.Meta));
 
     /// <summary>Reads the response of POST /search and updates the search state.</summary>
     internal static (Search Search, bool Finished) StartedSearch(
@@ -131,10 +131,10 @@ internal static class SearchFlow
         var search = DecodeOrUnexpected(
             errors,
             outcome,
-            body => Mapper.DecodeSearch(body, outcome.Meta),
+            body => WireReader.DecodeSearch(body, outcome.Meta),
             state.Ambiguous ? state.IdempotencyKey : null
         );
-        if (search.IsDeleted)
+        if (search.Deleted)
         {
             if (!wait)
             {
@@ -159,7 +159,7 @@ internal static class SearchFlow
     {
         var search = ReadSearch(errors, outcome);
         state.Polled(search, outcome.Meta);
-        if (search.IsDeleted)
+        if (search.Deleted)
         {
             throw errors.DeletedError(
                 search.Id,

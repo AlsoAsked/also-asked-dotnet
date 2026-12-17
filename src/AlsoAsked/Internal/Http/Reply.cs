@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -36,29 +35,6 @@ internal sealed class TypedBody
 
     /// <summary>Gets the body's <c>errors</c> list.</summary>
     internal IReadOnlyList<FieldError> Errors { get; init; } = [];
-
-    /// <summary>Returns the body with its text passed through <paramref name="scrub"/>; the status string stays as it is.</summary>
-    /// <param name="scrub">Removes the client's API key from text.</param>
-    /// <returns>The scrubbed body.</returns>
-    internal TypedBody Scrubbed(Func<string, string> scrub) =>
-        new()
-        {
-            Type = Type,
-            IsObject = IsObject,
-            StatusIsNumber = StatusIsNumber,
-            Message = Message is null ? null : scrub(Message),
-            ErrorCode = ErrorCode is null ? null : scrub(ErrorCode),
-            RayId = RayId is null ? null : scrub(RayId),
-            Deleted = Deleted,
-            Errors =
-            [
-                .. Errors.Select(error => new FieldError
-                {
-                    Field = error.Field is null ? null : scrub(error.Field),
-                    Message = scrub(error.Message),
-                }),
-            ],
-        };
 
     /// <summary>Parses a body leniently, as any JSON value.</summary>
     internal static TypedBody Parse(byte[] body)
@@ -178,30 +154,6 @@ internal sealed class Reply
 
     /// <summary>Gets the host the response came from after an injected client followed a redirect, or null.</summary>
     internal string? FollowedTo { get; init; }
-
-    /// <summary>Returns the response with the text of its headers passed through <paramref name="scrub"/>.</summary>
-    /// <param name="scrub">Removes the client's API key from text.</param>
-    /// <returns>The response; its body bytes are shared.</returns>
-    internal Reply Scrubbed(Func<string, string> scrub)
-    {
-        var copy = new Reply(
-            Status,
-            [
-                .. Headers.Select(pair => new KeyValuePair<string, string>(
-                    pair.Key,
-                    scrub(pair.Value)
-                )),
-            ],
-            Body,
-            ArrivedAt
-        )
-        {
-            FollowedFrom = FollowedFrom is null ? null : scrub(FollowedFrom),
-            FollowedTo = FollowedTo is null ? null : scrub(FollowedTo),
-        };
-        copy.typed = Typed.Scrubbed(scrub);
-        return copy;
-    }
 
     /// <summary>Gets the body as an error body, parsed once.</summary>
     internal TypedBody Typed => typed ??= TypedBody.Parse(Body);

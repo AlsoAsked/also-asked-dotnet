@@ -7,7 +7,7 @@ using AlsoAsked.Internal.Requests;
 
 namespace AlsoAsked.Internal.Errors;
 
-/// <summary>The text of every error message the SDK builds (CONTRACT.md: Errors, message templates).</summary>
+/// <summary>The text of every error message the SDK builds (CONTRACT.md: Errors).</summary>
 internal static class Messages
 {
     private const string RedactedKey = "[redacted]";
@@ -23,43 +23,9 @@ internal static class Messages
     internal static string PerformWithKey(string key) =>
         $"PerformSearchAsync(terms, new SearchOptions {{ IdempotencyKey = \"{key}\" }})";
 
-    /// <summary>Replaces every occurrence of the client's own API key in text from outside the SDK.</summary>
-    internal static string Scrub(string text, string apiKey)
-    {
-        if (apiKey.Length == 0 || text.IndexOf(apiKey, StringComparison.Ordinal) < 0)
-        {
-            return text;
-        }
-
-        // Keep an existing redaction marker intact, so scrubbing the same value twice (including for a short key
-        // that appears inside the marker) doesn't rewrite it again.
-        var builder = new StringBuilder(text.Length);
-        var index = 0;
-        while (index < text.Length)
-        {
-            var marker = text.IndexOf(RedactedKey, index, StringComparison.Ordinal);
-            var end = marker < 0 ? text.Length : marker;
-            if (end > index)
-            {
-                builder.Append(
-                    string.Join(
-                        RedactedKey,
-                        text.Substring(index, end - index).Split([apiKey], StringSplitOptions.None)
-                    )
-                );
-            }
-
-            if (marker < 0)
-            {
-                break;
-            }
-
-            builder.Append(RedactedKey);
-            index = marker + RedactedKey.Length;
-        }
-
-        return builder.ToString();
-    }
+    /// <summary>Replaces every occurrence of the client's own API key in an exception display.</summary>
+    internal static string Scrub(string text, string apiKey) =>
+        apiKey.Length == 0 ? text : text.Replace(apiKey, RedactedKey);
 
     /// <summary>
     /// Replaces the client's own API key in the text of an exception and its cause chain. A key shorter than eight
@@ -68,22 +34,12 @@ internal static class Messages
     internal static string ScrubException(string text, string apiKey) =>
         apiKey.Length < MinimumScrubbedKeyLength ? text : Scrub(text, apiKey);
 
-    /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement, without the API key.</summary>
-    internal static string BodyExcerpt(byte[] body, string apiKey)
+    /// <summary>Returns the first characters of a body, decoded as UTF-8 with replacement.</summary>
+    internal static string BodyExcerpt(byte[] body)
     {
-        // The excerpt is the first 500 code points of the scrubbed text, at most 1,000 UTF-16 characters. A key of
-        // K characters becomes 10, so those come from at most 1,000 x max(1, ceil(K / 10)) characters of the body,
-        // and the window adds one more key length: a key cut by its end then lies after the excerpt. Four bytes
-        // hold a character at most.
-        var characters =
-            (2L * Defaults.BodyExcerptLimit * Math.Max(1, (apiKey.Length + 9) / 10))
-            + apiKey.Length
-            + 1;
-        var length = (int)Math.Min(body.Length, (characters * 4) + 4);
-        return TakeCodePoints(
-            Scrub(Encoding.UTF8.GetString(body, 0, length), apiKey),
-            Defaults.BodyExcerptLimit
-        );
+        // The excerpt is the first 500 code points; four bytes hold a UTF-8 character at most.
+        var length = (int)Math.Min(body.Length, (Defaults.BodyExcerptLimit * 4L) + 4);
+        return TakeCodePoints(Encoding.UTF8.GetString(body, 0, length), Defaults.BodyExcerptLimit);
     }
 
     /// <summary>Returns the call that keeps waiting for a search, written the way this SDK is called.</summary>

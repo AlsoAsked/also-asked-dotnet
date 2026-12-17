@@ -1,4 +1,4 @@
-// snippet:start iterate_searches helper.iterateSearches helper.SearchSummary.isDeleted option.maxRetryWait
+// snippet:start iterate_searches helper.iterateSearches option.maxRetryWait
 using AlsoAsked;
 
 // Production: leave MaxRetryWait at its default; zero throws at the first rate limit to show the resume below.
@@ -17,7 +17,7 @@ while (!finished)
             if (seen.Add(summary.Id))
             {
                 Console.WriteLine(
-                    $"{summary.Id}: {(summary.IsDeleted ? "deleted" : summary.Status)}"
+                    $"{summary.Id}: {(summary.Deleted ? "deleted" : summary.Status)}"
                 );
             }
         }

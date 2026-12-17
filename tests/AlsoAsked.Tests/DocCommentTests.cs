@@ -98,7 +98,7 @@ public sealed class DocCommentTests
         )
         {
             Assert.Contains(
-                "Reading a large body adds time that only the body inactivity limit bounds",
+                "Reading a large body adds time beyond the response headers",
                 Collapse(Doc(Client + member)),
                 StringComparison.Ordinal
             );
@@ -168,7 +168,7 @@ public sealed class DocCommentTests
             rowsWithoutSymbol.Order(StringComparer.Ordinal)
         );
         Assert.Equal(opHelperRows - rowsWithoutSymbol.Count, checkedRows);
-        Assert.True(checkedRows >= 19, $"Only {checkedRows} rows of the names table were checked.");
+        Assert.True(checkedRows >= 18, $"Only {checkedRows} rows of the names table were checked.");
     }
 
     // The type that declares a row's member: its own `owner`, the type in `helper.<Type>.<name>`, or the client.

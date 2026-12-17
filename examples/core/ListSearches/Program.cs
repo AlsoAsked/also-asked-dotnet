@@ -1,4 +1,4 @@
-// snippet:start list_searches op.listSearches helper.SearchSummary.isDeleted
+// snippet:start list_searches op.listSearches
 using AlsoAsked;
 
 var client = AlsoAskedClient.FromEnvironmentVariables();
@@ -6,7 +6,7 @@ var page = await client.ListSearchesAsync(page: 1, count: 4);
 
 foreach (var summary in page.Results)
 {
-    if (summary.IsDeleted)
+    if (summary.Deleted)
     {
         Console.WriteLine($"{summary.Id}: deleted");
     }

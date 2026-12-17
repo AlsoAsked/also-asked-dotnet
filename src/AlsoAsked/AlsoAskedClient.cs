@@ -121,8 +121,8 @@ public sealed class AlsoAskedClient
     /// <summary>Gets the account the API key belongs to.</summary>
     /// <remarks>
     /// Under the defaults, a call can block for up to 152 seconds (about 2.5 minutes) before the last response
-    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
-    /// per gap; only the cancellation token bounds the whole call.
+    /// headers arrive, over every retry. Reading a large body adds time beyond the response headers: each 30-second gap without bytes fails,
+    /// and each attempt's timeout and the cancellation token bound the whole exchange.
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -143,8 +143,8 @@ public sealed class AlsoAskedClient
     /// </example>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -191,7 +191,7 @@ public sealed class AlsoAskedClient
     ///
     /// foreach (var summary in page.Results)
     /// {
-    ///     if (summary.IsDeleted)
+    ///     if (summary.Deleted)
     ///     {
     ///         Console.WriteLine($"{summary.Id}: deleted");
     ///     }
@@ -213,8 +213,8 @@ public sealed class AlsoAskedClient
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -288,7 +288,7 @@ public sealed class AlsoAskedClient
     /// var client = AlsoAskedClient.FromEnvironmentVariables();
     /// var search = await client.GetSearchAsync("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba");
     ///
-    /// if (search.IsDeleted)
+    /// if (search.Deleted)
     /// {
     ///     Console.WriteLine("The search was deleted");
     /// }
@@ -306,8 +306,8 @@ public sealed class AlsoAskedClient
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -317,7 +317,7 @@ public sealed class AlsoAskedClient
     /// The per-call longest 429 <c>Retry-After</c> wait, as a <see cref="TimeSpan"/>; when <see langword="null"/>, the
     /// client's <see cref="AlsoAskedClientOptions.MaxRetryWait"/>.
     /// </param>
-    /// <returns>The search. A deleted search has <see cref="Search.IsDeleted"/> set and no queries.</returns>
+    /// <returns>The search. A deleted search has <see cref="Search.Deleted"/> true and no queries.</returns>
     /// <exception cref="NotFoundException">The search isn't in the search history.</exception>
     [SuppressMessage(
         "Design",
@@ -360,8 +360,8 @@ public sealed class AlsoAskedClient
     /// <param name="searchId">The search ID: ASCII letters and digits.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -416,8 +416,8 @@ public sealed class AlsoAskedClient
     /// <para>
     /// Under the defaults, the POST can block for up to 252 seconds (about 4.2 minutes) before its last response
     /// headers arrive, over every retry, and the whole call is bounded by <paramref name="waitTimeout"/> at 1200
-    /// seconds (about 20.0 minutes). Reading a large body adds time that only the body inactivity limit bounds, per
-    /// gap; <paramref name="waitTimeout"/> and the cancellation token bound the whole call.
+    /// seconds (about 20.0 minutes). Reading a large body adds time beyond the response headers: each 30-second gap without bytes fails,
+    /// and each attempt's timeout, <paramref name="waitTimeout"/> and the cancellation token bound the whole exchange.
     /// </para>
     /// <para>
     /// When no usable response arrives, the search may have been created and charged; the call throws
@@ -478,8 +478,8 @@ public sealed class AlsoAskedClient
     /// </param>
     /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -534,8 +534,8 @@ public sealed class AlsoAskedClient
     /// </para>
     /// <para>
     /// Under the defaults, a call can block for up to 167 seconds (about 2.8 minutes) before the last response
-    /// headers arrive, over every retry. Reading a large body adds time that only the body inactivity limit bounds,
-    /// per gap; only the cancellation token bounds the whole call.
+    /// headers arrive, over every retry. Reading a large body adds time beyond the response headers: each 30-second gap without bytes fails,
+    /// and each attempt's timeout and the cancellation token bound the whole exchange.
     /// </para>
     /// </remarks>
     /// <example>
@@ -554,8 +554,8 @@ public sealed class AlsoAskedClient
     /// <param name="options">The search options, or <see langword="null"/> for the server defaults.</param>
     /// <param name="cancellationToken">Cancels the call; it doesn't stop or refund the search.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -598,8 +598,8 @@ public sealed class AlsoAskedClient
     /// <remarks>
     /// Under the defaults, the whole call is bounded by <paramref name="waitTimeout"/> at 1200 seconds (about 20.0
     /// minutes), and each poll can block for up to 152 seconds (about 2.5 minutes) before its last response headers
-    /// arrive. Reading a large body adds time that only the body inactivity limit bounds, per gap; <paramref
-    /// name="waitTimeout"/> and the cancellation token bound the whole call.
+    /// arrive. Reading a large body adds time beyond the response headers: each 30-second gap without bytes fails,
+    /// and each attempt's timeout, <paramref name="waitTimeout"/> and the cancellation token bound the whole exchange.
     /// </remarks>
     /// <example>
     /// <code language="csharp">
@@ -629,8 +629,8 @@ public sealed class AlsoAskedClient
     /// </param>
     /// <param name="cancellationToken">Cancels the wait; it doesn't stop or refund the search.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's
@@ -704,7 +704,7 @@ public sealed class AlsoAskedClient
     ///             if (seen.Add(summary.Id))
     ///             {
     ///                 Console.WriteLine(
-    ///                     $"{summary.Id}: {(summary.IsDeleted ? "deleted" : summary.Status)}"
+    ///                     $"{summary.Id}: {(summary.Deleted ? "deleted" : summary.Status)}"
     ///                 );
     ///             }
     ///         }
@@ -724,8 +724,8 @@ public sealed class AlsoAskedClient
     /// <param name="count">The searches per request, 1 to 100. When <see langword="null"/>, 100.</param>
     /// <param name="cancellationToken">Cancels the iteration.</param>
     /// <param name="requestTimeout">
-    /// The per-call limit per attempt, measured to the response headers, as a <see cref="TimeSpan"/>; when
-    /// <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
+    /// The per-call limit per attempt, covering connecting, response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>; when <see langword="null"/>, the client's <see cref="AlsoAskedClientOptions.RequestTimeout"/> or its default.
     /// </param>
     /// <param name="maxRetries">
     /// The per-call number of retries after no response, a 5xx or a 429; when <see langword="null"/>, the client's

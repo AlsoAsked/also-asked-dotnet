@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Http;
@@ -31,7 +30,7 @@ internal sealed class Seams
     internal Func<double> Random { get; set; } = RealRandom;
 
     /// <summary>Gets or sets the generator of idempotency keys.</summary>
-    internal Func<string> NewKey { get; set; } = NewUuid4;
+    internal Func<string> NewKey { get; set; } = static () => Guid.NewGuid().ToString();
 
     /// <summary>Gets or sets the longest gap without body bytes, in milliseconds.</summary>
     internal double BodyInactivityLimit { get; set; } = Defaults.BodyInactivityLimit;
@@ -42,42 +41,12 @@ internal sealed class Seams
     /// <summary>Gets or sets a transport that replaces the HTTP stack, for tests.</summary>
     internal IAttemptTransport? Transport { get; set; }
 
-    internal static string NewUuid4()
-    {
-        var bytes = new byte[16];
-#if NET6_0_OR_GREATER
-        RandomNumberGenerator.Fill(bytes);
-#else
-        using var generator = RandomNumberGenerator.Create();
-        generator.GetBytes(bytes);
-#endif
-        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x40);
-        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-        var hex = new char[36];
-        var position = 0;
-        for (var index = 0; index < 16; index++)
-        {
-            if (index is 4 or 6 or 8 or 10)
-            {
-                hex[position++] = '-';
-            }
-
-            hex[position++] = HexDigit(bytes[index] >> 4);
-            hex[position++] = HexDigit(bytes[index] & 0x0F);
-        }
-
-        return new string(hex);
-    }
-
     [SuppressMessage(
         "ApiDesign",
         "RS0030:Do not use banned APIs",
         Justification = "This is the real implementation of the clock seam."
     )]
     private static DateTimeOffset RealNow() => DateTimeOffset.UtcNow;
-
-    private static char HexDigit(int value) =>
-        (char)(value < 10 ? '0' + value : 'a' + (value - 10));
 
     private static async Task RealSleepAsync(
         double milliseconds,

@@ -87,7 +87,7 @@ internal sealed class RetryLoop
         var reply = sent.Reply!;
         var whole = sent.Kind == SentKind.Whole;
         exchange.RateLimitRun = reply.Status == 429 ? exchange.RateLimitRun + 1 : 0;
-        if (whole && IsDeletedAfterUncertainFailure(exchange, reply))
+        if (whole && DeletedAfterUncertainFailure(exchange, reply))
         {
             return Done(exchange, reply);
         }
@@ -222,7 +222,7 @@ internal sealed class RetryLoop
 
     // A DELETE's typed not_found on a retry after any earlier no-response or 5xx counts as success: the earlier
     // attempt may have deleted the search. A 429 between them doesn't clear that. No confirming GET is sent.
-    private static bool IsDeletedAfterUncertainFailure(Exchange exchange, Reply reply)
+    private static bool DeletedAfterUncertainFailure(Exchange exchange, Reply reply)
     {
         var spec = exchange.Spec;
         return spec.Method == "DELETE"

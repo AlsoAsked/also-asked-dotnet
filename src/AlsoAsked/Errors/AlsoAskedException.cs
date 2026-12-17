@@ -54,9 +54,10 @@ public class AlsoAskedException : Exception
 
     /// <summary>
     /// Returns the exception as text, its cause chain included, with the client's own API key replaced by
-    /// <c>[redacted]</c>: a handler of yours that quotes the request headers in an exception can't put the key in a log
-    /// through this. A key shorter than 8 characters isn't replaced, and neither is the key in text you read from an
-    /// inner exception's own properties.
+    /// <c>[redacted]</c> in the SDK's text and transport causes: a handler of yours that quotes the request headers in
+    /// an exception can't put the key in a log through this. Server-supplied response text is returned as received by
+    /// the exception's properties. A key shorter than 8 characters isn't replaced, and neither is the key in text you
+    /// read from an inner exception's own properties.
     /// </summary>
     /// <returns>The text.</returns>
     public override string ToString()

@@ -296,7 +296,7 @@ Console.WriteLine($"Credits: {account.Credits}");
 | Option | Default | What it does |
 |---|---|---|
 | `Environment` | from the key | Insist on `ApiEnvironment.Sandbox` or `ApiEnvironment.Live`; a key for the other one throws. Use it in tests. |
-| `RequestTimeout` | 30 seconds, or 130 for `PerformSearchAsync` | How long to wait for each response. |
+| `RequestTimeout` | 30 seconds, or 130 for `PerformSearchAsync` | Limit for each attempt, covering connecting, response headers and reading the body. |
 | `MaxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `MaxRetryWait` | 60 seconds | The longest rate-limit wait the SDK sleeps through before it throws instead. |
 | `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host; its handler also decides response compression. |
@@ -307,7 +307,8 @@ Console.WriteLine($"Credits: {account.Credits}");
 Every method that calls the API also takes a `CancellationToken`, which bounds the whole call, retries included;
 cancelling doesn't stop or refund a search. `PerformSearchAsync` and `WaitForSearchAsync` take `waitTimeout`, 20 minutes
 by default. Every operation also takes optional `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that
-call.
+call. Each attempt's `requestTimeout` is capped by the call's remaining `waitTimeout` and the cancellation token; a
+response body read also fails after 30 seconds without a byte.
 
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
 its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. The shared client lets the HTTP

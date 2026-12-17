@@ -9,7 +9,7 @@ using Xunit;
 
 namespace AlsoAsked.Tests;
 
-/// <summary>Text from the server that quotes the client's own API key reaches no message or excerpt with it.</summary>
+/// <summary>Server-supplied text and headers return as received; transport causes are still scrubbed in ToString.</summary>
 public sealed class ServerTextTests
 {
     private const string SearchId = "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg";
@@ -24,7 +24,7 @@ public sealed class ServerTextTests
     }
 
     [Fact]
-    public async Task ATypedMessageThatEchoesTheKeyIsRedacted()
+    public async Task ATypedMessageThatEchoesTheKeyIsReturnedAsReceived()
     {
         var error = await FailWithAsync(
             TestClients.Json(
@@ -34,12 +34,16 @@ public sealed class ServerTextTests
         );
 
         var typed = Assert.IsType<AuthenticationException>(error);
-        Assert.StartsWith("Invalid API key [redacted].", typed.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Invalid API key " + TestClients.ApiKey + ".",
+            typed.Message,
+            StringComparison.Ordinal
+        );
         Assert.DoesNotContain(TestClients.ApiKey, typed.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task AnUntypedMessageAndAnHtmlExcerptThatQuoteTheKeyAreRedacted()
+    public async Task AnUntypedMessageAndAnHtmlExcerptThatQuoteTheKeyAreReturnedAsReceived()
     {
         var json = await FailWithAsync(
             TestClients.Json(
@@ -57,13 +61,11 @@ public sealed class ServerTextTests
             )
         );
 
-        Assert.Contains("blocked [redacted]", json.Message, StringComparison.Ordinal);
+        Assert.Contains("blocked " + TestClients.ApiKey, json.Message, StringComparison.Ordinal);
         var excerpt = Assert.IsType<ApiException>(html).BodyExcerpt;
-        Assert.Contains("X-Api-Key: [redacted]", excerpt, StringComparison.Ordinal);
-        foreach (var form in new[] { json.ToString(), html.ToString(), excerpt })
-        {
-            Assert.DoesNotContain(TestClients.ApiKey, form, StringComparison.Ordinal);
-        }
+        Assert.Contains("X-Api-Key: " + TestClients.ApiKey, excerpt, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestClients.ApiKey, json.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(TestClients.ApiKey, html.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +115,7 @@ public sealed class ServerTextTests
     }
 
     [Fact]
-    public async Task AKeyInARedirectLocationIsRedacted()
+    public async Task AKeyInARedirectLocationIsReturnedAsReceived()
     {
         var response = new HttpResponseMessage(HttpStatusCode.Found);
         response.Headers.TryAddWithoutValidation(
@@ -123,12 +125,12 @@ public sealed class ServerTextTests
 
         var error = Assert.IsType<UnexpectedResponseException>(await FailWithAsync(response));
 
-        Assert.Contains("?k=[redacted]", error.Message, StringComparison.Ordinal);
-        Assert.Contains("?k=[redacted]", error.Location, StringComparison.Ordinal);
+        Assert.Contains("?k=" + TestClients.ApiKey, error.Message, StringComparison.Ordinal);
+        Assert.Contains("?k=" + TestClients.ApiKey, error.Location, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task AnExcerptOfABodyOfRepeatedKeysLeavesNoPartOfTheKey()
+    public async Task AnExcerptOfABodyOfRepeatedKeysIsReturnedAsReceived()
     {
         var body = "12345" + string.Concat(Enumerable.Repeat(TestClients.ApiKey, 60));
 
@@ -137,13 +139,8 @@ public sealed class ServerTextTests
         );
 
         var excerpt = Assert.IsType<ApiException>(error).BodyExcerpt!;
-        Assert.StartsWith("12345[redacted]", excerpt, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "SECRET",
-            excerpt.Replace("[redacted]", "", StringComparison.Ordinal),
-            StringComparison.Ordinal
-        );
-        Assert.DoesNotContain("aa-sandbox", excerpt, StringComparison.Ordinal);
+        Assert.StartsWith("12345" + TestClients.ApiKey, excerpt, StringComparison.Ordinal);
+        Assert.True(excerpt.Length <= 500);
     }
 
     [Fact]
@@ -208,7 +205,7 @@ public sealed class ServerTextTests
     }
 
     [Fact]
-    public async Task AFieldErrorTheAllowHeaderAndTheTypeAreScrubbedLikeTheOtherServerText()
+    public async Task AFieldErrorTheAllowHeaderAndTheTypeAreReturnedAsReceived()
     {
         var key = TestClients.ApiKey;
         var validation = await FailWithAsync(
@@ -232,10 +229,10 @@ public sealed class ServerTextTests
         );
 
         var field = Assert.Single(Assert.IsType<ValidationException>(validation).FieldErrors);
-        Assert.Equal("[redacted]", field.Field);
-        Assert.Equal("no [redacted]", field.Message);
-        Assert.Equal("GET, [redacted]", Assert.IsType<MethodNotAllowedException>(notAllowed).Allow);
-        Assert.Equal("[redacted]", Assert.IsType<ApiException>(typed).ErrorType);
+        Assert.Equal(key, field.Field);
+        Assert.Equal("no " + key, field.Message);
+        Assert.Equal("GET, " + key, Assert.IsType<MethodNotAllowedException>(notAllowed).Allow);
+        Assert.Equal(key, Assert.IsType<ApiException>(typed).ErrorType);
     }
 
     [Theory]

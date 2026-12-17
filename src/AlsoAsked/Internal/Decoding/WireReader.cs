@@ -1,114 +1,116 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 
 namespace AlsoAsked.Internal.Decoding;
 
+/// <summary>A body that doesn't decode into the model it should.</summary>
+internal sealed class DecodeException : Exception
+{
+    internal DecodeException(string message, Exception? inner = null)
+        : base(message, inner) { }
+}
+
 /// <summary>
-/// Reads the wire shapes leniently: a field of the wrong type, a fractional or out-of-range number in an integer
-/// field, or a non-finite number in a numeric field decodes like a missing field (CONTRACT.md, "Responses" and
-/// "Decoding"). An <c>id</c> of the wrong type decodes as missing, so the mapper's required-id check still fails it.
+/// Reads the wire shapes leniently and builds the public models: a field of the wrong type, a fractional or
+/// out-of-range number in an integer field, or a non-finite number in a numeric field decodes like a missing field
+/// (CONTRACT.md, "Responses" and "Decoding"). An <c>id</c> of the wrong type decodes as missing, so the required-id
+/// check still fails it.
 /// </summary>
 internal static class WireReader
 {
-    internal static AccountDto ReadAccount(byte[] body)
+    private static readonly DateTimeOffset Epoch = new(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    internal static Account DecodeAccount(byte[] body, ResponseMeta meta)
     {
-        using var document = Parse(body);
+        using var document = ParseObject(body);
         var root = document.RootElement;
-        return new AccountDto
+        return new Account
         {
-            Id = Text(root, "id"),
-            Name = Text(root, "name"),
-            Email = Text(root, "email"),
-            PlanType = Text(root, "plan_type"),
-            Credits = Int64(root, "credits"),
-            WebCredits = Int64(root, "web_credits"),
-            ApiCredits = Int64(root, "api_credits"),
-            CreditsResetAt = Timestamp(root, "credits_reset_at"),
-            RegisteredAt = Timestamp(root, "registered_at"),
+            Id = RequireId(Text(root, "id")),
+            Name = Text(root, "name") ?? string.Empty,
+            Email = Text(root, "email") ?? string.Empty,
+            PlanType = Text(root, "plan_type") ?? string.Empty,
+            Credits = Int64(root, "credits") ?? 0,
+            PlanCredits = Int64(root, "web_credits") ?? 0,
+            PayAsYouGoCredits = Int64(root, "api_credits") ?? 0,
+            CreditsResetAt = Timestamp(root, "credits_reset_at") ?? Epoch,
+            RegisteredAt = Timestamp(root, "registered_at") ?? Epoch,
+            Meta = meta,
         };
     }
 
-    internal static SearchPageDto ReadPage(byte[] body)
+    internal static SearchPage DecodePage(byte[] body, ResponseMeta meta)
     {
-        using var document = Parse(body);
+        using var document = ParseObject(body);
         var root = document.RootElement;
-        return new SearchPageDto
+        var results = new List<SearchSummary>();
+        if (Property(root, "results", out var value) && value.ValueKind == JsonValueKind.Array)
         {
-            Results = Summaries(root, "results"),
-            Total = Int64(root, "total"),
-            Page = Int64(root, "page"),
+            foreach (var item in value.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    throw new DecodeException("The body has no id.");
+                }
+
+                results.Add(DecodeSummary(item));
+            }
+        }
+
+        return new SearchPage
+        {
+            Results = results.AsReadOnly(),
+            Total = Int64(root, "total") ?? 0,
+            Page = Int64(root, "page") ?? 0,
+            Meta = meta,
         };
     }
 
-    internal static SearchDto ReadSearch(byte[] body)
+    internal static Search DecodeSearch(byte[] body, ResponseMeta? meta)
     {
-        using var document = Parse(body);
-        return ReadSearch(document.RootElement);
+        using var document = ParseObject(body);
+        return DecodeSearch(document.RootElement, meta);
     }
 
-    private static SearchDto ReadSearch(JsonElement root) =>
-        new()
+    internal static Search DecodeSearch(JsonElement root, ResponseMeta? meta)
+    {
+        var queries = new List<Query>();
+        var queriesPresent =
+            Property(root, "queries", out var value) && value.ValueKind == JsonValueKind.Array;
+        if (queriesPresent)
         {
-            Id = Text(root, "id"),
+            foreach (var item in value.EnumerateArray())
+            {
+                queries.Add(
+                    item.ValueKind == JsonValueKind.Object ? DecodeQuery(item) : new Query()
+                );
+            }
+        }
+
+        return new Search
+        {
+            Id = RequireId(Text(root, "id")),
             Language = Text(root, "language"),
             Region = Text(root, "region"),
-            Latitude = Number(root, "latitude"),
-            Longitude = Number(root, "longitude"),
+            Coordinates = ToCoordinates(Number(root, "latitude"), Number(root, "longitude")),
             Status = Text(root, "status"),
-            Deleted = Bool(root, "deleted"),
+            Deleted = Bool(root, "deleted") ?? false,
             Depth = Int32(root, "depth"),
             Cached = Bool(root, "cached"),
-            CreatedAt = Timestamp(root, "created_at"),
-            UpdatedAt = Timestamp(root, "updated_at"),
+            CreatedAt = Timestamp(root, "created_at") ?? Epoch,
+            UpdatedAt = Timestamp(root, "updated_at") ?? Epoch,
             CachedAt = Timestamp(root, "cached_at"),
-            Queries = Queries(root, "queries"),
+            Queries = queries.AsReadOnly(),
+            QueriesPresent = queriesPresent,
+            Meta = meta,
         };
+    }
 
-    private static SearchSummaryDto ReadSummary(JsonElement root) =>
-        new()
-        {
-            Id = Text(root, "id"),
-            Language = Text(root, "language"),
-            Region = Text(root, "region"),
-            Latitude = Number(root, "latitude"),
-            Longitude = Number(root, "longitude"),
-            Status = Text(root, "status"),
-            Deleted = Bool(root, "deleted"),
-            Depth = Int32(root, "depth"),
-            Cached = Bool(root, "cached"),
-            CreatedAt = Timestamp(root, "created_at"),
-            UpdatedAt = Timestamp(root, "updated_at"),
-            CachedAt = Timestamp(root, "cached_at"),
-            Terms = Strings(root, "terms"),
-        };
-
-    private static QueryDto ReadQuery(JsonElement root) =>
-        new()
-        {
-            Term = Text(root, "term"),
-            Status = Text(root, "status"),
-            LanguageFallback = Bool(root, "language_fallback"),
-            RegionFallback = Bool(root, "region_fallback"),
-            Results = Results(root, "results"),
-        };
-
-    private static ResultDto ReadResult(JsonElement root) =>
-        new()
-        {
-            Question = Text(root, "question"),
-            Position = Positions(root, "position"),
-            AnswerExcerpt = Text(root, "answer_excerpt"),
-            AnswerHref = Text(root, "answer_href"),
-            AnswerPageTitle = Text(root, "answer_page_title"),
-            AiOverview = Bool(root, "ai_overview"),
-            AiOverviewHrefs = Strings(root, "ai_overview_hrefs"),
-            AiOverviewPageTitles = Strings(root, "ai_overview_page_titles"),
-            Results = Results(root, "results"),
-        };
-
-    private static JsonDocument Parse(byte[] body)
+    /// <summary>Parses a response body as a JSON object and rejects repeated properties.</summary>
+    internal static JsonDocument ParseObject(byte[] body)
     {
         JsonDocument document;
         try
@@ -244,91 +246,117 @@ internal static class WireReader
             ? parsed
             : null;
 
-    private static List<string?>? Strings(JsonElement parent, string name)
+    private static ReadOnlyCollection<string> Strings(JsonElement parent, string name)
     {
-        if (!Property(parent, name, out var value) || value.ValueKind != JsonValueKind.Array)
+        var strings = new List<string>();
+        if (Property(parent, name, out var value) && value.ValueKind == JsonValueKind.Array)
         {
-            return null;
+            foreach (var item in value.EnumerateArray())
+            {
+                strings.Add(
+                    item.ValueKind == JsonValueKind.String
+                        ? item.GetString() ?? string.Empty
+                        : string.Empty
+                );
+            }
         }
 
-        var strings = new List<string?>();
-        foreach (var item in value.EnumerateArray())
-        {
-            strings.Add(item.ValueKind == JsonValueKind.String ? item.GetString() : null);
-        }
-
-        return strings;
+        return strings.AsReadOnly();
     }
 
-    private static List<int>? Positions(JsonElement parent, string name)
+    private static ReadOnlyCollection<int> Positions(JsonElement parent, string name)
     {
-        if (!Property(parent, name, out var value) || value.ValueKind != JsonValueKind.Array)
-        {
-            return null;
-        }
-
         var positions = new List<int>();
-        foreach (var item in value.EnumerateArray())
+        if (Property(parent, name, out var value) && value.ValueKind == JsonValueKind.Array)
         {
-            positions.Add(
-                item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var parsed)
-                    ? parsed
-                    : 0
-            );
+            foreach (var item in value.EnumerateArray())
+            {
+                positions.Add(
+                    item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var parsed)
+                        ? parsed
+                        : 0
+                );
+            }
         }
 
-        return positions;
+        return positions.AsReadOnly();
     }
 
-    private static List<SearchSummaryDto?>? Summaries(JsonElement parent, string name)
+    private static SearchSummary DecodeSummary(JsonElement root)
     {
-        if (!Property(parent, name, out var value) || value.ValueKind != JsonValueKind.Array)
+        var terms = new List<string>();
+        if (Property(root, "terms", out var value) && value.ValueKind == JsonValueKind.Array)
         {
-            return null;
+            foreach (var item in value.EnumerateArray())
+            {
+                terms.Add(
+                    item.ValueKind == JsonValueKind.String
+                        ? item.GetString() ?? string.Empty
+                        : string.Empty
+                );
+            }
         }
 
-        var summaries = new List<SearchSummaryDto?>();
-        foreach (var item in value.EnumerateArray())
+        return new SearchSummary
         {
-            summaries.Add(
-                item.ValueKind == JsonValueKind.Object ? ReadSummary(item) : new SearchSummaryDto()
-            );
-        }
-
-        return summaries;
+            Id = RequireId(Text(root, "id")),
+            Language = Text(root, "language"),
+            Region = Text(root, "region"),
+            Coordinates = ToCoordinates(Number(root, "latitude"), Number(root, "longitude")),
+            Status = Text(root, "status"),
+            Deleted = Bool(root, "deleted") ?? false,
+            Depth = Int32(root, "depth"),
+            Cached = Bool(root, "cached"),
+            CreatedAt = Timestamp(root, "created_at") ?? Epoch,
+            UpdatedAt = Timestamp(root, "updated_at") ?? Epoch,
+            CachedAt = Timestamp(root, "cached_at"),
+            Terms = terms.AsReadOnly(),
+        };
     }
 
-    private static List<QueryDto?>? Queries(JsonElement parent, string name)
+    private static Query DecodeQuery(JsonElement root) =>
+        new()
+        {
+            Term = Text(root, "term") ?? string.Empty,
+            Status = Text(root, "status") ?? string.Empty,
+            LanguageFallback = Bool(root, "language_fallback"),
+            RegionFallback = Bool(root, "region_fallback"),
+            Results = DecodeResults(root, "results"),
+        };
+
+    private static Result DecodeResult(JsonElement root) =>
+        new()
+        {
+            Question = Text(root, "question") ?? string.Empty,
+            Position = Positions(root, "position"),
+            AnswerExcerpt = Text(root, "answer_excerpt"),
+            AnswerHref = Text(root, "answer_href"),
+            AnswerPageTitle = Text(root, "answer_page_title"),
+            AiOverview = Bool(root, "ai_overview") ?? false,
+            AiOverviewHrefs = Strings(root, "ai_overview_hrefs"),
+            AiOverviewPageTitles = Strings(root, "ai_overview_page_titles"),
+            Results = DecodeResults(root, "results"),
+        };
+
+    private static ReadOnlyCollection<Result> DecodeResults(JsonElement parent, string name)
     {
-        if (!Property(parent, name, out var value) || value.ValueKind != JsonValueKind.Array)
+        var results = new List<Result>();
+        if (Property(parent, name, out var value) && value.ValueKind == JsonValueKind.Array)
         {
-            return null;
+            foreach (var item in value.EnumerateArray())
+            {
+                results.Add(
+                    item.ValueKind == JsonValueKind.Object ? DecodeResult(item) : new Result()
+                );
+            }
         }
 
-        var queries = new List<QueryDto?>();
-        foreach (var item in value.EnumerateArray())
-        {
-            queries.Add(item.ValueKind == JsonValueKind.Object ? ReadQuery(item) : new QueryDto());
-        }
-
-        return queries;
+        return results.AsReadOnly();
     }
 
-    private static List<ResultDto?>? Results(JsonElement parent, string name)
-    {
-        if (!Property(parent, name, out var value) || value.ValueKind != JsonValueKind.Array)
-        {
-            return null;
-        }
+    private static Coordinates? ToCoordinates(double? latitude, double? longitude) =>
+        latitude is { } lat && longitude is { } lon ? new Coordinates(lat, lon) : null;
 
-        var results = new List<ResultDto?>();
-        foreach (var item in value.EnumerateArray())
-        {
-            results.Add(
-                item.ValueKind == JsonValueKind.Object ? ReadResult(item) : new ResultDto()
-            );
-        }
-
-        return results;
-    }
+    private static string RequireId(string? id) =>
+        id ?? throw new DecodeException("The body has no id.");
 }

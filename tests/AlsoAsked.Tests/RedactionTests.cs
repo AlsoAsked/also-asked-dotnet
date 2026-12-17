@@ -8,20 +8,14 @@ using Xunit;
 
 namespace AlsoAsked.Tests;
 
-/// <summary>
-/// Server-controlled error text is redacted for every API key, even a short custom-baseUrl key, while successful
-/// responses are returned as received.
-/// </summary>
+/// <summary>Server-supplied response text and headers return as received for every API key, short ones included.</summary>
 public sealed class RedactionTests
 {
     private const string SearchId = "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg";
-    private const string Marker = "[redacted]";
 
     public static TheoryData<string> Keys() => [TestClients.ApiKey, "1", "a"];
 
     private static string Token(string key) => "Z" + key + "Z";
-
-    private static string RedactedToken() => "Z" + Marker + "Z";
 
     private static AlsoAskedClient Client(HttpMessageHandler handler, string key) =>
         new(
@@ -73,7 +67,7 @@ public sealed class RedactionTests
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task ValidationFieldErrorsAndTheMessageAreRedacted(string key)
+    public async Task ValidationFieldErrorsAndTheMessageAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var response = TestClients.Json(
@@ -92,15 +86,15 @@ public sealed class RedactionTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        Assert.StartsWith(RedactedToken(), error.Message, StringComparison.Ordinal);
+        Assert.StartsWith(Token(key), error.Message, StringComparison.Ordinal);
         var fieldError = Assert.Single(error.FieldErrors);
-        Assert.Equal(RedactedToken(), fieldError.Field);
-        Assert.Equal(RedactedToken(), fieldError.Message);
+        Assert.Equal(Token(key), fieldError.Field);
+        Assert.Equal(Token(key), fieldError.Message);
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task AllowAndTheErrorMessageAreRedacted(string key)
+    public async Task AllowAndTheErrorMessageAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var response = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed)
@@ -118,13 +112,13 @@ public sealed class RedactionTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(RedactedToken(), error.Allow);
-        Assert.StartsWith(RedactedToken(), error.Message, StringComparison.Ordinal);
+        Assert.Equal(Token(key), error.Allow);
+        Assert.StartsWith(Token(key), error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task ErrorTypeAndTheMessageAreRedacted(string key)
+    public async Task ErrorTypeAndTheMessageAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var response = TestClients.Json(
@@ -137,13 +131,13 @@ public sealed class RedactionTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(RedactedToken(), error.ErrorType);
-        Assert.StartsWith(RedactedToken(), error.Message, StringComparison.Ordinal);
+        Assert.Equal(Token(key), error.ErrorType);
+        Assert.StartsWith(Token(key), error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task ContentTypeBodyExcerptAndRequestIdsAreRedacted(string key)
+    public async Task ContentTypeBodyExcerptAndRequestIdsAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var response = new HttpResponseMessage(HttpStatusCode.BadGateway)
@@ -160,19 +154,18 @@ public sealed class RedactionTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(RedactedToken(), error.ContentType);
-        Assert.Equal(RedactedToken(), error.BodyExcerpt);
-        Assert.Equal(RedactedToken(), Assert.Single(error.RequestIds));
-        Assert.Equal(RedactedToken(), Assert.Single(error.RayIds));
-        Assert.Equal(RedactedToken(), error.RequestId);
-        Assert.Equal(RedactedToken(), error.RayId);
-        Assert.Contains(RedactedToken(), error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(z, error.Message, StringComparison.Ordinal);
+        Assert.Equal(Token(key), error.ContentType);
+        Assert.Equal(Token(key), error.BodyExcerpt);
+        Assert.Equal(Token(key), Assert.Single(error.RequestIds));
+        Assert.Equal(Token(key), Assert.Single(error.RayIds));
+        Assert.Equal(Token(key), error.RequestId);
+        Assert.Equal(Token(key), error.RayId);
+        Assert.Contains(Token(key), error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task RedirectLocationAndTheMessageAreRedacted(string key)
+    public async Task RedirectLocationAndTheMessageAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var response = new HttpResponseMessage(HttpStatusCode.Found);
@@ -183,14 +176,13 @@ public sealed class RedactionTests
             client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(RedactedToken(), error.Location);
-        Assert.Contains(RedactedToken(), error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(z, error.Message, StringComparison.Ordinal);
+        Assert.Equal(Token(key), error.Location);
+        Assert.Contains(Token(key), error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task AnUnreadableEncodingNameAndDecodeCauseAreRedacted(string key)
+    public async Task AnUnreadableEncodingNameAndDecodeCauseAreReturnedAsReceived(string key)
     {
         var z = Token(key);
         var encoded = new HttpResponseMessage(HttpStatusCode.OK)
@@ -204,8 +196,7 @@ public sealed class RedactionTests
                 encodedClient.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
             );
 
-            Assert.Contains(RedactedToken(), error.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(z, error.Message, StringComparison.Ordinal);
+            Assert.Contains(Token(key), error.Message, StringComparison.Ordinal);
         }
 
         var duplicate = TestClients.Json(
@@ -219,10 +210,7 @@ public sealed class RedactionTests
             );
 
             Assert.NotNull(error.InnerException);
-            Assert.DoesNotContain(z, error.InnerException!.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(z, error.InnerException.ToString(), StringComparison.Ordinal);
-            Assert.Contains(RedactedToken(), error.BodyExcerpt, StringComparison.Ordinal);
-            Assert.DoesNotContain(z, error.BodyExcerpt, StringComparison.Ordinal);
+            Assert.Contains(Token(key), error.BodyExcerpt, StringComparison.Ordinal);
         }
 
         var malformed = TestClients.Json(HttpStatusCode.OK, "{\"id\":\"" + z + "\",");
@@ -233,16 +221,13 @@ public sealed class RedactionTests
             );
 
             Assert.NotNull(error.InnerException);
-            Assert.DoesNotContain(z, error.InnerException!.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(z, error.InnerException.ToString(), StringComparison.Ordinal);
-            Assert.Contains(RedactedToken(), error.BodyExcerpt, StringComparison.Ordinal);
-            Assert.DoesNotContain(z, error.BodyExcerpt, StringComparison.Ordinal);
+            Assert.Contains(Token(key), error.BodyExcerpt, StringComparison.Ordinal);
         }
     }
 
     [Theory]
     [MemberData(nameof(Keys))]
-    public async Task ErrorMetadataFromASuccessfulResponseIsRedacted(string key)
+    public async Task ErrorMetadataFromASuccessfulResponseIsReturnedAsReceived(string key)
     {
         var z = Token(key);
         var deleted = TestClients.RunningSearchJson.Replace(
@@ -265,7 +250,7 @@ public sealed class RedactionTests
             )
         );
 
-        Assert.Equal(RedactedToken(), error.RequestId);
-        Assert.Equal(RedactedToken(), error.RayId);
+        Assert.Equal(Token(key), error.RequestId);
+        Assert.Equal(Token(key), error.RayId);
     }
 }

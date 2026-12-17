@@ -6,6 +6,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
+
+// Don't add a resilience handler (for example AddStandardResilienceHandler, which Aspire
+// ServiceDefaults adds to every factory client): its 10-second attempt timeout is invisible to
+// the SDK, cuts a synchronous one-term PerformSearchAsync POST short, and makes the SDK resend
+// the search asynchronously. The SDK retries by the API's own rules.
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)

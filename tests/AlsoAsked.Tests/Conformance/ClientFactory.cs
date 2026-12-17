@@ -69,11 +69,16 @@ internal static class ClientFactory
                     options.UserAgentSuffix = value.Str();
                     break;
                 case "baseUrl":
-                    options.BaseUrl = new Uri(
-                        ReplacePlaceholders(value.Str()!, placeholders),
-                        UriKind.RelativeOrAbsolute
-                    );
+                {
+                    var text = ReplacePlaceholders(value.Str()!, placeholders);
+                    if (!Uri.TryCreate(text, UriKind.RelativeOrAbsolute, out var parsed))
+                    {
+                        throw new ConfigurationException("BaseUrl isn't a valid URL.");
+                    }
+
+                    options.BaseUrl = parsed;
                     break;
+                }
                 case "httpClient":
                     break;
                 default:

@@ -19,6 +19,11 @@
          from the ASP.NET Core shared framework. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Http" />
+    <!-- Microsoft.Extensions.Http 10.0.15 needs Logging.Abstractions >= 10.0.15; the SDK's own floor stays 8.0.0. -->
+    <PackageReference
+      Include="Microsoft.Extensions.Logging.Abstractions"
+      VersionOverride="10.0.15"
+    />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference

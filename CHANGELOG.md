@@ -41,6 +41,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
   and a final `v1` segment are refused.
 - The netstandard2.0 asset now depends on `Microsoft.Bcl.TimeProvider` and `Microsoft.Extensions.Logging.Abstractions`;
   the net10.0 asset depends on `Microsoft.Extensions.Logging.Abstractions`.
+- The minimum `Microsoft.Extensions.Logging.Abstractions` version is 8.0.0; 1.0.0 had no logging dependency.
 - A retried DELETE's typed `not_found` after an earlier no-response or 5xx is success without a confirming GET.
 - A deadline or wait timeout while waiting on a known search raises `SearchWaitTimeoutException`, after an ambiguous
   search POST raises `SearchOutcomeUnknownException`, and otherwise raises `ApiTimeoutException`, including when a 429
@@ -51,8 +52,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 - A poll that keeps getting `429` now backs off up to 8 seconds instead of retrying about every second.
 - Out-of-window webhook messages say the timestamp is outside the allowed window instead of calling the request
   authentic.
-- After the response headers arrive, a body read still fails after 30 seconds without a byte; that limit no longer
-  applies while waiting for headers.
+- The 30-second request timeout for non-synchronous requests is now 130 seconds; the 30-second body-inactivity limit
+  is unchanged and applies only after the response headers.
 
 ### Security
 

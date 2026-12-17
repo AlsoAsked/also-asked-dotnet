@@ -4,6 +4,8 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
   <!-- Each pin was released at least 7 days before it was taken. -->
   <ItemGroup>
+    <!-- Hosting 10.0.15 needs Logging.Abstractions >= 10.0.15; the SDK's own floor stays 8.0.0. -->
+    <PackageVersion Update="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />

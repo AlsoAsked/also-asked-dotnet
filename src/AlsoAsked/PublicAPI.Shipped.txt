@@ -12,17 +12,8 @@ AlsoAsked.Account.PlanType.get -> string!
 AlsoAsked.Account.RegisteredAt.get -> System.DateTimeOffset
 AlsoAsked.AlsoAskedClient
 AlsoAsked.AlsoAskedClient.AlsoAskedClient(string! apiKey, AlsoAsked.AlsoAskedClientOptions? options = null) -> void
-AlsoAsked.AlsoAskedClient.DeleteSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.ResponseMeta!>!
-AlsoAsked.AlsoAskedClient.Dispose() -> void
 AlsoAsked.AlsoAskedClient.Environment.get -> string?
-AlsoAsked.AlsoAskedClient.GetAccountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Account!>!
-AlsoAsked.AlsoAskedClient.GetSearchAsync(string! searchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
-AlsoAsked.AlsoAskedClient.IterateSearchesAsync(int? page = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<AlsoAsked.SearchSummary!>!
-AlsoAsked.AlsoAskedClient.ListSearchesAsync(int? page = null, int? count = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.SearchPage!>!
 AlsoAsked.AlsoAskedClient.NewIdempotencyKey() -> string!
-AlsoAsked.AlsoAskedClient.PerformSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, System.TimeSpan? waitTimeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
-AlsoAsked.AlsoAskedClient.StartSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
-AlsoAsked.AlsoAskedClient.WaitForSearchAsync(string! searchId, System.TimeSpan? waitTimeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
 AlsoAsked.AlsoAskedClientOptions
 AlsoAsked.AlsoAskedClientOptions.AlsoAskedClientOptions() -> void
 AlsoAsked.AlsoAskedClientOptions.BaseUrl.get -> System.Uri?
@@ -128,7 +119,6 @@ AlsoAsked.Search.Deleted.get -> bool
 AlsoAsked.Search.Depth.get -> int?
 AlsoAsked.Search.Id.get -> string!
 AlsoAsked.Search.IsComplete.get -> bool
-AlsoAsked.Search.IsDeleted.get -> bool
 AlsoAsked.Search.Language.get -> string?
 AlsoAsked.Search.Meta.get -> AlsoAsked.ResponseMeta?
 AlsoAsked.Search.Queries.get -> System.Collections.Generic.IReadOnlyList<AlsoAsked.Query!>!
@@ -179,7 +169,6 @@ AlsoAsked.SearchSummary.CreatedAt.get -> System.DateTimeOffset
 AlsoAsked.SearchSummary.Deleted.get -> bool
 AlsoAsked.SearchSummary.Depth.get -> int?
 AlsoAsked.SearchSummary.Id.get -> string!
-AlsoAsked.SearchSummary.IsDeleted.get -> bool
 AlsoAsked.SearchSummary.Language.get -> string?
 AlsoAsked.SearchSummary.Region.get -> string?
 AlsoAsked.SearchSummary.Status.get -> string?
@@ -206,7 +195,6 @@ AlsoAsked.WebhookBodyTooLargeException
 AlsoAsked.WebhookBodyTooLargeException.MaxBodyBytes.get -> long
 AlsoAsked.WebhookEvent
 AlsoAsked.WebhookEvent.Environment.get -> string?
-AlsoAsked.WebhookEvent.EventId.get -> string?
 AlsoAsked.WebhookEvent.Format.get -> string!
 AlsoAsked.WebhookEvent.Search.get -> AlsoAsked.Search!
 AlsoAsked.WebhookEvent.Type.get -> string?
@@ -517,7 +505,6 @@ const AlsoAsked.WebhookEventType.SearchCreated = "search_created" -> string!
 const AlsoAsked.WebhookEventType.SearchFailed = "search_failed" -> string!
 const AlsoAsked.WebhookEventType.SearchStarted = "search_started" -> string!
 const AlsoAsked.WebhookEventType.SearchSucceeded = "search_succeeded" -> string!
-const AlsoAsked.WebhookFormat.V1 = "v1" -> string!
 const AlsoAsked.WebhookFormat.V11 = "v1.1" -> string!
 const AlsoAsked.WebhookVerificationReason.InvalidSignatureFormat = "invalid_signature_format" -> string!
 const AlsoAsked.WebhookVerificationReason.InvalidTimestamp = "invalid_timestamp" -> string!
@@ -531,5 +518,26 @@ static AlsoAsked.Testing.WebhookSigner.SampleBody.get -> System.ReadOnlyMemory<b
 static AlsoAsked.Testing.WebhookSigner.SignWebhookForTesting(System.ReadOnlySpan<byte> rawBody, string! signingKey, System.DateTimeOffset timestamp) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
 static AlsoAsked.Webhooks.Verify(System.ReadOnlySpan<byte> rawBody, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, string! signingKey) -> AlsoAsked.WebhookEvent!
 static AlsoAsked.Webhooks.Verify<TValues>(System.ReadOnlySpan<byte> rawBody, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, TValues>>! headers, string! signingKey) -> AlsoAsked.WebhookEvent!
-static AlsoAsked.Webhooks.VerifyAsync(System.IO.Stream! body, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, string! signingKey, long maxBodyBytes = 1073741824, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.WebhookEvent!>!
-static AlsoAsked.Webhooks.VerifyAsync<TValues>(System.IO.Stream! body, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, TValues>>! headers, string! signingKey, long maxBodyBytes = 1073741824, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.WebhookEvent!>!
+AlsoAsked.AlsoAskedClient.DeleteSearchAsync(string! searchId, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.ResponseMeta!>!
+AlsoAsked.AlsoAskedClient.GetAccountAsync(AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Account!>!
+AlsoAsked.AlsoAskedClient.GetSearchAsync(string! searchId, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.IterateSearchesAsync(int? page = null, int? count = null, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<AlsoAsked.SearchSummary!>!
+AlsoAsked.AlsoAskedClient.ListSearchesAsync(int? page = null, int? count = null, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.SearchPage!>!
+AlsoAsked.AlsoAskedClient.PerformSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.StartSearchAsync(System.Collections.Generic.IReadOnlyList<string!>! terms, AlsoAsked.SearchOptions? options = null, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClient.WaitForSearchAsync(string! searchId, AlsoAsked.RequestOptions? requestOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.Search!>!
+AlsoAsked.AlsoAskedClientOptions.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+AlsoAsked.AlsoAskedClientOptions.Logger.set -> void
+AlsoAsked.RequestOptions
+AlsoAsked.RequestOptions.MaxRetries.get -> int?
+AlsoAsked.RequestOptions.MaxRetries.set -> void
+AlsoAsked.RequestOptions.MaxRetryWait.get -> System.TimeSpan?
+AlsoAsked.RequestOptions.MaxRetryWait.set -> void
+AlsoAsked.RequestOptions.RequestOptions() -> void
+AlsoAsked.RequestOptions.RequestTimeout.get -> System.TimeSpan?
+AlsoAsked.RequestOptions.RequestTimeout.set -> void
+AlsoAsked.RequestOptions.WaitTimeout.get -> System.TimeSpan?
+AlsoAsked.RequestOptions.WaitTimeout.set -> void
+AlsoAsked.WebhookEvent.EventId.get -> string!
+static AlsoAsked.Webhooks.VerifyAsync(System.IO.Stream! body, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, string! signingKey, long maxBodyBytes = 33554432, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.WebhookEvent!>!
+static AlsoAsked.Webhooks.VerifyAsync<TValues>(System.IO.Stream! body, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, TValues>>! headers, string! signingKey, long maxBodyBytes = 33554432, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AlsoAsked.WebhookEvent!>!

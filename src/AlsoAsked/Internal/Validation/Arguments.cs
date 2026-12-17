@@ -134,7 +134,7 @@ internal static class Arguments
 
         if (waitTimeout.Value < TimeSpan.Zero)
         {
-            throw Invalid(nameof(waitTimeout), "waitTimeout must be zero or more.");
+            throw Invalid(nameof(RequestOptions.WaitTimeout), "WaitTimeout must be zero or more.");
         }
 
         return waitTimeout.Value.TotalMilliseconds;
@@ -150,7 +150,10 @@ internal static class Arguments
 
         if (requestTimeout.Value <= TimeSpan.Zero)
         {
-            throw Invalid(nameof(requestTimeout), "requestTimeout must be above zero.");
+            throw Invalid(
+                nameof(RequestOptions.RequestTimeout),
+                "RequestTimeout must be above zero."
+            );
         }
 
         return requestTimeout.Value.TotalMilliseconds;
@@ -166,7 +169,7 @@ internal static class Arguments
 
         if (maxRetries.Value < 0)
         {
-            throw Invalid(nameof(maxRetries), "maxRetries must be zero or more.");
+            throw Invalid(nameof(RequestOptions.MaxRetries), "MaxRetries must be zero or more.");
         }
 
         return maxRetries;
@@ -182,7 +185,10 @@ internal static class Arguments
 
         if (maxRetryWait.Value < TimeSpan.Zero)
         {
-            throw Invalid(nameof(maxRetryWait), "maxRetryWait must be zero or more.");
+            throw Invalid(
+                nameof(RequestOptions.MaxRetryWait),
+                "MaxRetryWait must be zero or more."
+            );
         }
 
         return maxRetryWait.Value.TotalMilliseconds;

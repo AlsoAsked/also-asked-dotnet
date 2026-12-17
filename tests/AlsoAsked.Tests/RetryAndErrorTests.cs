@@ -32,7 +32,10 @@ public sealed class RetryAndErrorTests
         );
         {
             var error = await Assert.ThrowsAsync<ServerException>(() =>
-                first.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                first.Client.GetSearchAsync(
+                    SearchId,
+                    cancellationToken: TestContext.Current.CancellationToken
+                )
             );
             Assert.Equal("8f00000000000009-LHR", error.RayId);
             Assert.Equal(["8f00000000000009-LHR"], error.RayIds);
@@ -47,7 +50,10 @@ public sealed class RetryAndErrorTests
             options => options.MaxRetries = 1
         );
         var second = await Assert.ThrowsAsync<ServerException>(() =>
-            later.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            later.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
         Assert.Equal(2, second.Attempts);
         Assert.Equal("8f00000000000009-LHR", second.RayId);
@@ -66,7 +72,10 @@ public sealed class RetryAndErrorTests
         );
         {
             var error = await Assert.ThrowsAsync<ApiException>(() =>
-                attempts.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                attempts.Client.GetSearchAsync(
+                    SearchId,
+                    cancellationToken: TestContext.Current.CancellationToken
+                )
             );
             Assert.Equal("body-b", error.RayId);
             Assert.Equal(["body-a", "body-b"], error.RayIds);
@@ -90,7 +99,10 @@ public sealed class RetryAndErrorTests
             options => options.MaxRetries = 0
         );
         var redirectError = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            redirect.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            redirect.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
         Assert.Equal("redirect-ray", redirectError.RayId);
         Assert.Equal(["redirect-ray"], redirectError.RayIds);
@@ -127,7 +139,10 @@ public sealed class RetryAndErrorTests
                 options => options.MaxRetries = 0
             );
             var invalidError = await Assert.ThrowsAsync<ApiException>(() =>
-                invalid.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+                invalid.Client.GetSearchAsync(
+                    SearchId,
+                    cancellationToken: TestContext.Current.CancellationToken
+                )
             );
             Assert.Null(invalidError.RayId);
             Assert.Empty(invalidError.RayIds);
@@ -144,8 +159,8 @@ public sealed class RetryAndErrorTests
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TimeSpan.FromMilliseconds(100),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -163,7 +178,8 @@ public sealed class RetryAndErrorTests
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
-                waitTimeout: TimeSpan.Zero,
+                null,
+                new RequestOptions { WaitTimeout = TimeSpan.Zero },
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
@@ -188,8 +204,8 @@ public sealed class RetryAndErrorTests
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TimeSpan.FromMilliseconds(100),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -203,7 +219,7 @@ public sealed class RetryAndErrorTests
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
-            TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
 
         Assert.False(search.Queries is System.Collections.Generic.List<Query>);
@@ -221,8 +237,8 @@ public sealed class RetryAndErrorTests
         var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             running.Client.WaitForSearchAsync(
                 SearchId,
-                TimeSpan.Zero,
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.Zero },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
         Assert.NotNull(error.LastSearch);
@@ -230,8 +246,8 @@ public sealed class RetryAndErrorTests
         var complete = Create(List(Exchange("GET", Path, 200, TestClients.SearchJson)));
         var search = await complete.Client.WaitForSearchAsync(
             SearchId,
-            TimeSpan.Zero,
-            TestContext.Current.CancellationToken
+            new RequestOptions { WaitTimeout = TimeSpan.Zero },
+            cancellationToken: TestContext.Current.CancellationToken
         );
         Assert.True(search.IsComplete);
     }
@@ -280,11 +296,15 @@ public sealed class RetryAndErrorTests
         );
 
         await Assert.ThrowsAsync<RateLimitException>(() =>
-            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+            scripted.Client.GetAccountAsync(
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
         var before = scripted.Clock.Mono;
         await Assert.ThrowsAnyAsync<ApiException>(() =>
-            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+            scripted.Client.GetAccountAsync(
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         // The second 429 ended the first call without a draw, so the second call's backoff takes the 0 draw: 0.5 s.
@@ -315,10 +335,12 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
-        await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
+        await scripted.Client.GetAccountAsync(
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.Contains(
             "another request is still using the idempotency key",
@@ -355,7 +377,7 @@ public sealed class RetryAndErrorTests
         var client = new AlsoAskedClient(ApiKey, options, seams);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            client.GetSearchAsync(SearchId, source.Token)
+            client.GetSearchAsync(SearchId, cancellationToken: source.Token)
         );
 
         Assert.Equal(0, draws);
@@ -377,7 +399,7 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -409,8 +431,8 @@ public sealed class RetryAndErrorTests
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TimeSpan.FromMilliseconds(14_002),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(14_002) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -444,7 +466,7 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -475,7 +497,7 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -497,7 +519,7 @@ public sealed class RetryAndErrorTests
         );
 
         var getError = await Assert.ThrowsAsync<ApiException>(() =>
-            get.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+            get.Client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
 
         Assert.False(getError.Retryable);
@@ -513,7 +535,7 @@ public sealed class RetryAndErrorTests
             post.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -535,7 +557,9 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<ApiException>(() =>
-            scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken)
+            scripted.Client.GetAccountAsync(
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.True(error.Retryable);
@@ -557,7 +581,8 @@ public sealed class RetryAndErrorTests
         await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
-                waitTimeout: TimeSpan.FromMilliseconds(10_502),
+                null,
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(10_502) },
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
@@ -616,7 +641,7 @@ public sealed class RetryAndErrorTests
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
-            TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
 
         Assert.Equal(TimeSpan.Zero, search.CreatedAt.Offset);
@@ -662,7 +687,7 @@ public sealed class RetryAndErrorTests
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
-            TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
 
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(0), search.CreatedAt);
@@ -688,7 +713,7 @@ public sealed class RetryAndErrorTests
 
         var search = await scripted.Client.GetSearchAsync(
             SearchId,
-            TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
 
         Assert.False(search.IsComplete);
@@ -715,7 +740,10 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Equal("req-1", error.RequestId);
@@ -736,7 +764,10 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<ApiException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Equal("req-1", error.RequestId);
@@ -753,7 +784,8 @@ public sealed class RetryAndErrorTests
         await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
-                waitTimeout: TimeSpan.FromSeconds(1),
+                null,
+                new RequestOptions { WaitTimeout = TimeSpan.FromSeconds(1) },
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
@@ -767,7 +799,7 @@ public sealed class RetryAndErrorTests
             post.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                waitTimeout: TimeSpan.FromMilliseconds(100),
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
@@ -799,8 +831,8 @@ public sealed class RetryAndErrorTests
         var waitError = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             wait.Client.WaitForSearchAsync(
                 SearchId,
-                TimeSpan.FromMilliseconds(100),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
         Assert.Equal(SearchId, waitError.SearchId);
@@ -829,8 +861,8 @@ public sealed class RetryAndErrorTests
         var error = await Assert.ThrowsAsync<SearchWaitTimeoutException>(() =>
             scripted.Client.WaitForSearchAsync(
                 SearchId,
-                TimeSpan.FromSeconds(3),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromSeconds(3) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -862,7 +894,10 @@ public sealed class RetryAndErrorTests
         var client = TestClients.Create(handler, maxRetries: 2);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Single(handler.Requests);
@@ -885,7 +920,10 @@ public sealed class RetryAndErrorTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Equal(200, error.StatusCode);
@@ -907,7 +945,10 @@ public sealed class RetryAndErrorTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Contains("redirects are never followed", error.Message, StringComparison.Ordinal);
@@ -951,7 +992,11 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<RateLimitException>(() =>
-            scripted.Client.ListSearchesAsync(3, 10, TestContext.Current.CancellationToken)
+            scripted.Client.ListSearchesAsync(
+                3,
+                10,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Null(error.Page);
@@ -971,7 +1016,10 @@ public sealed class RetryAndErrorTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.StartsWith(
@@ -996,7 +1044,10 @@ public sealed class RetryAndErrorTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.StartsWith(
@@ -1043,7 +1094,7 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -1069,7 +1120,7 @@ public sealed class RetryAndErrorTests
             scripted.Client.StartSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TestContext.Current.CancellationToken
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
     }
@@ -1090,7 +1141,10 @@ public sealed class RetryAndErrorTests
             options => options.MaxRetries = 2
         );
 
-        await scripted.Client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
+        await scripted.Client.DeleteSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(2, scripted.Transport.Consumed);
     }
@@ -1112,7 +1166,10 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<UnknownEndpointException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.StartsWith(Message, error.Message, StringComparison.Ordinal);
@@ -1148,7 +1205,10 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Contains("gzip, br", error.Message, StringComparison.Ordinal);
@@ -1191,7 +1251,10 @@ public sealed class RetryAndErrorTests
         );
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Contains("br", error.Message, StringComparison.Ordinal);

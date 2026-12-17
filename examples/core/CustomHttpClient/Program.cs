@@ -1,4 +1,5 @@
 // snippet:start custom_http_client op.getAccount option.httpClient
+using System.Net;
 using AlsoAsked;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,7 +9,15 @@ var builder = Host.CreateApplicationBuilder(args);
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = DecompressionMethods.All,
+        }
+    )
+    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton(services =>
     AlsoAskedClient.FromEnvironmentVariables(
         new AlsoAskedClientOptions

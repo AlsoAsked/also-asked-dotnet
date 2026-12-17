@@ -6,9 +6,12 @@ var search = await client.StartSearchAsync(["When to plant out broad beans?"]);
 
 try
 {
-    // Production: leave waitTimeout at its default of 20 minutes. Zero reads the search once, then throws if it is
+    // Production: leave WaitTimeout at its default of 20 minutes. Zero reads the search once, then throws if it is
     // still running.
-    search = await client.WaitForSearchAsync(search.Id, waitTimeout: TimeSpan.Zero);
+    search = await client.WaitForSearchAsync(
+        search.Id,
+        new RequestOptions { WaitTimeout = TimeSpan.Zero }
+    );
 }
 catch (SearchWaitTimeoutException e) when (e.SearchId is not null)
 {

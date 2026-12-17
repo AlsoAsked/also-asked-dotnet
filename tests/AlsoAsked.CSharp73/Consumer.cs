@@ -55,6 +55,26 @@ namespace AlsoAsked.CSharp73
             return client.StartSearchAsync(Terms, options);
         }
 
+        /// <summary>Passes per-call overrides in a C# 7.3 object initialiser.</summary>
+        /// <param name="client">The client.</param>
+        /// <returns>The account.</returns>
+        public static Task<Account> GetAccount(AlsoAskedClient client)
+        {
+            if (client == null)
+            {
+                throw new ArgumentNullException(nameof(client));
+            }
+
+            var requestOptions = new RequestOptions
+            {
+                RequestTimeout = TimeSpan.FromSeconds(30),
+                MaxRetries = 2,
+                MaxRetryWait = TimeSpan.FromSeconds(60),
+            };
+            requestOptions.MaxRetries = 3;
+            return client.GetAccountAsync(requestOptions);
+        }
+
         /// <summary>Verifies with string-valued and multi-valued headers.</summary>
         /// <param name="rawBody">The body.</param>
         /// <param name="signingKey">The signing key.</param>

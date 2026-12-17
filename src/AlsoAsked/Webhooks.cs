@@ -107,8 +107,8 @@ public static class Webhooks
     /// <exception cref="ConfigurationException">
     /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
     /// </exception>
-    /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
-    /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
+    /// <exception cref="WebhookVerificationException">The request fails verification: a header is missing or malformed, its timestamp is outside the allowed window, or its signature doesn't match the body.</exception>
+    /// <exception cref="WebhookMalformedBodyException">The signed body is empty, not a JSON object, or undecodable.</exception>
     public static WebhookEvent Verify<TValues>(
         ReadOnlySpan<byte> rawBody,
         IEnumerable<KeyValuePair<string, TValues>> headers,
@@ -146,12 +146,12 @@ public static class Webhooks
     /// use <see cref="VerifyAsync(Stream, IEnumerable{KeyValuePair{string, string}}, string, long, CancellationToken)"/>.
     /// </para>
     /// <para>
-    /// Deliveries reach 250 MB (about 1,000 terms at depth 3). A cap below your largest body fails valid events with
+    /// Deliveries reach 250 MB (about 1,000 terms at depth 3). The cap defaults to 32 MiB (33,554,432 bytes); raise
+    /// <c>maxBodyBytes</c> to accept larger deliveries. A cap below your largest body fails valid events with
     /// <see cref="WebhookBodyTooLargeException"/>, which your handler answers with a 413, and AlsoAsked then retries the
-    /// delivery for about 45 minutes, so leave <c>maxBodyBytes</c> at its default of 1 GiB unless you have a reason. In
-    /// ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this method reads anything: raise it for
-    /// the endpoint first, with <c>[RequestSizeLimit]</c>, <c>DisableRequestSizeLimit</c> or
-    /// <c>IHttpMaxRequestBodySizeFeature</c>.
+    /// delivery for about 45 minutes. In ASP.NET Core, Kestrel's own limit of 30,000,000 bytes applies before this
+    /// method reads anything: raise it for the endpoint first, with <c>[RequestSizeLimit]</c>,
+    /// <c>DisableRequestSizeLimit</c> or <c>IHttpMaxRequestBodySizeFeature</c>.
     /// </para>
     /// <para>
     /// The headers are checked first: both headers present, the timestamp format, the signature format and the
@@ -173,10 +173,10 @@ public static class Webhooks
     ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
     /// var app = builder.Build();
     ///
-    /// // Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
+    /// // Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here, and pass maxBodyBytes too to accept more than the 32 MiB default.
     /// app.MapPost(
     ///     "/webhooks/alsoasked",
-    ///     [RequestSizeLimit(1_073_741_824)]
+    ///     [RequestSizeLimit(33_554_432)]
     ///     async (
     ///         HttpContext context,
     ///         AlsoAskedClient client,
@@ -235,19 +235,18 @@ public static class Webhooks
     /// The webhook signing key, usually from <c>ALSOASKED_WEBHOOK_SIGNING_KEY</c>. It never appears in any message.
     /// </param>
     /// <param name="maxBodyBytes">
-    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 1 GiB by default, so leave it
-    /// unless you have a reason: a cap below your largest body makes valid events fail with
-    /// <see cref="WebhookBodyTooLargeException"/> and a 413, and AlsoAsked then retries them for about 45 minutes. The
-    /// body is held in one buffer, so a value above 2,147,483,591 bytes (the longest array) is an
-    /// <see cref="InvalidArgumentException"/>.
+    /// The most bytes to read before throwing <see cref="WebhookBodyTooLargeException"/>; 32 MiB (33,554,432 bytes) by
+    /// default. A cap below your largest body makes valid events fail with <see cref="WebhookBodyTooLargeException"/>
+    /// and a 413, and AlsoAsked then retries them for about 45 minutes. The body is held in one buffer, so a value
+    /// above 2,147,483,591 bytes (the longest array) is an <see cref="InvalidArgumentException"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The event.</returns>
     /// <exception cref="ConfigurationException">
     /// The signing key is empty, or starts or ends with a space or a character outside printable ASCII.
     /// </exception>
-    /// <exception cref="WebhookVerificationException">The request isn't an authentic, recent AlsoAsked event.</exception>
-    /// <exception cref="WebhookMalformedBodyException">The body is authentic but unusable.</exception>
+    /// <exception cref="WebhookVerificationException">The request fails verification: a header is missing or malformed, its timestamp is outside the allowed window, or its signature doesn't match the body.</exception>
+    /// <exception cref="WebhookMalformedBodyException">The signed body is empty, not a JSON object, or undecodable.</exception>
     /// <exception cref="WebhookBodyTooLargeException">The body is longer than <paramref name="maxBodyBytes"/>.</exception>
     /// <exception cref="InvalidArgumentException"><paramref name="maxBodyBytes"/> is negative or above 2,147,483,591.</exception>
     [SuppressMessage(
@@ -450,7 +449,7 @@ public static class Webhooks
         {
             throw Reject(
                 WebhookVerificationReason.TimestampOutsideTolerance,
-                "The webhook is authentic but its timestamp is more than 300 seconds old or ahead."
+                "The webhook timestamp is outside the allowed window: more than 300 seconds old or ahead."
             );
         }
 
@@ -487,7 +486,7 @@ public static class Webhooks
         catch (DecodeException error)
         {
             throw new WebhookMalformedBodyException(
-                "The webhook body is authentic but empty, not a JSON object or can't be decoded.",
+                "The webhook body is empty, not a JSON object or can't be decoded.",
                 error
             );
         }

@@ -25,7 +25,7 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
-            client.GetAccountAsync(TestContext.Current.CancellationToken)
+            client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
 
         Assert.True(error.Retryable);
@@ -41,7 +41,7 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         await Assert.ThrowsAsync<ApiTimeoutException>(() =>
-            client.GetAccountAsync(TestContext.Current.CancellationToken)
+            client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
     }
 
@@ -60,7 +60,7 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            client.GetAccountAsync(source.Token)
+            client.GetAccountAsync(cancellationToken: source.Token)
         );
 
         Assert.IsNotType<ApiTimeoutException>(error);
@@ -107,7 +107,7 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
-            client.GetAccountAsync(TestContext.Current.CancellationToken)
+            client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
 
         Assert.IsType<HttpRequestException>(error.InnerException);
@@ -126,7 +126,10 @@ public sealed class ClientBehaviourTests
             ["broad beans"],
             cancellationToken: TestContext.Current.CancellationToken
         );
-        await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
+        await client.GetSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         var post = handler.Requests[0];
         var get = handler.Requests[1];
@@ -161,9 +164,15 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
-        var plain = await client.GetSearchAsync("plainbody", TestContext.Current.CancellationToken);
+        var plain = await client.GetSearchAsync(
+            "plainbody",
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.Contains("gzip", error.Message, StringComparison.Ordinal);
         Assert.Equal(SearchId, plain.Id);
@@ -179,7 +188,10 @@ public sealed class ClientBehaviourTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.IsType<InvalidDataException>(error.InnerException);
@@ -193,7 +205,10 @@ public sealed class ClientBehaviourTests
         );
         var client = TestClients.Create(handler);
 
-        var meta = await client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
+        var meta = await client.DeleteSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.False(meta.Replayed);
     }

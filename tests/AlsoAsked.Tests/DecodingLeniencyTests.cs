@@ -56,7 +56,7 @@ public sealed class DecodingLeniencyTests
         var scripted = Create(List(Exchange("GET", Path, 200, body)));
         return await scripted.Client.GetSearchAsync(
             SearchId,
-            TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
     }
 
@@ -70,7 +70,9 @@ public sealed class DecodingLeniencyTests
         var body = "{\"id\":\"acc\",\"credits\":" + token + "}";
         var scripted = Create(List(Exchange("GET", "/account", 200, body)));
 
-        var account = await scripted.Client.GetAccountAsync(TestContext.Current.CancellationToken);
+        var account = await scripted.Client.GetAccountAsync(
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(expected, account.Credits);
         Assert.Equal(0, account.PlanCredits);
@@ -253,7 +255,10 @@ public sealed class DecodingLeniencyTests
         var scripted = Create(List(Exchange("GET", Path, 200, body)));
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            scripted.Client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            scripted.Client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.Equal(200, error.StatusCode);

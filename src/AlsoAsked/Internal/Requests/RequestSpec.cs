@@ -23,11 +23,8 @@ internal sealed class RequestSpec
     /// <summary>Gets the key carried into <see cref="AlsoAsked.ResponseMeta"/> and errors: a search's POST and its polls set it.</summary>
     internal string? MetaIdempotencyKey { get; init; }
 
-    /// <summary>Gets the time to headers of each attempt, in milliseconds.</summary>
+    /// <summary>Gets the total limit of each attempt, covering connect, headers and body, in milliseconds.</summary>
     internal double RequestTimeout { get; init; }
-
-    /// <summary>Gets a value indicating whether <c>RequestTimeout</c> is the default.</summary>
-    internal bool TimeoutIsDefault { get; init; }
 
     internal int MaxRetries { get; init; }
 
@@ -40,7 +37,7 @@ internal sealed class RequestSpec
 
     /// <summary>
     /// Gets a value indicating whether this is <c>waitForSearch</c>'s first GET: its first attempt is sent even when
-    /// the wait bound has passed, and the wait bound cuts neither its time to headers nor its body read.
+    /// the wait bound has passed, and the wait bound cuts neither its attempt timeout nor its body read.
     /// </summary>
     internal bool FirstAttemptAtOnce { get; init; }
 

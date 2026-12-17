@@ -15,6 +15,6 @@ public static class WebhookVerificationReason
     /// <summary>The signature doesn't match the body; the usual cause is a body that was parsed and re-serialised. The wire value <c>signature_mismatch</c>.</summary>
     public const string SignatureMismatch = "signature_mismatch";
 
-    /// <summary>The event is authentic but signed more than 300 seconds from now. The wire value <c>timestamp_outside_tolerance</c>.</summary>
+    /// <summary>The timestamp is outside the allowed window: more than 300 seconds from now. The wire value <c>timestamp_outside_tolerance</c>.</summary>
     public const string TimestampOutsideTolerance = "timestamp_outside_tolerance";
 }

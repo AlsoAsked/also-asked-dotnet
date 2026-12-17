@@ -400,7 +400,7 @@ public sealed class ConformanceTests
         if (write.ResultsPath is null)
         {
             var missing =
-                $"python3 isn't available to run check_observations.py; the raw observations are in {write.Observations}.";
+                $"python3 isn't available to run the observation checker; the raw observations are in {write.Observations}.";
             if (Corpus.InCi)
             {
                 Assert.Fail(missing);
@@ -427,5 +427,36 @@ public sealed class ConformanceTests
             check.Value.ExitCode == 0,
             $"check_results.py failed on {resultsPath}:\n{check.Value.Output}"
         );
+    }
+
+    [Fact]
+    public async Task CheckerServeModeAnswersDocumentRequests()
+    {
+        RequireFixtures();
+        if (!ConformanceFixture.PythonAvailable())
+        {
+            const string NoPython =
+                "python3 isn't available, and the observation checker needs it.";
+            if (Corpus.InCi)
+            {
+                Assert.Fail(NoPython);
+            }
+
+            Assert.Skip(NoPython);
+        }
+
+        using var checker = Checker.Start();
+        var document = new JsonObject
+        {
+            ["format"] = "also-asked-observations/1",
+            ["sdk"] = Corpus.Language,
+            ["sdkVersion"] = ConformanceResults.SdkVersion(),
+            ["contract"] = "test",
+            ["observations"] = new JsonObject(),
+        };
+
+        var answer = await checker.CheckDocumentAsync(document);
+
+        Assert.NotNull(answer["results"]);
     }
 }

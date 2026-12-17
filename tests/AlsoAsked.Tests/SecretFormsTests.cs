@@ -212,16 +212,25 @@ public sealed class SecretFormsTests
                 "outcome-unknown" => () =>
                     client.PerformSearchAsync(["beans"], cancellationToken: token),
                 "search-deleted" => () =>
-                    client.WaitForSearchAsync("k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg", null, token),
+                    client.WaitForSearchAsync(
+                        "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg",
+                        cancellationToken: token
+                    ),
                 "wait-timeout" => () =>
                     client.WaitForSearchAsync(
                         "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg",
-                        TimeSpan.FromMilliseconds(1),
-                        token
+                        new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(1) },
+                        cancellationToken: token
                     ),
-                "invalid-argument" => () => client.GetSearchAsync("not valid!", token),
-                "validation" or "rate-limit" => () => client.ListSearchesAsync(1, 500, token),
-                _ => () => client.GetSearchAsync("k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg", token),
+                "invalid-argument" => () =>
+                    client.GetSearchAsync("not valid!", cancellationToken: token),
+                "validation" or "rate-limit" => () =>
+                    client.ListSearchesAsync(1, 500, cancellationToken: token),
+                _ => () =>
+                    client.GetSearchAsync(
+                        "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg",
+                        cancellationToken: token
+                    ),
             }
         );
     }
@@ -284,7 +293,7 @@ public sealed class SecretFormsTests
         );
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
-            client.GetAccountAsync(TestContext.Current.CancellationToken)
+            client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
 
         Assert.NotNull(error.InnerException);

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
@@ -72,7 +71,11 @@ internal sealed class Attempts
             body
         );
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(spec.CancellationToken);
-        attempt.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(timeout, int.MaxValue - 1d)));
+        using var timer = TimerHandle.Start(
+            seams.Time,
+            TimeSpan.FromMilliseconds(Math.Min(timeout, int.MaxValue - 1d)),
+            () => CancelQuietly(attempt)
+        );
         TransportResponse response;
         try
         {
@@ -104,6 +107,18 @@ internal sealed class Attempts
                 attempt.Token
             )
             .ConfigureAwait(false);
+    }
+
+    private static void CancelQuietly(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The attempt finished just as its timer fired.
+        }
     }
 
     private async Task<Sent> ReadResponseAsync(
@@ -223,7 +238,7 @@ internal sealed class Attempts
         };
 
     /// <summary>
-    /// Returns the wait bound of this attempt: none for <c>waitForSearch</c>'s first attempt, whose time to headers is
+    /// Returns the wait bound of this attempt: none for <c>waitForSearch</c>'s first attempt, whose attempt timeout is
     /// the request timeout and whose body read the wait timeout doesn't cut.
     /// </summary>
     private static Bound? AttemptBound(Exchange exchange) =>
@@ -231,7 +246,7 @@ internal sealed class Attempts
             ? null
             : exchange.Spec.WaitBound;
 
-    /// <summary>Returns the body to send and the per-attempt timeout: shortened to the wait bound and, for an async POST, to the default.</summary>
+    /// <summary>Returns the body to send and the per-attempt timeout, shortened to the wait bound.</summary>
     private (byte[]? Body, double Timeout) Prepare(Exchange exchange)
     {
         var spec = exchange.Spec;
@@ -246,18 +261,9 @@ internal sealed class Attempts
             timeout = Math.Max(1, Math.Min(timeout, limit.TotalMilliseconds));
         }
 
-        if (!exchange.IsPost || spec.Search is null)
-        {
-            return (spec.Body?.Invoke(false), timeout);
-        }
-
-        var asynchronous = spec.Search.WantsAsync(timeout);
-        if (asynchronous && spec.TimeoutIsDefault)
-        {
-            timeout = Math.Min(timeout, Defaults.RequestTimeoutOther);
-        }
-
-        return (spec.Body?.Invoke(asynchronous), timeout);
+        return (!exchange.IsPost || spec.Search is null)
+            ? (spec.Body?.Invoke(false), timeout)
+            : (spec.Body?.Invoke(spec.Search.WantsAsync(timeout)), timeout);
     }
 
     private List<KeyValuePair<string, string>> BuildHeaders(Exchange exchange, bool hasBody)
@@ -305,31 +311,7 @@ internal sealed class Attempts
             buffer.Write(chunk, 0, read);
         }
 
-        var bytes = buffer.ToArray();
-        if (
-            response.Decompressed
-            && response.Status is >= 200 and < 300
-            && bytes.Length > 0
-            && !IsCompleteJson(bytes)
-        )
-        {
-            throw new InvalidDataException("The compressed body is truncated or corrupt.");
-        }
-
-        return bytes;
-    }
-
-    private static bool IsCompleteJson(byte[] body)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        return buffer.ToArray();
     }
 }
 
@@ -383,20 +365,22 @@ internal sealed class InactivityStream : Stream
         {
             // Race the read against the limit instead of relying on the token: .NET Framework's response stream
             // doesn't look at it until the read completes.
-            var delay = Task.Delay(
-                TimeSpan.FromMilliseconds(Math.Min(limit, int.MaxValue - 1d)),
-                cts.Token
+            var stopped = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously
             );
-            if (await Task.WhenAny(read, delay).ConfigureAwait(false) != read)
+            using var registration = cts.Token.Register(() => stopped.TrySetCanceled(cts.Token));
+            using var timer = TimerHandle.Start(
+                seams.Time,
+                TimeSpan.FromMilliseconds(Math.Min(limit, int.MaxValue - 1d)),
+                () => stopped.TrySetResult(true)
+            );
+            if (await Task.WhenAny(read, stopped.Task).ConfigureAwait(false) != read)
             {
                 Abandon(read, cts);
                 callerToken.ThrowIfCancellationRequested();
                 cancellationToken.ThrowIfCancellationRequested();
                 throw new TimeoutException("The body stopped arriving.");
             }
-
-            // The read finished first: stop the timer, which would otherwise run out its limit.
-            cts.Cancel();
         }
 
         try

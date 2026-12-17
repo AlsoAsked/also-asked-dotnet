@@ -5,7 +5,7 @@
     <AssemblyName>AlsoAsked</AssemblyName>
     <!-- Versions: AssemblyVersion stays at the major for strong-named binding. The package version
          is <Version> in Directory.Build.props, which the release task reads. -->
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</FileVersion>
     <!-- Package. Published only by release.yml. -->
     <IsPackable>true</IsPackable>
@@ -22,7 +22,8 @@
     <PackageTags>alsoasked;people-also-ask;api-client</PackageTags>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <!-- Package validation: both assets must expose identical APIs, and the package must stay compatible with 1.0.0. -->
+    <!-- Package validation: both assets must expose identical APIs, and the package must stay compatible with 1.0.0.
+         The 2.0 API breaks are intentional and listed in CompatibilitySuppressions.xml. -->
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
     <EnableStrictModeForCompatibleFrameworksInPackage>true</EnableStrictModeForCompatibleFrameworksInPackage>
@@ -67,6 +68,9 @@
     />
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo

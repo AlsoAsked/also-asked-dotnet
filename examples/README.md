@@ -42,7 +42,7 @@ The Region column is the name of the `snippet:start` region in the file. The REA
 | [`core/SignWebhook`](core/SignWebhook/Program.cs) | Sign a sample webhook body for a test of your handler, then verify it; needs no server. | `sign_webhook` |
 | [`core/IdempotencyKey`](core/IdempotencyKey/Program.cs) | Create the key before the call, keep it with the job and pass it on every run. | `idempotency_key` |
 | [`core/Configuration`](core/Configuration/Program.cs) | `FromEnvironmentVariables()` with client options. | `configuration` |
-| [`core/CustomHttpClient`](core/CustomHttpClient/Program.cs) | The `IHttpClientFactory` form with redirects off and the client's timeout left to the SDK. | `custom_http_client` |
+| [`core/CustomHttpClient`](core/CustomHttpClient/Program.cs) | The `IHttpClientFactory` form with a pooled `SocketsHttpHandler`, redirects off, decompression on and the client's timeout left to the SDK. | `custom_http_client` |
 
 ### Error handling
 

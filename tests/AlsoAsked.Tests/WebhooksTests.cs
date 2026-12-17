@@ -271,6 +271,19 @@ public sealed class WebhooksTests
         Assert.DoesNotContain(apiKey, api.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("not-a-timestamp")]
+    [InlineData("179612640a")]
+    public void VerifyRejectsATimestampThatIsNotDigits(string timestamp)
+    {
+        var headers = Signed();
+        headers[TimestampHeader] = timestamp;
+
+        var error = Reject(() => Webhooks.Verify(Body, headers, Key));
+
+        Assert.Equal(WebhookVerificationReason.InvalidTimestamp, error.Reason);
+    }
+
     [Fact]
     public void VerifyRejectsAStaleAndAFutureTimestamp()
     {
@@ -311,6 +324,24 @@ public sealed class WebhooksTests
         );
 
         AssertSample(webhook);
+    }
+
+    [Fact]
+    public void VerifyAsyncDefaultsToThe32MiBCap()
+    {
+        var method = typeof(Webhooks).GetMethod(
+            nameof(Webhooks.VerifyAsync),
+            [
+                typeof(Stream),
+                typeof(IEnumerable<KeyValuePair<string, string>>),
+                typeof(string),
+                typeof(long),
+                typeof(CancellationToken),
+            ]
+        );
+
+        Assert.NotNull(method);
+        Assert.Equal(33_554_432L, method.GetParameters()[3].DefaultValue);
     }
 
     [Fact]

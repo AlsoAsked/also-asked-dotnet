@@ -56,6 +56,7 @@ internal static class ScenarioRunner
                 ["kind"] = "scenario",
                 ["pass"] = "in-process",
                 ["construct"] = ObserveConstruct(setup, construct),
+                ["requests"] = new JsonArray(),
             };
             return new ScenarioRun(onlyConstruct, UnknownExpectations(expected));
         }
@@ -72,6 +73,11 @@ internal static class ScenarioRunner
                     ["pass"] = setup.PassName,
                     ["construct"] = constructObservation,
                 };
+                if (!setup.Socket)
+                {
+                    constructError["requests"] = new JsonArray();
+                }
+
                 return new ScenarioRun(constructError, UnknownExpectations(expected));
             }
         }
@@ -175,7 +181,8 @@ internal static class ScenarioRunner
                 ? Corpus.ParseTime(start)
                 : Corpus.DefaultClockStart,
             clockSpec.At("serverOffset").Num() ?? 0,
-            (clockSpec.At("sleepOverrun").Num() ?? 0) * 1000
+            (clockSpec.At("sleepOverrun").Num() ?? 0) * 1000,
+            realExplicitTimers: socket
         );
         IReadOnlyDictionary<string, string> placeholders = InProcessPlaceholders;
         string? sessionId = null;
@@ -304,11 +311,7 @@ internal static class ScenarioRunner
     private static JsonObject DefaultsDump(ClientConfig config, Seams seams) =>
         new()
         {
-            ["requestTimeout"] = new JsonObject
-            {
-                ["synchronousPerformSearchPost"] = config.SyncPostRequestTimeout / 1000,
-                ["other"] = config.OtherRequestTimeout / 1000,
-            },
+            ["requestTimeout"] = config.RequestTimeout / 1000,
             ["maxRetries"] = config.MaxRetries,
             ["maxRetryWait"] = config.MaxRetryWait / 1000,
             ["waitTimeout"] = config.WaitTimeout / 1000,

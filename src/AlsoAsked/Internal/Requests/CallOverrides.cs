@@ -1,4 +1,3 @@
-using System;
 using System.Runtime.InteropServices;
 using AlsoAsked.Internal.Validation;
 
@@ -12,14 +11,25 @@ internal readonly record struct CallOverrides(
     double? MaxRetryWait
 )
 {
-    internal static CallOverrides Create(
-        TimeSpan? requestTimeout,
-        int? maxRetries,
-        TimeSpan? maxRetryWait
-    ) =>
-        new(
-            Arguments.RequestTimeout(requestTimeout),
-            Arguments.MaxRetries(maxRetries),
-            Arguments.MaxRetryWait(maxRetryWait)
+    internal static CallOverrides Create(RequestOptions? options, bool supportsWaitTimeout)
+    {
+        if (options is null)
+        {
+            return default;
+        }
+
+        if (!supportsWaitTimeout && options.WaitTimeout is not null)
+        {
+            throw Arguments.Invalid(
+                nameof(RequestOptions.WaitTimeout),
+                "WaitTimeout is supported only by PerformSearchAsync and WaitForSearchAsync."
+            );
+        }
+
+        return new(
+            Arguments.RequestTimeout(options.RequestTimeout),
+            Arguments.MaxRetries(options.MaxRetries),
+            Arguments.MaxRetryWait(options.MaxRetryWait)
         );
+    }
 }

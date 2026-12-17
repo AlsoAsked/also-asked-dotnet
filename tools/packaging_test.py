@@ -2,7 +2,7 @@
 
 Usage:
     python3 tools/packaging_test.py artifacts/package                    # the built .nupkg, from a local feed
-    python3 tools/packaging_test.py --from-registry 1.0.0-beta.1         # the published package, from nuget.org
+    python3 tools/packaging_test.py --from-registry 2.0.0                # the published package, from nuget.org
 
 The consumer is a throwaway console project outside the repository (net10.0; with --framework net481, on Windows, a
 .NET Framework 4.8.1 one that loads the package's netstandard2.0 asset). It has NuGet audit on, no repository props, no
@@ -138,8 +138,8 @@ def check_tokens(nupkg: Path, work: Path) -> list[str]:
         asset = Path(path).parent.name
         if token != expected:
             problems.append(f"lib/{asset}/AlsoAsked.dll has public key token {token}, expected {expected}")
-        if version != "1.0.0.0":
-            problems.append(f"lib/{asset}/AlsoAsked.dll has assembly version {version}, expected 1.0.0.0")
+        if version != "2.0.0.0":
+            problems.append(f"lib/{asset}/AlsoAsked.dll has assembly version {version}, expected 2.0.0.0")
     return problems
 
 

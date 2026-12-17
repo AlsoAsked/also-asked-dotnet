@@ -243,7 +243,8 @@ internal static class ReplyReader
     /// <summary>
     /// Parses <c>Retry-After</c> as seconds or an HTTP-date relative to the response's <c>Date</c> (the local clock
     /// when <c>Date</c> is missing or unusable). Returns the wait in milliseconds, clamped to 0 … 365 days, or null
-    /// when the header is missing or unusable.
+    /// when the header is missing or unusable. Delta-seconds use the standard integer parser, so an overflowing value
+    /// is unusable.
     /// </summary>
     internal static double? ParseRetryAfter(Reply reply, DateTimeOffset now)
     {
@@ -255,7 +256,14 @@ internal static class ReplyReader
 
         if (Digits.IsMatch(value))
         {
-            return ClampedSeconds(value) * 1000;
+            return long.TryParse(
+                value,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var seconds
+            )
+                ? Math.Min(seconds, MaxRetryAfterSeconds) * 1000
+                : null;
         }
 
         var retryAt = ParseHttpDate(value);
@@ -268,22 +276,6 @@ internal static class ReplyReader
         var date = dateHeader is null ? null : ParseHttpDate(dateHeader);
         var wait = (retryAt.Value - (date ?? now)).TotalMilliseconds;
         return Math.Min(Math.Max(0, wait), MaxRetryAfterSeconds * 1000d);
-    }
-
-    // Delta-seconds of any length, read as text so no digit string overflows, clamped to a year.
-    private static long ClampedSeconds(string digits)
-    {
-        var significant = digits.TrimStart('0');
-        return
-            significant.Length <= 9
-            && long.TryParse(
-                significant.Length == 0 ? "0" : significant,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var seconds
-            )
-            ? Math.Min(seconds, MaxRetryAfterSeconds)
-            : MaxRetryAfterSeconds;
     }
 
     /// <summary>

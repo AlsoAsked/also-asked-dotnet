@@ -20,7 +20,7 @@ dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CA1515.severity = none
 # CA1062: xUnit passes the arguments of a test method.
 dotnet_diagnostic.CA1062.severity = none
-# CA2000: the fixture owns the server, the client owns the handler it is given, and tests dispose the clients.
+# CA2000: the fixture owns the server, the client owns the handler it is given, and tests dispose their HTTP clients.
 dotnet_diagnostic.CA2000.severity = none
 # MA0150: tests assert that ToString of the client, which has no override, leaves the API key out.
 dotnet_diagnostic.MA0150.severity = none

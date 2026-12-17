@@ -67,7 +67,7 @@ for its replacement. Naming `cancellationToken:` works for every operation.
 
 ## Logger: `Microsoft.Extensions.Logging.ILogger`
 
-`AlsoAskedClientOptions.Logger` is a new option in 2.0; 1.0 had no logger option or callback. It takes a
+`AlsoAskedClientOptions.Logger` is a new option in 2.0; 1.0 had no logger option. It takes a
 `Microsoft.Extensions.Logging.ILogger`. Diagnostics are written at debug level, one line per attempt, retry or
 response; they never include the API key, webhook signing key, request or response bodies, or full header maps.
 Exceptions thrown by the logger are caught and dropped, so a logger never changes a call's outcome.
@@ -88,12 +88,26 @@ where you only use it to close the SDK. An `HttpClient` you injected is still yo
 ## Timeouts
 
 `RequestTimeout` now defaults to 130 seconds for every operation; in 1.0 only the synchronous `PerformSearchAsync`
-POST got 130 seconds and every other request got a 30-second request timeout. It is a total per-attempt limit covering
-connecting, the response headers and reading the body.
+POST got 130 seconds and every other request got 30 seconds. It is a total per-attempt limit covering connecting, the
+response headers and reading the body. The 30-second body-inactivity limit is unchanged. If your code relied on the
+30-second timeout for GETs, set `RequestTimeout` explicitly.
 
-The 30-second request timeout for non-synchronous requests is now 130 seconds. The 30-second body-inactivity limit is
-unchanged: it applies only after the response headers arrive, to gaps between body bytes, and never covers the wait
-for headers. If your code relied on the 30-second request timeout for GETs, set `RequestTimeout` explicitly.
+When the deadline or `WaitTimeout` cuts short the wait after a `429`, the call now raises `ApiTimeoutException`; 1.0
+raised the `RateLimitException`. If you catch `RateLimitException` around calls with a deadline, catch
+`ApiTimeoutException` too.
+
+## Compression with an injected `HttpClient`
+
+1.0 asked for gzip and decoded it itself. 2.0 leaves compression to the HTTP handler: the client the SDK creates
+enables it, but an `HttpClient` you inject gets compressed responses only if its handler sets
+`AutomaticDecompression`:
+
+```csharp
+var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
+```
+
+Without it, large search responses arrive uncompressed. If your handler adds an `Accept-Encoding` header without
+decompressing, responses fail with `UnexpectedResponseException`.
 
 ## Webhooks
 
@@ -121,8 +135,9 @@ To migrate:
 - `Webhooks.VerifyAsync` defaults to a 32 MiB (33,554,432-byte) cap instead of 1 GiB. Pass `maxBodyBytes` to accept
   larger deliveries; the raw-bytes `Webhooks.Verify` keeps no cap. The example handler also raises Kestrel's endpoint
   limit to match.
-- Out-of-window failures report that the timestamp is outside the allowed window; checking tolerance still runs before
-  the signature, so the message no longer calls the request authentic.
+- The timestamp is now checked before the signature; 1.0 verified the signature first. A delivery that is both
+  expired and wrongly signed now fails with `TimestampOutsideTolerance` instead of `SignatureMismatch`, so that reason
+  no longer means the request was authentic.
 
 ## Removed members
 
@@ -137,13 +152,8 @@ against 2.0; a 1.x binary can't load the 2.0 assembly in place.
 
 ## Also changed in 2.0
 
-- Integer fields use the platform JSON decoder; fractions, wrong types and out-of-range numbers decode as missing, and
-  coordinates still accept any finite number.
-- Timestamps use the platform date-time parser, require an offset and convert to UTC.
-- Response compression is negotiated and decoded by the HTTP stack; an unknown `Content-Encoding` left by the stack is
-  an `UnexpectedResponseException` naming it.
-- `Retry-After` and `Date` accept the three standard HTTP-date forms; rate-limit header integers are parsed as `long`
-  with overflow unusable, and overflowing `Retry-After` seconds are unparsable.
-- Base URLs are parsed as `System.Uri`; only non-https/non-loopback http, userinfo, a query or fragment, an empty path
-  and a final `v1` segment are refused.
-- Statuses 500 through 599 count as server errors; a poll that keeps getting `429` backs off up to 8 seconds.
+- A response field of the wrong type, or a number that doesn't fit its field, reads as missing instead of failing the
+  whole response.
+- An exception from `PerformSearchAsync` after the search was created is no longer retryable; call
+  `WaitForSearchAsync` with its search ID instead.
+- A poll that keeps getting `429` without `Retry-After` backs off up to 8 seconds.

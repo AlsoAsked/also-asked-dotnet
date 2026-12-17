@@ -19,6 +19,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 - `Retry-After` and `Date` accept the three standard HTTP-date forms, and rate-limit header integers are parsed as `long` with overflow unusable.
 - `requestTimeout` now bounds each whole attempt, including reading the body, and a body read fails after 30 seconds without a byte.
 - Base URLs are parsed as `System.Uri`; only non-https/non-loopback http, userinfo, a query or fragment, an empty path and a final `v1` segment are refused.
+- The netstandard2.0 asset now depends on `Microsoft.Bcl.TimeProvider` for its internal clock.
 - **Breaking:** Webhook bodies created through API v1 are rejected with `WebhookMalformedBodyException`; v1 body normalisation is gone.
 - **Breaking:** `Search.IsDeleted` and `SearchSummary.IsDeleted` are gone; use `Deleted`.
 - A retried DELETE's typed `not_found` after an earlier no-response or 5xx is success without a confirming GET.

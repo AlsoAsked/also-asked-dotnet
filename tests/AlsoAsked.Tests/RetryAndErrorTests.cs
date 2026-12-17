@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Http;
+using AlsoAsked.Tests.Conformance;
 using AlsoAsked.Tests.Support;
 using Xunit;
 using static AlsoAsked.Tests.Support.ScriptedClient;
@@ -334,18 +335,14 @@ public sealed class RetryAndErrorTests
     {
         using var source = new CancellationTokenSource();
         var draws = 0;
-        var sleeps = 0;
+        var clock = new VirtualClock(0, 0);
         var seams = new Seams
         {
+            Time = clock,
             Random = () =>
             {
                 draws++;
                 return 0;
-            },
-            Sleep = (_, _) =>
-            {
-                sleeps++;
-                return Task.CompletedTask;
             },
             Transport = new ResponseCancellingTransport(source),
         };
@@ -362,7 +359,7 @@ public sealed class RetryAndErrorTests
         );
 
         Assert.Equal(0, draws);
-        Assert.Equal(0, sleeps);
+        Assert.Empty(clock.Sleeps);
     }
 
     [Fact]

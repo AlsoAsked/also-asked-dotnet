@@ -54,7 +54,7 @@ internal sealed class RetryLoop
                 spec,
                 exchange.AttemptNumber,
                 sent,
-                Math.Max(0, (seams.Now() - sent.SentAt).TotalMilliseconds)
+                Math.Max(0, (seams.Time.GetUtcNow() - sent.SentAt).TotalMilliseconds)
             );
             exchange.LastSent = sent;
             exchange.LastAttemptAt = sent.SentAt;
@@ -165,7 +165,9 @@ internal sealed class RetryLoop
 
         var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
         Diagnostics.Retry(logger, spec, exchange.AttemptNumber, sleep, $"status {reply.Status}");
-        await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
+        await TimeProviderDelay
+            .DelayAsync(seams.Time, sleep, spec.CancellationToken)
+            .ConfigureAwait(false);
         var pastBound =
             action.Conflict
             && (search?.ConflictBound?.Expired() == true || spec.WaitBound?.Expired() == true);
@@ -213,7 +215,9 @@ internal sealed class RetryLoop
             sleep,
             sent.TimedOut ? "timeout" : "no response"
         );
-        await seams.Sleep(sleep, spec.CancellationToken).ConfigureAwait(false);
+        await TimeProviderDelay
+            .DelayAsync(seams.Time, sleep, spec.CancellationToken)
+            .ConfigureAwait(false);
         if (cut)
         {
             throw errors.Deadline(exchange, partial);

@@ -63,7 +63,7 @@ internal sealed class Attempts
     {
         var spec = exchange.Spec;
         var (body, timeout) = Prepare(exchange);
-        var sentAt = seams.Now();
+        var sentAt = seams.Time.GetUtcNow();
         Diagnostics.Attempt(config.Logger, spec, exchange.AttemptNumber, timeout);
         var request = new TransportRequest(
             new HttpMethod(spec.Method),
@@ -135,7 +135,7 @@ internal sealed class Attempts
                     || !spec.CancellationToken.IsCancellationRequested
                 )
             {
-                var partial = new Reply(response.Status, headers, [], seams.Now());
+                var partial = new Reply(response.Status, headers, [], seams.Time.GetUtcNow());
                 return Failure(
                     SentKind.Partial,
                     sentAt,
@@ -168,7 +168,7 @@ internal sealed class Attempts
             Kind = SentKind.Whole,
             SentAt = sentAt,
             Timeout = timeout,
-            Reply = new Reply(302, redirect, [], seams.Now())
+            Reply = new Reply(302, redirect, [], seams.Time.GetUtcNow())
             {
                 // Another path or port on the same host sent the key nowhere new, so it isn't the other-host case.
                 FollowedFrom = otherHost ? sent.Host : null,
@@ -219,7 +219,7 @@ internal sealed class Attempts
             Kind = SentKind.Whole,
             SentAt = sentAt,
             Timeout = timeout,
-            Reply = new Reply(status, headers, body, seams.Now()),
+            Reply = new Reply(status, headers, body, seams.Time.GetUtcNow()),
         };
 
     /// <summary>

@@ -7,17 +7,20 @@ namespace AlsoAsked.Internal.Requests;
 /// <summary>A bound on the time a call may take, on the monotonic clock.</summary>
 internal sealed class Bound
 {
-    private readonly Func<double> monotonic;
-    private readonly double end;
+    private readonly TimeProvider time;
+    private readonly long start;
+    private readonly TimeSpan duration;
 
-    internal Bound(double milliseconds, Func<double> monotonic)
+    internal Bound(double milliseconds, TimeProvider time)
     {
-        this.monotonic = monotonic;
-        end = monotonic() + Math.Max(0, milliseconds);
+        this.time = time;
+        start = time.GetTimestamp();
+        duration = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
     }
 
     /// <summary>Returns the milliseconds left, never below zero.</summary>
-    internal double Remaining() => Math.Max(0, end - monotonic());
+    internal double Remaining() =>
+        Math.Max(0, (duration - time.GetElapsedTime(start)).TotalMilliseconds);
 
     /// <summary>Returns whether no time is left.</summary>
     internal bool Expired() => Remaining() <= 0;

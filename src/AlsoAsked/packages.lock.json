@@ -17,6 +17,15 @@
           "System.Threading.Tasks.Extensions": "4.6.3"
         }
       },
+      "Microsoft.Bcl.TimeProvider": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Z5S6MxHwVp5PLtVhTPSNa6sesilQ5UawmcL2A41KtQa/VGZBxof8bgcY9HYRdb3bnv1OAUGMP8cQzsnk4BhorQ==",
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.16"
+        }
+      },
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
         "requested": "[5.6.0, )",

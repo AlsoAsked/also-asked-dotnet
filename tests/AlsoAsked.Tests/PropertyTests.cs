@@ -6,6 +6,7 @@ using System.Text;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Decoding;
 using AlsoAsked.Internal.Requests;
+using AlsoAsked.Tests.Conformance;
 using Xunit;
 
 #pragma warning disable CA5394 // Seeded property-style tests: determinism, not security.
@@ -110,15 +111,15 @@ public sealed class PropertyTests
         for (var iteration = 0; iteration < 500; iteration++)
         {
             var delay = random.NextDouble() * 20_000;
-            var now = 0d;
+            var clock = new VirtualClock(0, 0);
             var bounds = new List<Bound?>();
             for (var index = 0; index < random.Next(0, 4); index++)
             {
                 var limit = random.NextDouble() * 10_000;
-                bounds.Add(new Bound(limit, () => now));
+                bounds.Add(new Bound(limit, clock));
             }
 
-            now = random.NextDouble() * 2_000;
+            clock.Advance(random.NextDouble() * 2_000, TestContext.Current.CancellationToken);
             var expectedRemaining = bounds
                 .Where(bound => bound is not null)
                 .Select(bound => bound!.Remaining())

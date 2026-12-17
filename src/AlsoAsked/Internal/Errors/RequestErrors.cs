@@ -13,12 +13,12 @@ namespace AlsoAsked.Internal.Errors;
 /// </summary>
 internal sealed class RequestErrors
 {
-    private readonly Func<DateTimeOffset> now;
+    private readonly TimeProvider time;
     private readonly string apiKey;
 
-    internal RequestErrors(Func<DateTimeOffset> now, string apiKey)
+    internal RequestErrors(TimeProvider time, string apiKey)
     {
-        this.now = now;
+        this.time = time;
         this.apiKey = apiKey;
     }
 
@@ -93,7 +93,8 @@ internal sealed class RequestErrors
     }
 
     /// <summary>Returns the parsed Retry-After, in milliseconds.</summary>
-    internal double? RetryAfter(Reply reply) => ReplyReader.ParseRetryAfter(reply, now());
+    internal double? RetryAfter(Reply reply) =>
+        ReplyReader.ParseRetryAfter(reply, time.GetUtcNow());
 
     /// <summary>
     /// Builds the contract's error for a response that isn't a success: after an ambiguous POST /search, the
@@ -143,7 +144,7 @@ internal sealed class RequestErrors
             + TrailingHint(bodyType, typedMessage, body, reply, retryAfter)
             + Messages.RequestSuffix(
                 identity,
-                now(),
+                time.GetUtcNow(),
                 // A search that is gone from the history can't be waited for.
                 known?.Wire == "not_found"
                 && reply.Status != 429
@@ -175,12 +176,12 @@ internal sealed class RequestErrors
         var identity = detail.Identity ?? exchange.Identity();
         var encoding = detail.Encoding;
         var message = reply.IsRedirect
-            ? Messages.Redirect(reply, identity, now(), CreatedSearchId(exchange))
+            ? Messages.Redirect(reply, identity, time.GetUtcNow(), CreatedSearchId(exchange))
             : Messages.DecodeFailure(
                 reply.Status,
                 identity,
                 detail.ResendKey,
-                now(),
+                time.GetUtcNow(),
                 encoding,
                 CreatedSearchId(exchange)
             );
@@ -235,7 +236,7 @@ internal sealed class RequestErrors
         var identity = exchange.Identity();
         var (lastMeta, lastRetryAfter) = Answer(exchange, null, spec.MetaIdempotencyKey);
         return new ApiTimeoutException(
-            Messages.Deadline(identity, now()),
+            Messages.Deadline(identity, time.GetUtcNow()),
             Context(
                 lastMeta,
                 lastRetryAfter,
@@ -275,7 +276,12 @@ internal sealed class RequestErrors
         var (meta, retryAfter) = Answer(exchange, null, spec.MetaIdempotencyKey);
         var identity = exchange.Identity();
         var createdSearchId = CreatedSearchId(exchange);
-        var message = Messages.Connection(sent.TimedOut, identity, now(), createdSearchId);
+        var message = Messages.Connection(
+            sent.TimedOut,
+            identity,
+            time.GetUtcNow(),
+            createdSearchId
+        );
         var context = Context(
             meta,
             retryAfter,
@@ -312,7 +318,7 @@ internal sealed class RequestErrors
             conflict,
             exchange.AttemptNumber,
             who,
-            now()
+            time.GetUtcNow()
         );
         var (meta, retryAfter) = Answer(exchange, reply, pending.Key);
         return new SearchOutcomeUnknownException(
@@ -346,7 +352,7 @@ internal sealed class RequestErrors
         double? retryAfter
     ) =>
         new(
-            Messages.WaitTimeout(searchId, identity, now()),
+            Messages.WaitTimeout(searchId, identity, time.GetUtcNow()),
             Context(meta, retryAfter, searchId, requestId: identity?.LastRequestId),
             lastSearch,
             key
@@ -362,7 +368,7 @@ internal sealed class RequestErrors
     )
     {
         return new(
-            Messages.Deleted(searchId, identity, whileWaiting, now()),
+            Messages.Deleted(searchId, identity, whileWaiting, time.GetUtcNow()),
             Context(meta, null, searchId, requestId: identity.LastRequestId),
             key
         );

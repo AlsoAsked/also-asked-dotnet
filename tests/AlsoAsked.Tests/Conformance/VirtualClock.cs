@@ -4,14 +4,15 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using AlsoAsked.Internal.Configuration;
 
 namespace AlsoAsked.Tests.Conformance;
 
-/// <summary>A virtual wall clock, monotonic clock, sleep and timers for one scenario, in milliseconds.</summary>
-internal sealed class VirtualClock
+/// <summary>A virtual wall clock, monotonic clock, sleep and timers for one scenario, as a TimeProvider.</summary>
+internal sealed class VirtualClock : TimeProvider
 {
     private const double BoundTolerance = 1e-6;
-    private readonly List<Timer> timers = [];
+    private readonly List<ScheduledTimer> timers = [];
     private readonly List<double> boundEnds = [];
     private int nextId = 1;
 
@@ -34,10 +35,67 @@ internal sealed class VirtualClock
 
     internal double ServerOffset { get; }
 
-    /// <summary>Gets how late every positive sleep returns, as the scenario's <c>clock.sleepOverrun</c> says.</summary>
+    /// <summary>Gets or sets how late every positive sleep returns, as the scenario's <c>clock.sleepOverrun</c> says.</summary>
     internal double SleepOverrun { get; set; }
 
     internal List<double> Sleeps { get; } = [];
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override DateTimeOffset GetUtcNow() => WallTime;
+
+    public override long GetTimestamp() =>
+        (long)Math.Round(Mono * TimeSpan.TicksPerMillisecond, MidpointRounding.AwayFromZero);
+
+    public override ITimer CreateTimer(
+        TimerCallback callback,
+        object? state,
+        TimeSpan dueTime,
+        TimeSpan period
+    )
+    {
+#if NET6_0_OR_GREATER
+        ArgumentNullException.ThrowIfNull(callback);
+#else
+        if (callback is null)
+        {
+            throw new ArgumentNullException(nameof(callback));
+        }
+#endif
+
+        if (period != Timeout.InfiniteTimeSpan)
+        {
+            throw new NotSupportedException("The conformance clock supports only one-shot timers.");
+        }
+
+        var timer = new VirtualTimer(this, callback, state);
+        if (dueTime == Timeout.InfiniteTimeSpan)
+        {
+            return timer;
+        }
+
+#if NET6_0_OR_GREATER
+        ArgumentOutOfRangeException.ThrowIfLessThan(dueTime, TimeSpan.Zero, nameof(dueTime));
+#else
+        if (dueTime < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(dueTime));
+        }
+#endif
+
+        var wait = dueTime.TotalMilliseconds;
+        Sleeps.Add(wait);
+        var endsAtBound = boundEnds.Any(end => Math.Abs(Mono + wait - end) < BoundTolerance);
+        var advance = wait > 0 && !endsAtBound ? wait + SleepOverrun : wait;
+        var due = Mono + Math.Max(0, advance);
+        var entry = new ScheduledTimer(nextId++, due, timer.OnDue);
+        timer.Attach(entry);
+        timers.Add(entry);
+        AdvanceForTimer(timer, due, state);
+        return timer;
+    }
+
+    private void Remove(ScheduledTimer entry) => timers.Remove(entry);
 
     /// <summary>Records where the wait and deadline bounds of the calls about to start end.</summary>
     internal void WatchBounds(IEnumerable<JsonNode?> calls)
@@ -65,11 +123,7 @@ internal sealed class VirtualClock
         var target = Mono + Math.Max(0, ms);
         while (true)
         {
-            var next = timers
-                .Where(timer => timer.Due <= target)
-                .OrderBy(timer => timer.Due)
-                .ThenBy(timer => timer.Id)
-                .FirstOrDefault();
+            var next = NextDue(target);
             if (next is null)
             {
                 break;
@@ -90,7 +144,7 @@ internal sealed class VirtualClock
     /// <summary>Schedules a callback at an absolute virtual time, in milliseconds since the scenario started.</summary>
     internal void At(double ms, Action callback)
     {
-        timers.Add(new Timer(nextId++, Mono + Math.Max(0, ms - Mono), callback));
+        timers.Add(new ScheduledTimer(nextId++, Mono + Math.Max(0, ms - Mono), callback));
     }
 
     /// <summary>Returns the time until the earliest bound that hasn't passed, in milliseconds.</summary>
@@ -108,13 +162,39 @@ internal sealed class VirtualClock
         return next;
     }
 
-    internal Task Sleep(double ms, CancellationToken token)
+    private ScheduledTimer? NextDue(double target) =>
+        timers
+            .Where(timer => timer.Due <= target)
+            .OrderBy(timer => timer.Due)
+            .ThenBy(timer => timer.Id)
+            .FirstOrDefault();
+
+    // A sleep is driven to its due time synchronously: there is no wall-clock thread to resume it later.
+    private void AdvanceForTimer(VirtualTimer target, double due, object? state)
     {
-        var wait = Math.Max(0, ms);
-        Sleeps.Add(wait);
-        var endsAtBound = boundEnds.Any(end => Math.Abs(Mono + wait - end) < BoundTolerance);
-        Advance(wait > 0 && !endsAtBound ? wait + SleepOverrun : wait, token);
-        return token.IsCancellationRequested ? Task.FromCanceled(token) : Task.CompletedTask;
+        while (true)
+        {
+            if (!target.IsActive)
+            {
+                return;
+            }
+
+            if (state is ICancellableTimeProviderDelay { IsCancelled: true })
+            {
+                return;
+            }
+
+            var next = NextDue(due);
+            if (next is null)
+            {
+                MoveTo(due);
+                return;
+            }
+
+            timers.Remove(next);
+            MoveTo(Math.Max(Mono, next.Due));
+            next.Callback();
+        }
     }
 
     private void MoveTo(double mono)
@@ -123,5 +203,96 @@ internal sealed class VirtualClock
         Mono = mono;
     }
 
-    private sealed record Timer(int Id, double Due, Action Callback);
+    private sealed class ScheduledTimer(int id, double due, Action callback)
+    {
+        internal int Id { get; } = id;
+
+        internal double Due { get; } = due;
+
+        internal Action Callback { get; } = callback;
+    }
+
+    private sealed class VirtualTimer : ITimer
+    {
+        private readonly VirtualClock clock;
+        private readonly TimerCallback callback;
+        private readonly object? state;
+        private ScheduledTimer? entry;
+        private bool disposed;
+        private bool active = true;
+
+        internal VirtualTimer(VirtualClock clock, TimerCallback callback, object? state)
+        {
+            this.clock = clock;
+            this.callback = callback;
+            this.state = state;
+        }
+
+        internal bool IsActive => active && !disposed;
+
+        internal void Attach(ScheduledTimer scheduled) => entry = scheduled;
+
+        internal void OnDue()
+        {
+            if (!IsActive)
+            {
+                return;
+            }
+
+            active = false;
+            entry = null;
+            callback(state);
+        }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            if (disposed)
+            {
+                return false;
+            }
+
+            if (period != Timeout.InfiniteTimeSpan)
+            {
+                throw new NotSupportedException(
+                    "The conformance clock supports only one-shot timers."
+                );
+            }
+
+            if (dueTime == Timeout.InfiniteTimeSpan)
+            {
+                RemoveEntry();
+                active = false;
+                return true;
+            }
+
+            throw new NotSupportedException("Changing a conformance timer is not supported.");
+        }
+
+        public void Dispose()
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed = true;
+            active = false;
+            RemoveEntry();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return default;
+        }
+
+        private void RemoveEntry()
+        {
+            if (entry is { } scheduled)
+            {
+                clock.Remove(scheduled);
+                entry = null;
+            }
+        }
+    }
 }

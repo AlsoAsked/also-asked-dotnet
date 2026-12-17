@@ -54,7 +54,7 @@ public sealed class AlsoAskedClient
         this.seams = seams;
         config = ClientConfig.Create(apiKey, options ?? new AlsoAskedClientOptions());
         seams.Probe?.ConfigResolved(config);
-        errors = new RequestErrors(() => seams.Now(), apiKey);
+        errors = new RequestErrors(seams.Time, apiKey);
         var transport = seams.Transport
             ?? new HttpClientTransport(
                 config.HttpClient ?? SharedClient.Value,
@@ -663,8 +663,8 @@ public sealed class AlsoAskedClient
         var valid = Arguments.SearchId(searchId);
         var limit = Arguments.WaitTimeout(waitTimeout);
         var overrides = CallOverrides.Create(requestTimeout, maxRetries, maxRetryWait);
-        var state = SearchState.Resume(valid, seams.Now());
-        var bound = new Bound(limit ?? config.WaitTimeout, seams.Monotonic);
+        var state = SearchState.Resume(valid, seams.Time.GetUtcNow());
+        var bound = new Bound(limit ?? config.WaitTimeout, seams.Time);
         return await WaitAsync(
                 valid,
                 state,
@@ -898,11 +898,11 @@ public sealed class AlsoAskedClient
         var state = SearchState.Start(
             key,
             SearchFlow.InputsOf(values, copy),
-            seams.Now(),
+            seams.Time.GetUtcNow(),
             !wait || values.Count > 1,
             wait
         );
-        var bound = new Bound(waitLimit ?? config.WaitTimeout, seams.Monotonic);
+        var bound = new Bound(waitLimit ?? config.WaitTimeout, seams.Time);
         var outcome = await loop.RequestAsync(
                 PostSearchRequest(
                     values,
@@ -953,7 +953,7 @@ public sealed class AlsoAskedClient
             Search = SearchCall.Post(
                 state,
                 SearchFlow.AsyncDecider(bound),
-                wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Monotonic)
+                wait ? null : new Bound(Defaults.StartSearchConflictBudget, seams.Time)
             ),
             // startSearch has no wait bound of its own (CONTRACT.md, "Retries, timeouts and deadlines").
             WaitBound = wait ? bound : null,
@@ -1001,7 +1001,9 @@ public sealed class AlsoAskedClient
             if (!atOnce)
             {
                 var (sleep, cut) = Policy.BoundedDelay(gap, [bound]);
-                await seams.Sleep(sleep, cancellationToken).ConfigureAwait(false);
+                await TimeProviderDelay
+                    .DelayAsync(seams.Time, sleep, cancellationToken)
+                    .ConfigureAwait(false);
                 if (cut)
                 {
                     throw SearchFlow.WaitTimedOut(errors, state, searchId);

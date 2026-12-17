@@ -43,9 +43,7 @@ internal sealed class ScriptedClient
         var index = 0;
         var seams = new Seams
         {
-            Now = () => clock.WallTime,
-            Monotonic = () => clock.Mono,
-            Sleep = clock.Sleep,
+            Time = clock,
             Random = () => random.Length == 0 ? 0 : random[Math.Min(index++, random.Length - 1)],
         };
         var transport = new InProcessTransport(scenario, clock, BasePath, seams);

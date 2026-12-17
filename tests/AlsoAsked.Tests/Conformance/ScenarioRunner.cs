@@ -215,9 +215,7 @@ internal static class ScenarioRunner
         );
         var seams = new Seams
         {
-            Now = () => clock.WallTime,
-            Monotonic = () => clock.Mono,
-            Sleep = clock.Sleep,
+            Time = clock,
             Random = Sequence(
                 scenario.At("random").Items().Select(item => item.Num() ?? 0).ToList()
             ),

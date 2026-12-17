@@ -34,6 +34,7 @@ internal static class ScenarioRunner
         "distinctSteps",
         "proxySawConnect",
         "realTime",
+        "loggerCalled",
     ];
 
     internal static async Task<ScenarioRun> RunAsync(
@@ -104,7 +105,12 @@ internal static class ScenarioRunner
             await server.ConnectsAsync(clear: true).ConfigureAwait(false);
         }
 
-        var client = ClientFactory.Build(scenario, setup.Placeholders, setup.Seams, injected);
+        var (client, logger) = ClientFactory.Build(
+            scenario,
+            setup.Placeholders,
+            setup.Seams,
+            injected
+        );
         var played = await PlayStepsAsync(setup, client, outcomes).ConfigureAwait(false);
         var observation = new JsonObject
         {
@@ -116,6 +122,10 @@ internal static class ScenarioRunner
             ["realTime"] = played.RealSeconds,
             ["keysAsked"] = setup.KeySeam.Asked,
         };
+        if (expected.Has("loggerCalled"))
+        {
+            observation["loggerCalled"] = logger?.Called ?? false;
+        }
         if (constructObservation is not null)
         {
             observation["construct"] = constructObservation;
@@ -257,7 +267,12 @@ internal static class ScenarioRunner
         object? outcome;
         try
         {
-            outcome = ClientFactory.Build(setup.Scenario, setup.Placeholders, setup.Seams, null);
+            (outcome, _) = ClientFactory.Build(
+                setup.Scenario,
+                setup.Placeholders,
+                setup.Seams,
+                null
+            );
         }
         catch (Exception error)
         {

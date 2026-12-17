@@ -14,15 +14,18 @@ internal sealed class VirtualClock : TimeProvider
     private const double BoundTolerance = 1e-6;
     private readonly List<ScheduledTimer> timers = [];
     private readonly List<double> boundEnds = [];
+    private readonly bool realExplicitTimers;
     private int nextId = 1;
 
     internal VirtualClock(
         double startSeconds,
         double serverOffsetSeconds,
-        double sleepOverrunMilliseconds = 0
+        double sleepOverrunMilliseconds = 0,
+        bool realExplicitTimers = false
     )
     {
         SleepOverrun = sleepOverrunMilliseconds;
+        this.realExplicitTimers = realExplicitTimers;
         Wall = startSeconds * 1000;
         ServerOffset = serverOffsetSeconds * 1000;
     }
@@ -68,6 +71,12 @@ internal sealed class VirtualClock : TimeProvider
             throw new NotSupportedException("The conformance clock supports only one-shot timers.");
         }
 
+        var explicitTimer = state is IExplicitTimer;
+        if (explicitTimer && realExplicitTimers)
+        {
+            return TimeProvider.System.CreateTimer(callback, state, dueTime, period);
+        }
+
         var timer = new VirtualTimer(this, callback, state);
         if (dueTime == Timeout.InfiniteTimeSpan)
         {
@@ -84,6 +93,14 @@ internal sealed class VirtualClock : TimeProvider
 #endif
 
         var wait = dueTime.TotalMilliseconds;
+        if (explicitTimer)
+        {
+            var passive = new ScheduledTimer(nextId++, Mono + wait, timer.OnDue);
+            timer.Attach(passive);
+            timers.Add(passive);
+            return timer;
+        }
+
         Sleeps.Add(wait);
         var endsAtBound = boundEnds.Any(end => Math.Abs(Mono + wait - end) < BoundTolerance);
         var advance = wait > 0 && !endsAtBound ? wait + SleepOverrun : wait;
@@ -144,7 +161,9 @@ internal sealed class VirtualClock : TimeProvider
     /// <summary>Schedules a callback at an absolute virtual time, in milliseconds since the scenario started.</summary>
     internal void At(double ms, Action callback)
     {
-        timers.Add(new ScheduledTimer(nextId++, Mono + Math.Max(0, ms - Mono), callback));
+        timers.Add(
+            new ScheduledTimer(nextId++, Mono + Math.Max(0, ms - Mono), callback, manual: true)
+        );
     }
 
     /// <summary>Returns the time until the earliest bound that hasn't passed, in milliseconds.</summary>
@@ -179,11 +198,6 @@ internal sealed class VirtualClock : TimeProvider
                 return;
             }
 
-            if (state is ICancellableTimeProviderDelay { IsCancelled: true })
-            {
-                return;
-            }
-
             var next = NextDue(due);
             if (next is null)
             {
@@ -194,6 +208,12 @@ internal sealed class VirtualClock : TimeProvider
             timers.Remove(next);
             MoveTo(Math.Max(Mono, next.Due));
             next.Callback();
+            // A cancellation scheduled on the clock ends the sleep; let the task observe the token before
+            // advancing further.
+            if (next.Manual)
+            {
+                return;
+            }
         }
     }
 
@@ -203,13 +223,15 @@ internal sealed class VirtualClock : TimeProvider
         Mono = mono;
     }
 
-    private sealed class ScheduledTimer(int id, double due, Action callback)
+    private sealed class ScheduledTimer(int id, double due, Action callback, bool manual = false)
     {
         internal int Id { get; } = id;
 
         internal double Due { get; } = due;
 
         internal Action Callback { get; } = callback;
+
+        internal bool Manual { get; } = manual;
     }
 
     private sealed class VirtualTimer : ITimer

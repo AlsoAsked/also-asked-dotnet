@@ -6,6 +6,13 @@
 >
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:AlsoAsked.WebhookFormat.V1</Target>
+    <Left>lib/net10.0/AlsoAsked.dll</Left>
+    <Right>lib/net10.0/AlsoAsked.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:AlsoAsked.AlsoAskedClient.DeleteSearchAsync(System.String,System.Threading.CancellationToken)</Target>
     <Left>lib/net10.0/AlsoAsked.dll</Left>
     <Right>lib/net10.0/AlsoAsked.dll</Right>
@@ -79,6 +86,13 @@
     <Target>M:AlsoAsked.SearchSummary.get_IsDeleted</Target>
     <Left>lib/net10.0/AlsoAsked.dll</Left>
     <Right>lib/net10.0/AlsoAsked.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:AlsoAsked.WebhookFormat.V1</Target>
+    <Left>lib/netstandard2.0/AlsoAsked.dll</Left>
+    <Right>lib/netstandard2.0/AlsoAsked.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>

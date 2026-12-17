@@ -11,8 +11,7 @@ internal static class Defaults
     internal const string LiveBaseUrl = "https://alsoaskedapi.com/v1.1";
     internal const string SandboxBaseUrl = "https://sandbox.alsoaskedapi.com/v1.1";
 
-    internal const double RequestTimeoutSyncPost = 130_000;
-    internal const double RequestTimeoutOther = 30_000;
+    internal const double RequestTimeout = 130_000;
     internal const int MaxRetries = 2;
     internal const double MaxRetryWait = 60_000;
     internal const double WaitTimeout = 1_200_000;
@@ -26,7 +25,7 @@ internal static class Defaults
     internal const double AsyncFirstMargin = 10_000;
     internal const double PollInterval = 60_000;
     internal const int BodyExcerptLimit = 500;
-    internal const long WebhookMaxBodyBytes = 1_073_741_824;
+    internal const long WebhookMaxBodyBytes = 33_554_432;
     internal const int WebhookToleranceSeconds = 300;
     internal const double IdempotencyKeyRetention = 86_400_000;
     internal const double IdempotencyKeyClaimTimeout = 360_000;

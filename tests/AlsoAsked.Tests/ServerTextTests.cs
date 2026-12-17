@@ -19,7 +19,10 @@ public sealed class ServerTextTests
         var handler = new StubHandler(_ => response);
         var client = TestClients.Create(handler);
         return await Assert.ThrowsAnyAsync<Exception>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
     }
 
@@ -189,7 +192,10 @@ public sealed class ServerTextTests
         var client = TestClients.Create(handler);
 
         var error = await Assert.ThrowsAsync<ApiConnectionException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         Assert.DoesNotContain(TestClients.ApiKey, error.ToString(), StringComparison.Ordinal);

@@ -10,10 +10,10 @@ var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
 var app = builder.Build();
 
-// Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
+// Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here, and pass maxBodyBytes too to accept more than the 32 MiB default.
 app.MapPost(
     "/webhooks/alsoasked",
-    [RequestSizeLimit(1_073_741_824)]
+    [RequestSizeLimit(33_554_432)]
     async (
         HttpContext context,
         AlsoAskedClient client,

@@ -20,6 +20,7 @@ public sealed class DocCommentTests
     {
         "helper.isAlsoAskedError",
         "helper.resend",
+        "helper.resendStart",
     };
 
     private static void RequireCorpus()
@@ -389,9 +390,7 @@ public sealed class DocCommentTests
                     "value"
                 ]!;
 
-        var timeout = Option("requestTimeout")["default"]!;
-        var other = (double)timeout["other"]!;
-        var sync = (double)timeout["synchronousPerformSearchPost"]!;
+        var timeout = (double)Option("requestTimeout")["default"]!;
         var attempts = (int)Option("maxRetries")["default"]! + 1;
         var cap = Limit("backoffCap");
         var rateLimitWait =
@@ -401,11 +400,11 @@ public sealed class DocCommentTests
                     .AsArray()
                     .Single(entry => (string?)entry!["name"] == "retryAfterJitter")!["value"]![1]!;
 
-        var read = Worst(other, other, attempts, cap, rateLimitWait);
+        var read = Worst(timeout, timeout, attempts, cap, rateLimitWait);
         return (
             read,
             read + Limit("startSearchConflictBudget"),
-            Worst(sync, other, attempts, cap, rateLimitWait),
+            Worst(timeout, timeout, attempts, cap, rateLimitWait),
             (double)Option("waitTimeout")["default"]!
         );
     }

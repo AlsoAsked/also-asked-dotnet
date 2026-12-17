@@ -8,6 +8,8 @@
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="10.0.16" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
+    <!-- The logger type is part of the public API on every target framework. -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <!-- Analyzers. -->
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />

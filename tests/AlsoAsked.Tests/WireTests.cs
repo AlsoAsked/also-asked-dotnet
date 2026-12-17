@@ -37,7 +37,10 @@ public sealed class WireTests
         options.HttpClient = http;
         var client = new AlsoAskedClient(MockSession.SandboxKey, options);
 
-        var search = await client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken);
+        var search = await client.GetSearchAsync(
+            SearchId,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(SearchId, search.Id);
         Assert.True(search.IsComplete);
@@ -57,7 +60,7 @@ public sealed class WireTests
         var client = new AlsoAskedClient(MockSession.SandboxKey, options);
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
-            client.GetAccountAsync(TestContext.Current.CancellationToken)
+            client.GetAccountAsync(cancellationToken: TestContext.Current.CancellationToken)
         );
 
         Assert.True(error.Retryable);

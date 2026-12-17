@@ -6,7 +6,7 @@ public sealed class WebhookEvent
     internal WebhookEvent() { }
 
     /// <summary>Gets the event ID, the same on every retry of a delivery; deduplicate on it.</summary>
-    public string? EventId { get; internal init; }
+    public string EventId { get; internal init; } = string.Empty;
 
     /// <summary>Gets the body format, always <see cref="WebhookFormat.V11"/>.</summary>
     public string Format { get; internal init; } = string.Empty;

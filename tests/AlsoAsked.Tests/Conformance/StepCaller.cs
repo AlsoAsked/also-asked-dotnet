@@ -26,6 +26,13 @@ internal static class StepCaller
         "idempotencyKey",
     ];
 
+    private static readonly string[] OverrideArguments =
+    [
+        "requestTimeout",
+        "maxRetries",
+        "maxRetryWait",
+    ];
+
     /// <summary>Resolves an argument: a reference to an earlier step's error field, a tagged number or a duration.</summary>
     internal static object? Resolve(JsonNode? value, IReadOnlyDictionary<string, object?> steps)
     {
@@ -228,6 +235,15 @@ internal static class StepCaller
         };
     }
 
+    private static RequestOptions RequestOptions(IDictionary<string, object?> args) =>
+        new()
+        {
+            WaitTimeout = Duration(args, "waitTimeout"),
+            RequestTimeout = Duration(args, "requestTimeout"),
+            MaxRetries = Whole(args, "maxRetries"),
+            MaxRetryWait = Duration(args, "maxRetryWait"),
+        };
+
     /// <summary>The lowercase hexadecimal SHA-256 of some bytes, the normalised value of a body (CONTRACT.md, "Normalised values").</summary>
     private static string Sha256Hex(byte[] bytes)
     {
@@ -251,53 +267,56 @@ internal static class StepCaller
         switch (call)
         {
             case "op.performSearch":
-                Expect(args, [.. SearchArguments, "waitTimeout"]);
+                Expect(args, [.. SearchArguments, "waitTimeout", .. OverrideArguments]);
                 return await client
-                    .PerformSearchAsync(
-                        Terms(args),
-                        Options(args),
-                        Duration(args, "waitTimeout"),
-                        token
-                    )
+                    .PerformSearchAsync(Terms(args), Options(args), RequestOptions(args), token)
                     .ConfigureAwait(false);
             case "op.startSearch":
-                Expect(args, SearchArguments);
+                Expect(args, [.. SearchArguments, .. OverrideArguments]);
                 return await client
-                    .StartSearchAsync(Terms(args), Options(args), token)
+                    .StartSearchAsync(Terms(args), Options(args), RequestOptions(args), token)
                     .ConfigureAwait(false);
             case "op.getAccount":
-                Expect(args);
-                return await client.GetAccountAsync(token).ConfigureAwait(false);
-            case "op.getSearch":
-                Expect(args, "searchId");
+                Expect(args, OverrideArguments);
                 return await client
-                    .GetSearchAsync(Text(args, "searchId")!, token)
+                    .GetAccountAsync(RequestOptions(args), token)
+                    .ConfigureAwait(false);
+            case "op.getSearch":
+                Expect(args, ["searchId", .. OverrideArguments]);
+                return await client
+                    .GetSearchAsync(Text(args, "searchId")!, RequestOptions(args), token)
                     .ConfigureAwait(false);
             case "op.deleteSearch":
-                Expect(args, "searchId");
+                Expect(args, ["searchId", .. OverrideArguments]);
                 return await client
-                    .DeleteSearchAsync(Text(args, "searchId")!, token)
+                    .DeleteSearchAsync(Text(args, "searchId")!, RequestOptions(args), token)
                     .ConfigureAwait(false);
             case "op.listSearches":
-                Expect(args, "page", "count");
+                Expect(args, ["page", "count", .. OverrideArguments]);
                 return await client
-                    .ListSearchesAsync(Whole(args, "page"), Whole(args, "count"), token)
-                    .ConfigureAwait(false);
-            case "helper.waitForSearch":
-                Expect(args, "searchId", "waitTimeout");
-                return await client
-                    .WaitForSearchAsync(
-                        Text(args, "searchId")!,
-                        Duration(args, "waitTimeout"),
+                    .ListSearchesAsync(
+                        Whole(args, "page"),
+                        Whole(args, "count"),
+                        RequestOptions(args),
                         token
                     )
                     .ConfigureAwait(false);
+            case "helper.waitForSearch":
+                Expect(args, ["searchId", "waitTimeout", .. OverrideArguments]);
+                return await client
+                    .WaitForSearchAsync(Text(args, "searchId")!, RequestOptions(args), token)
+                    .ConfigureAwait(false);
             case "helper.iterateSearches":
-                Expect(args, "page", "count");
+                Expect(args, ["page", "count", .. OverrideArguments]);
                 var items = new List<object?>();
                 await foreach (
                     var item in client
-                        .IterateSearchesAsync(Whole(args, "page"), Whole(args, "count"), token)
+                        .IterateSearchesAsync(
+                            Whole(args, "page"),
+                            Whole(args, "count"),
+                            RequestOptions(args),
+                            token
+                        )
                         .ConfigureAwait(false)
                 )
                 {

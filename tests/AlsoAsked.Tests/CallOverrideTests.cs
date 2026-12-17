@@ -15,24 +15,27 @@ public sealed class CallOverrideTests
 {
     private const string SearchId = "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg";
 
-    private static TimeSpan? RequestTimeout(string invalid) =>
+    private static RequestOptions Options(string invalid) =>
         invalid switch
         {
-            "requestTimeout-zero" => TimeSpan.Zero,
-            "requestTimeout-negative" => TimeSpan.FromSeconds(-1),
-            _ => null,
+            "RequestTimeout-zero" => new RequestOptions { RequestTimeout = TimeSpan.Zero },
+            "RequestTimeout-negative" => new RequestOptions
+            {
+                RequestTimeout = TimeSpan.FromSeconds(-1),
+            },
+            "MaxRetries-negative" => new RequestOptions { MaxRetries = -1 },
+            "MaxRetryWait-negative" => new RequestOptions
+            {
+                MaxRetryWait = TimeSpan.FromSeconds(-1),
+            },
+            _ => new RequestOptions(),
         };
 
-    private static int? MaxRetries(string invalid) => invalid == "maxRetries-negative" ? -1 : null;
-
-    private static TimeSpan? MaxRetryWait(string invalid) =>
-        invalid == "maxRetryWait-negative" ? TimeSpan.FromSeconds(-1) : null;
-
     [Theory]
-    [InlineData("requestTimeout-zero")]
-    [InlineData("requestTimeout-negative")]
-    [InlineData("maxRetries-negative")]
-    [InlineData("maxRetryWait-negative")]
+    [InlineData("RequestTimeout-zero")]
+    [InlineData("RequestTimeout-negative")]
+    [InlineData("MaxRetries-negative")]
+    [InlineData("MaxRetryWait-negative")]
     public async Task InvalidPerCallOverridesThrowBeforeSending(string invalid)
     {
         using var handler = new StubHandler(_ =>
@@ -47,73 +50,32 @@ public sealed class CallOverrideTests
             new AlsoAskedClientOptions { BaseUrl = new Uri(TestClients.BaseUrl), HttpClient = http }
         );
         var token = TestContext.Current.CancellationToken;
-        var timeout = RequestTimeout(invalid);
-        var retries = MaxRetries(invalid);
-        var retryWait = MaxRetryWait(invalid);
+        var options = Options(invalid);
         var calls = new List<Func<Task>>
         {
-            () =>
-                client.GetAccountAsync(
-                    token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
-                ),
-            () =>
-                client.ListSearchesAsync(
-                    cancellationToken: token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
-                ),
-            () =>
-                client.GetSearchAsync(
-                    SearchId,
-                    token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
-                ),
-            () =>
-                client.DeleteSearchAsync(
-                    SearchId,
-                    token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
-                ),
+            () => client.GetAccountAsync(options, token),
+            () => client.ListSearchesAsync(cancellationToken: token, requestOptions: options),
+            () => client.GetSearchAsync(SearchId, options, token),
+            () => client.DeleteSearchAsync(SearchId, options, token),
             () =>
                 client.PerformSearchAsync(
                     ["broad beans"],
-                    cancellationToken: token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
+                    requestOptions: options,
+                    cancellationToken: token
                 ),
             () =>
                 client.StartSearchAsync(
                     ["broad beans"],
-                    cancellationToken: token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
+                    requestOptions: options,
+                    cancellationToken: token
                 ),
-            () =>
-                client.WaitForSearchAsync(
-                    SearchId,
-                    cancellationToken: token,
-                    requestTimeout: timeout,
-                    maxRetries: retries,
-                    maxRetryWait: retryWait
-                ),
+            () => client.WaitForSearchAsync(SearchId, options, token),
             async () =>
             {
                 await foreach (
                     var _ in client.IterateSearchesAsync(
                         cancellationToken: token,
-                        requestTimeout: timeout,
-                        maxRetries: retries,
-                        maxRetryWait: retryWait
+                        requestOptions: options
                     )
                 ) { }
             },
@@ -126,6 +88,70 @@ public sealed class CallOverrideTests
         }
 
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task WaitTimeoutIsRejectedWhereItIsNotSupported()
+    {
+        using var handler = new StubHandler(_ =>
+            TestClients.Json(HttpStatusCode.OK, """{"id":"acc_1"}""")
+        );
+        using var http = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        var client = new AlsoAskedClient(
+            TestClients.ApiKey,
+            new AlsoAskedClientOptions { BaseUrl = new Uri(TestClients.BaseUrl), HttpClient = http }
+        );
+        var token = TestContext.Current.CancellationToken;
+        var wait = new RequestOptions { WaitTimeout = TimeSpan.FromSeconds(1) };
+        var calls = new List<Func<Task>>
+        {
+            () => client.GetAccountAsync(wait, token),
+            () => client.ListSearchesAsync(requestOptions: wait, cancellationToken: token),
+            () => client.GetSearchAsync(SearchId, wait, token),
+            () => client.DeleteSearchAsync(SearchId, wait, token),
+            () =>
+                client.StartSearchAsync(
+                    ["broad beans"],
+                    requestOptions: wait,
+                    cancellationToken: token
+                ),
+            async () =>
+            {
+                await foreach (
+                    var _ in client.IterateSearchesAsync(
+                        requestOptions: wait,
+                        cancellationToken: token
+                    )
+                ) { }
+            },
+        };
+
+        foreach (var call in calls)
+        {
+            var error = await Assert.ThrowsAsync<InvalidArgumentException>(call);
+            Assert.Equal("WaitTimeout", error.Argument);
+        }
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task AWrongSignWaitTimeoutThrowsBeforeSending()
+    {
+        var scripted = Create(List());
+        var error = await Assert.ThrowsAsync<InvalidArgumentException>(() =>
+            scripted.Client.PerformSearchAsync(
+                ["broad beans"],
+                requestOptions: new RequestOptions { WaitTimeout = TimeSpan.FromSeconds(-1) },
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal("WaitTimeout", error.Argument);
+        Assert.Empty(scripted.Transport.Log);
     }
 
     [Fact]
@@ -155,8 +181,8 @@ public sealed class CallOverrideTests
         );
 
         var account = await client.GetAccountAsync(
-            TestContext.Current.CancellationToken,
-            maxRetries: 1
+            new RequestOptions { MaxRetries = 1 },
+            TestContext.Current.CancellationToken
         );
 
         Assert.Equal("acc_1", account.Id);
@@ -176,8 +202,8 @@ public sealed class CallOverrideTests
         );
 
         var account = await scripted.Client.GetAccountAsync(
-            TestContext.Current.CancellationToken,
-            maxRetryWait: TimeSpan.FromSeconds(30)
+            new RequestOptions { MaxRetryWait = TimeSpan.FromSeconds(30) },
+            TestContext.Current.CancellationToken
         );
 
         Assert.Equal("acc_1", account.Id);
@@ -199,8 +225,8 @@ public sealed class CallOverrideTests
 
         var error = await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.GetAccountAsync(
-                TestContext.Current.CancellationToken,
-                requestTimeout: TimeSpan.FromSeconds(5)
+                new RequestOptions { RequestTimeout = TimeSpan.FromSeconds(5) },
+                TestContext.Current.CancellationToken
             )
         );
 

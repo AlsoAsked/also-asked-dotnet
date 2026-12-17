@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Errors;
 using AlsoAsked.Internal.Http;
+using Microsoft.Extensions.Logging;
 
 namespace AlsoAsked.Internal.Requests;
 
@@ -13,14 +14,9 @@ internal sealed class RetryLoop
     private readonly Attempts attempts;
     private readonly RequestErrors errors;
     private readonly Seams seams;
-    private readonly Action<string>? logger;
+    private readonly ILogger? logger;
 
-    internal RetryLoop(
-        Attempts attempts,
-        RequestErrors errors,
-        Seams seams,
-        Action<string>? logger = null
-    )
+    internal RetryLoop(Attempts attempts, RequestErrors errors, Seams seams, ILogger? logger = null)
     {
         this.attempts = attempts;
         this.errors = errors;
@@ -165,9 +161,7 @@ internal sealed class RetryLoop
 
         var (sleep, cut) = Policy.BoundedDelay(action.DelayFor!(seams.Random()), bounds);
         Diagnostics.Retry(logger, spec, exchange.AttemptNumber, sleep, $"status {reply.Status}");
-        await TimeProviderDelay
-            .DelayAsync(seams.Time, sleep, spec.CancellationToken)
-            .ConfigureAwait(false);
+        await Timing.DelayAsync(seams.Time, sleep, spec.CancellationToken).ConfigureAwait(false);
         var pastBound =
             action.Conflict
             && (search?.ConflictBound?.Expired() == true || spec.WaitBound?.Expired() == true);
@@ -215,9 +209,7 @@ internal sealed class RetryLoop
             sleep,
             sent.TimedOut ? "timeout" : "no response"
         );
-        await TimeProviderDelay
-            .DelayAsync(seams.Time, sleep, spec.CancellationToken)
-            .ConfigureAwait(false);
+        await Timing.DelayAsync(seams.Time, sleep, spec.CancellationToken).ConfigureAwait(false);
         if (cut)
         {
             throw errors.Deadline(exchange, partial);

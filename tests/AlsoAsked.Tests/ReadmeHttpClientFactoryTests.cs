@@ -11,7 +11,7 @@ using Xunit;
 
 namespace AlsoAsked.Tests;
 
-/// <summary>The README's <c>IHttpClientFactory</c> pipeline against a server that redirects to another host.</summary>
+/// <summary>The README's pooled <c>IHttpClientFactory</c> pipeline against a server that redirects to another host.</summary>
 public sealed class ReadmeHttpClientFactoryTests
 {
     private const string SearchId = "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg";
@@ -95,7 +95,10 @@ public sealed class ReadmeHttpClientFactoryTests
         );
 
         var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
+            client.GetSearchAsync(
+                SearchId,
+                cancellationToken: TestContext.Current.CancellationToken
+            )
         );
 
         // A followed redirect would have reached the other host before the call returned, so no wait is needed.

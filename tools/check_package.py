@@ -1,10 +1,10 @@
 """Check the packed .nupkg: both assets, their XML docs and the README.
 
 Usage:
-    python3 tools/check_package.py artifacts/package [--version 1.0.0-beta.1]
+    python3 tools/check_package.py artifacts/package [--version 2.0.0]
 
 With --version the package (and a symbols package beside it) must be that version. The assembly version stays
-1.0.0.0 whatever the package version is.
+2.0.0.0 whatever the package version is.
 
 Standard library only.
 """
@@ -35,7 +35,7 @@ def main(argv: list[str]) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("directory")
-    parser.add_argument("--version", help="the version the package must have, such as 1.0.0-beta.1")
+    parser.add_argument("--version", help="the version the package must have, such as 2.0.0")
     options = parser.parse_args(argv)
     packages = sorted(Path(options.directory).glob("AlsoAsked.*.nupkg"))
     if len(packages) != 1:

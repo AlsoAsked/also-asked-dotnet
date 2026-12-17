@@ -192,7 +192,10 @@ internal static class Program
             }
         }
 
-        var waited = await client.WaitForSearchAsync(slow.Id, TimeSpan.FromSeconds(150));
+        var waited = await client.WaitForSearchAsync(
+            slow.Id,
+            new RequestOptions { WaitTimeout = TimeSpan.FromSeconds(150) }
+        );
         Check(waited.IsComplete, "[timeout] eventually completes");
 
         Log("sandbox smoke suite passed");

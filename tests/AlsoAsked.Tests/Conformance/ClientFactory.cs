@@ -35,6 +35,15 @@ internal static class ClientFactory
         var spec = scenario.At("client");
         var key = Corpus.ApiKeyOf(scenario);
         var options = new AlsoAskedClientOptions { HttpClient = httpClient };
+        var logger = spec.At("seams").At("logger").Str();
+        if (logger is not null)
+        {
+            options.Logger =
+                logger == "throwing"
+                    ? new ThrowingLogger()
+                    : throw new InvalidOperationException($"unknown logger seam {logger}");
+        }
+
         var given = spec.At("options");
         foreach (var (name, value) in given.Entries())
         {

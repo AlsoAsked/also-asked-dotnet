@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 
 namespace AlsoAsked.Internal.Configuration;
 
@@ -15,14 +16,11 @@ internal sealed class ClientConfig
     /// <summary>Gets the base URL with no trailing slash.</summary>
     internal string BaseUrl { get; init; } = default!;
 
-    /// <summary>Gets the configured request timeout in milliseconds, or null for the per-request defaults.</summary>
-    internal double? RequestTimeout { get; init; }
+    /// <summary>Gets the configured request timeout in milliseconds, or null for the default.</summary>
+    internal double? ConfiguredRequestTimeout { get; init; }
 
-    /// <summary>Gets the time to headers of a synchronous POST /search, in milliseconds: the option or its default.</summary>
-    internal double SyncPostRequestTimeout => RequestTimeout ?? Defaults.RequestTimeoutSyncPost;
-
-    /// <summary>Gets the time to headers of every other request, in milliseconds: the option or its default.</summary>
-    internal double OtherRequestTimeout => RequestTimeout ?? Defaults.RequestTimeoutOther;
+    /// <summary>Gets the per-attempt timeout in milliseconds: the option or its default.</summary>
+    internal double RequestTimeout => ConfiguredRequestTimeout ?? Defaults.RequestTimeout;
 
     /// <summary>Gets the wait timeout of a call that doesn't give one, in milliseconds.</summary>
     internal double WaitTimeout { get; init; } = Defaults.WaitTimeout;
@@ -36,8 +34,8 @@ internal sealed class ClientConfig
 
     internal HttpClient? HttpClient { get; init; }
 
-    /// <summary>Gets the optional logging hook for human-readable request diagnostics.</summary>
-    internal Action<string>? Logger { get; init; }
+    /// <summary>Gets the optional logger for request diagnostics.</summary>
+    internal ILogger? Logger { get; init; }
 
     /// <summary>Validates the key and the options and applies the defaults.</summary>
     internal static ClientConfig Create(string? apiKey, AlsoAskedClientOptions options)
@@ -79,7 +77,7 @@ internal sealed class ClientConfig
             ApiKey = key,
             Environment = environment,
             BaseUrl = baseUrl,
-            RequestTimeout = requestTimeout,
+            ConfiguredRequestTimeout = requestTimeout,
             MaxRetries = maxRetries,
             MaxRetryWait = maxRetryWait,
             UserAgent = BuildUserAgent(options.UserAgentSuffix),

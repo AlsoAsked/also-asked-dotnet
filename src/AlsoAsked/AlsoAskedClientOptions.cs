@@ -1,5 +1,6 @@
 using System;
 using System.Net.Http;
+using Microsoft.Extensions.Logging;
 
 namespace AlsoAsked;
 
@@ -28,17 +29,18 @@ public sealed class AlsoAskedClientOptions
     public Uri? BaseUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets the limit per attempt, covering connecting, response headers and reading the body, as a
-    /// <see cref="TimeSpan"/>. When unset, a synchronous <see cref="AlsoAskedClient.PerformSearchAsync"/> POST gets 130
-    /// seconds and every other request 30 seconds; when set, it applies to every request. Each operation can override
-    /// it for one call. Each attempt's timeout is capped by the call's remaining wait timeout and cancellation token,
-    /// and a body read also fails after 30 seconds without a byte.
+    /// Gets or sets the total limit per attempt, covering connecting, the response headers and reading the body, as a
+    /// <see cref="TimeSpan"/>. When unset, 130 seconds for every operation; when set, it applies to every request.
+    /// Each operation can override it for one call through <see cref="RequestOptions"/>.
+    /// Each attempt's timeout is capped by the call's remaining wait timeout and cancellation token. After the response
+    /// headers arrive, a body read also fails after 30 seconds without a byte.
     /// </summary>
     public TimeSpan? RequestTimeout { get; set; }
 
     /// <summary>
     /// Gets or sets the number of retries after no response, a 5xx or a 429. When unset, 2; 0 turns retries off.
-    /// Retries of a 409 don't count. Each operation can override it for one call.
+    /// Retries of a 409 don't count. Each operation can override it for one call through
+    /// <see cref="RequestOptions"/>.
     /// </summary>
     public int? MaxRetries { get; set; }
 
@@ -46,7 +48,8 @@ public sealed class AlsoAskedClientOptions
     /// Gets or sets the longest 429 <c>Retry-After</c> the client sleeps for before a retry, as a
     /// <see cref="TimeSpan"/>. When unset, 60 seconds; <see cref="TimeSpan.Zero"/> raises the 429 at once. Polls
     /// inside <see cref="AlsoAskedClient.PerformSearchAsync"/> and <see cref="AlsoAskedClient.WaitForSearchAsync"/>
-    /// are bounded by their wait timeout instead. Each operation can override it for one call.
+    /// are bounded by their wait timeout instead. Each operation can override it for one call through
+    /// <see cref="RequestOptions"/>.
     /// </summary>
     /// <remarks>
     /// <inheritdoc cref="AlsoAskedClient.GetAccountAsync" path="/remarks"/>
@@ -68,9 +71,10 @@ public sealed class AlsoAskedClientOptions
     public string? UserAgentSuffix { get; set; }
 
     /// <summary>
-    /// Gets or sets an optional logging hook that receives human-readable diagnostics synchronously, one message per
-    /// request attempt, retry or response. The messages never contain the API key or the webhook signing key. When
-    /// unset, nothing is logged. Exceptions from the hook aren't caught.
+    /// Gets or sets an optional <see cref="ILogger"/> that receives one debug-level diagnostic per request attempt,
+    /// retry or response. Log lines never contain the API key, the webhook signing key, request or response bodies,
+    /// or full header maps. When unset, nothing is logged. Exceptions thrown by the logger are caught and dropped, so
+    /// a logger never changes a call's outcome.
     /// </summary>
-    public Action<string>? Logger { get; set; }
+    public ILogger? Logger { get; set; }
 }

@@ -20,7 +20,7 @@ for (var start = 0; start < terms.Count; start += batchSize)
         );
         var search = await client.WaitForSearchAsync(
             started.Id,
-            waitTimeout: TimeSpan.FromMinutes(5)
+            new RequestOptions { WaitTimeout = TimeSpan.FromMinutes(5) }
         );
         Console.WriteLine($"Batch {number}: {search.Id} {search.Status}");
         if (search.Meta?.RateLimit is { } rateLimit)

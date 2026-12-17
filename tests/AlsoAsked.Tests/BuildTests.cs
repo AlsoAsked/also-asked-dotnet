@@ -69,4 +69,10 @@ public sealed class BuildTests
         Assert.Equal(".NETCoreApp,Version=v10.0", framework);
 #endif
     }
+
+    [Fact]
+    public void AssemblyVersionIsBumpedForTheBreakingMajor()
+    {
+        Assert.Equal(new Version(2, 0, 0, 0), typeof(AlsoAskedClient).Assembly.GetName().Version);
+    }
 }

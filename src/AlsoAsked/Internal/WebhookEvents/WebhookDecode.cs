@@ -26,7 +26,7 @@ internal static class WebhookDecode
 
         return new WebhookEvent
         {
-            EventId = eventIdElement.GetString(),
+            EventId = eventIdElement.GetString()!,
             Format = WebhookFormat.V11,
             Type = Text(root, "event_type"),
             Environment = Text(root, "environment"),

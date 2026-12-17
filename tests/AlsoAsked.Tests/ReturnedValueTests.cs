@@ -31,9 +31,12 @@ public sealed class ReturnedValueTests
         var client = TestClients.Create(handler);
         var token = TestContext.Current.CancellationToken;
 
-        var account = await client.GetAccountAsync(token);
-        var page = await client.ListSearchesAsync(1, 10, token);
-        var search = await client.GetSearchAsync("k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg", token);
+        var account = await client.GetAccountAsync(cancellationToken: token);
+        var page = await client.ListSearchesAsync(1, 10, cancellationToken: token);
+        var search = await client.GetSearchAsync(
+            "k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg",
+            cancellationToken: token
+        );
 
         Assert.NotNull(account.Meta);
         Assert.NotNull(page.Meta);
@@ -61,8 +64,8 @@ public sealed class ReturnedValueTests
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key, Depth = 2 },
-                TimeSpan.FromMilliseconds(100),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 
@@ -84,8 +87,8 @@ public sealed class ReturnedValueTests
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 new SearchOptions { IdempotencyKey = Key },
-                TimeSpan.FromMilliseconds(100),
-                TestContext.Current.CancellationToken
+                new RequestOptions { WaitTimeout = TimeSpan.FromMilliseconds(100) },
+                cancellationToken: TestContext.Current.CancellationToken
             )
         );
 

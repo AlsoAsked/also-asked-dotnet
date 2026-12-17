@@ -15,7 +15,7 @@ public sealed class VirtualClockTests
     {
         var clock = new VirtualClock(0, 0, 5);
 
-        await TimeProviderDelay.DelayAsync(clock, 100, CancellationToken.None);
+        await Timing.DelayAsync(clock, 100, CancellationToken.None);
 
         Assert.Equal(105, clock.Mono, 6);
     }
@@ -27,7 +27,7 @@ public sealed class VirtualClockTests
         var clock = new VirtualClock(0, 0, 5);
         clock.WatchBounds(calls);
 
-        await TimeProviderDelay.DelayAsync(clock, 200, CancellationToken.None);
+        await Timing.DelayAsync(clock, 200, CancellationToken.None);
 
         Assert.Equal(200, clock.Mono, 6);
     }
@@ -39,7 +39,7 @@ public sealed class VirtualClockTests
         var clock = new VirtualClock(0, 0, 5);
         clock.WatchBounds(calls);
 
-        await TimeProviderDelay.DelayAsync(clock, 300, CancellationToken.None);
+        await Timing.DelayAsync(clock, 300, CancellationToken.None);
 
         Assert.Equal(300, clock.Mono, 6);
     }
@@ -51,7 +51,7 @@ public sealed class VirtualClockTests
         var clock = new VirtualClock(0, 0, 5);
         clock.WatchBounds(calls);
 
-        await TimeProviderDelay.DelayAsync(clock, 100, CancellationToken.None);
+        await Timing.DelayAsync(clock, 100, CancellationToken.None);
 
         Assert.Equal(105, clock.Mono, 6);
     }
@@ -64,7 +64,7 @@ public sealed class VirtualClockTests
         clock.At(50, source.Cancel);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            TimeProviderDelay.DelayAsync(clock, 100, source.Token)
+            Timing.DelayAsync(clock, 100, source.Token)
         );
 
         Assert.Equal(50, clock.Mono, 6);

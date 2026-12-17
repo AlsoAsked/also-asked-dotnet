@@ -303,39 +303,30 @@ internal static class ConformanceResults
         }
 
         var checkedResults = new List<JsonObject>();
-        foreach (var document in documents)
+        if (documents.Count > 0)
         {
-            var observationPath = ObservationPath(resultsPath, document.Pass, document.Slot);
-            var checkedPath = CheckedPath(resultsPath, document.Pass, document.Slot);
-            if (File.Exists(checkedPath))
+            using var checker = Checker.Start();
+            foreach (var document in documents)
             {
-                File.Delete(checkedPath);
-            }
+                var checkedPath = CheckedPath(resultsPath, document.Pass, document.Slot);
+                if (File.Exists(checkedPath))
+                {
+                    File.Delete(checkedPath);
+                }
 
-            var check = await RunPythonAsync([
-                    Path.Combine(Corpus.ConformanceDir, "tools", "check_observations.py"),
-                    observationPath,
-                    "--language",
-                    Corpus.Language,
-                    "--output",
+                var checkedDocument = await checker
+                    .CheckDocumentAsync(document.Document)
+                    .ConfigureAwait(false);
+                File.WriteAllText(
                     checkedPath,
-                ])
-                .ConfigureAwait(false);
-            if (check is null)
-            {
-                return new WriteOutcome(null, true, string.Join(", ", observationPaths));
-            }
-
-            if (!File.Exists(checkedPath))
-            {
-                throw new InvalidOperationException(
-                    $"check_observations.py didn't write {checkedPath} (exit {check.Value.ExitCode}): {check.Value.Output}"
+                    checkedDocument.ToJsonString(new JsonSerializerOptions { WriteIndented = true })
+                        + "\n"
                 );
-            }
 
-            if (JsonUtil.ReadFile(checkedPath).At("results") is JsonObject results)
-            {
-                checkedResults.Add(results);
+                if (checkedDocument["results"] is JsonObject results)
+                {
+                    checkedResults.Add(results);
+                }
             }
         }
 

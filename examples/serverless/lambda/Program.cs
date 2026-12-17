@@ -37,7 +37,7 @@ internal sealed class SearchHandler
             var search = await _client.StartSearchAsync(
                 input.Terms,
                 new SearchOptions { NotifyWebhooks = true, IdempotencyKey = input.Id },
-                deadline.Token
+                cancellationToken: deadline.Token
             );
             return new SearchResponse(202, search.Id);
         }

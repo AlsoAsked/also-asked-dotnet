@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Http;
+using AlsoAsked.Tests.Conformance;
 using Xunit;
 
 namespace AlsoAsked.Tests;
@@ -142,6 +143,25 @@ public sealed class InactivityStreamTests
         Assert.True(stream.CanRead);
         Assert.False(stream.CanSeek);
         Assert.False(stream.CanWrite);
+    }
+
+    [Fact]
+    public async Task AStuckReadTimesOutOnTheInjectedTimeProvidersTimer()
+    {
+        var clock = new VirtualClock(0, 0);
+        var seams = new Seams { Time = clock, BodyInactivityLimit = 100 };
+        using var inner = new ScriptedStream(_ => new TaskCompletionSource<int>().Task);
+        using var stream = new InactivityStream(
+            inner,
+            seams,
+            TestContext.Current.CancellationToken
+        );
+
+        var read = stream.ReadAsync(new byte[16], 0, 16, TestContext.Current.CancellationToken);
+        clock.Advance(100, TestContext.Current.CancellationToken);
+
+        var error = await Assert.ThrowsAsync<TimeoutException>(() => read);
+        Assert.Contains("stopped arriving", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

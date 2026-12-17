@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Tests.Support;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace AlsoAsked.Tests;
@@ -114,8 +116,7 @@ public sealed class FromEnvironmentVariablesTests
     [Fact]
     public void TheLoggerSurvivesTheEnvironmentBaseUrlCopy()
     {
-        var lines = new List<string>();
-        Action<string> logger = lines.Add;
+        ILogger logger = NullLogger.Instance;
         var options = new AlsoAskedClientOptions { Logger = logger };
         ClientConfig? seen = null;
         var environment = new Dictionary<string, string?>

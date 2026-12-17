@@ -111,7 +111,7 @@ internal static class VectorRunner
 
             var chunkBytes = (int)(vector.At("reads").At("chunkBytes").Num() ?? 64 * 1024);
             using var stream = new ChunkedBodyStream(body, chunkBytes);
-            var cap = vector.At("maxBodyBytes").Num() is { } max ? (long)max : 1_073_741_824L;
+            var cap = vector.At("maxBodyBytes").Num() is { } max ? (long)max : 33_554_432L;
             object? value;
             try
             {

@@ -18,7 +18,7 @@ public sealed class InactivityStreamTests
         Stream inner,
         double limit,
         CancellationToken caller
-    ) => new(inner, new Seams { BodyInactivityLimit = limit }, null, caller);
+    ) => new(inner, new Seams { BodyInactivityLimit = limit }, caller);
 
     [Fact]
     public async Task AReadThatIgnoresItsTokenAndNeverEndsTimesOut()

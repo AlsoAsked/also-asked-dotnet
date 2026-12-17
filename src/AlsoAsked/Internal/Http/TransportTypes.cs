@@ -72,15 +72,14 @@ internal sealed class TransportResponse : IDisposable
 }
 
 /// <summary>
-/// Sends one attempt. It throws <see cref="TimeoutException"/> when the headers don't arrive within the limit and
-/// when the body stream's gap passes the body inactivity limit; an <see cref="OperationCanceledException"/> when the
-/// token is cancelled; any other exception is a connection failure.
+/// Sends one attempt. It throws <see cref="TimeoutException"/> when the attempt times out; an
+/// <see cref="OperationCanceledException"/> when the token is cancelled; any other exception is a connection failure.
 /// </summary>
 internal interface IAttemptTransport
 {
     public Task<TransportResponse> SendAsync(
         TransportRequest request,
-        double timeToHeaders,
+        double timeout,
         CancellationToken cancellationToken
     );
 }

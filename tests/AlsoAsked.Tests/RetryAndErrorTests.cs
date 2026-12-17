@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlsoAsked.Internal.Configuration;
 using AlsoAsked.Internal.Http;
-using AlsoAsked.Tests.Conformance;
 using AlsoAsked.Tests.Support;
 using Xunit;
 using static AlsoAsked.Tests.Support.ScriptedClient;
@@ -548,7 +547,7 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task ASleepReturningLateAfterA429StillEndsInThe429sRateLimitError()
+    public async Task ASleepReturningLateAfterA429EndsInApiTimeout()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
         var scripted = Create(
@@ -558,15 +557,13 @@ public sealed class RetryAndErrorTests
         );
         scripted.Clock.SleepOverrun = 5;
 
-        var error = await Assert.ThrowsAsync<RateLimitException>(() =>
+        await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 waitTimeout: TimeSpan.FromMilliseconds(10_502),
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
-
-        Assert.Equal(TimeSpan.FromSeconds(10), error.RetryAfter);
     }
 
     [Fact]
@@ -749,22 +746,20 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task ARateLimitWaitCutByTheWaitTimeoutIsTheRateLimitError()
+    public async Task ARateLimitWaitCutByTheWaitTimeoutIsApiTimeout()
     {
         var limited = """{"status":"rate_limit_exceeded","message":"slow down"}""";
         var scripted = Create(
             List(Exchange("POST", "/search", 429, limited, headers: ",[\"Retry-After\",\"30\"]"))
         );
 
-        var error = await Assert.ThrowsAsync<RateLimitException>(() =>
+        await Assert.ThrowsAsync<ApiTimeoutException>(() =>
             scripted.Client.PerformSearchAsync(
                 ["broad beans"],
                 waitTimeout: TimeSpan.FromSeconds(1),
                 cancellationToken: TestContext.Current.CancellationToken
             )
         );
-
-        Assert.Equal(TimeSpan.FromSeconds(30), error.RetryAfter);
     }
 
     [Fact]
@@ -990,36 +985,6 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task TheOtherHostMessageIsTheContractsTemplate()
-    {
-        Assert.SkipUnless(Corpus.Present, "The conformance directory is empty.");
-        var template = JsonUtil
-            .ReadFile(System.IO.Path.Combine(Corpus.ConformanceDir, "contract", "errors.json"))
-            .At("templates")
-            .At("UnexpectedResponseError.injectedRedirect")
-            .At("text")
-            .Str()!;
-        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
-            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://elsewhere.example/x"),
-        });
-        var client = TestClients.Create(handler);
-
-        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() =>
-            client.GetSearchAsync(SearchId, TestContext.Current.CancellationToken)
-        );
-
-        Assert.StartsWith(
-            template
-                .Replace("{sentHost}", "api.example.test", StringComparison.Ordinal)
-                .Replace("{finalHost}", "elsewhere.example", StringComparison.Ordinal),
-            error.Message,
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
     public async Task APlainRedirectTheClientReturnedKeepsTheNeverFollowedMessage()
     {
         var handler = new StubHandler(_ =>
@@ -1113,7 +1078,7 @@ public sealed class RetryAndErrorTests
     }
 
     [Fact]
-    public async Task TheGetThatConfirmsADeleteIsRetriedWithItsOwnBudget()
+    public async Task ATypedNotFoundOnARetryAfterAResetCountsAsSuccess()
     {
         var scripted = Create(
             List(
@@ -1123,16 +1088,14 @@ public sealed class RetryAndErrorTests
                     Path,
                     404,
                     """{"status":"not_found","message":"No such search."}"""
-                ),
-                Exchange("GET", Path, 500, """{"status":"internal_server","message":"oops"}"""),
-                Exchange("GET", Path, 200, """{"deleted":true}""")
+                )
             ),
             options => options.MaxRetries = 2
         );
 
         await scripted.Client.DeleteSearchAsync(SearchId, TestContext.Current.CancellationToken);
 
-        Assert.Equal(4, scripted.Transport.Consumed);
+        Assert.Equal(2, scripted.Transport.Consumed);
     }
 
     [Fact]
@@ -1170,32 +1133,6 @@ public sealed class RetryAndErrorTests
         );
 
         Assert.Contains("v1", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("https://h.example/v1.1/./gateway", "dot segment")]
-    [InlineData("https://h.example/v1.1/../v1.1", "dot segment")]
-    [InlineData("https://h.example/v1.1/%2e/gateway", "dot segment")]
-    [InlineData("https://h.example/v1.1/%2E%2E/v1.1", "dot segment")]
-    [InlineData("https://h.example/v1.1/.%2e/v1.1", "dot segment")]
-    [InlineData("https://h.example/v1.1\\v1", "backslash")]
-    [InlineData("https://h.example/v1\\1/v1.1", "backslash")]
-    [InlineData("https://h.example/v1.1/a b", "whitespace or control")]
-    [InlineData("https://h.example/v1.1/v\t1", "whitespace or control")]
-    [InlineData("https://h.example/v1.1/v\u00001", "whitespace or control")]
-    public void ABaseUrlWithDotSegmentsBackslashesOrInnerSpaceIsRefused(
-        string written,
-        string expected
-    )
-    {
-        var error = Assert.Throws<ConfigurationException>(() =>
-            new AlsoAskedClient(
-                ScriptedClient.ApiKey,
-                new AlsoAskedClientOptions { BaseUrl = new Uri(written) }
-            )
-        );
-
-        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

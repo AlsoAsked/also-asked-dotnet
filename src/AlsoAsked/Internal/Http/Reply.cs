@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -276,9 +277,6 @@ internal sealed class Reply
 /// <summary>Reads the metadata the headers carry.</summary>
 internal static class ReplyReader
 {
-    private const long MaxSafeInteger = 9_007_199_254_740_991;
-    private const long MaxResetSeconds = 253_402_300_799;
-
     // Every Retry-After delay is clamped to 365 days before it is used or reported.
     private const long MaxRetryAfterSeconds = 31_536_000;
 
@@ -289,16 +287,11 @@ internal static class ReplyReader
         RegexOptions.CultureInvariant,
         RegexTimeout
     );
-    private static readonly Regex HttpDate = new(
-        "^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT\\z",
-        RegexOptions.CultureInvariant,
-        RegexTimeout
-    );
 
     /// <summary>
-    /// Parses <c>Retry-After</c> as seconds or an IMF-fixdate relative to the response's <c>Date</c> (the local clock
-    /// when <c>Date</c> is missing or isn't an IMF-fixdate itself). Returns the wait in milliseconds, clamped to 0 …
-    /// 365 days, or null when the header is missing or unusable.
+    /// Parses <c>Retry-After</c> as seconds or an HTTP-date relative to the response's <c>Date</c> (the local clock
+    /// when <c>Date</c> is missing or unusable). Returns the wait in milliseconds, clamped to 0 … 365 days, or null
+    /// when the header is missing or unusable.
     /// </summary>
     internal static double? ParseRetryAfter(Reply reply, DateTimeOffset now)
     {
@@ -349,19 +342,26 @@ internal static class ReplyReader
     {
         var requestId = reply.RequestId;
         var rayId = reply.RayId;
-        long? credits = DigitsHeader(reply, "X-AlsoAsked-Credits", MaxSafeInteger);
-        var limit = DigitsHeader(reply, "X-RateLimit-Limit", MaxSafeInteger);
-        var remaining = DigitsHeader(reply, "X-RateLimit-Remaining", MaxSafeInteger);
-        var reset = DigitsHeader(reply, "X-RateLimit-Reset", MaxResetSeconds);
+        long? credits = DigitsHeader(reply, "X-AlsoAsked-Credits");
+        var limit = DigitsHeader(reply, "X-RateLimit-Limit");
+        var remaining = DigitsHeader(reply, "X-RateLimit-Remaining");
+        var reset = DigitsHeader(reply, "X-RateLimit-Reset");
         RateLimit? rateLimit = null;
-        if (limit is not null && remaining is not null && reset is not null)
+        if (limit is not null && remaining is not null && reset is { } resetSeconds)
         {
-            rateLimit = new RateLimit
+            try
             {
-                Limit = limit.Value,
-                Remaining = remaining.Value,
-                ResetAt = DateTimeOffset.FromUnixTimeSeconds(reset.Value),
-            };
+                rateLimit = new RateLimit
+                {
+                    Limit = limit.Value,
+                    Remaining = remaining.Value,
+                    ResetAt = DateTimeOffset.FromUnixTimeSeconds(resetSeconds),
+                };
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // The timestamp type can't represent the reset, so the header is unusable.
+            }
         }
 
         return new ResponseMeta
@@ -375,30 +375,21 @@ internal static class ReplyReader
         };
     }
 
-    // A header that is not digits or is beyond the bound counts as missing, never as a clamped value.
-    private static long? DigitsHeader(Reply reply, string name, long max)
+    // A header that is not digits or overflows the integer type counts as missing, never as a clamped value.
+    private static long? DigitsHeader(Reply reply, string name)
     {
         var value = reply.Header(name);
         return
             value is not null
             && Digits.IsMatch(value)
             && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
-            && parsed <= max
             ? parsed
             : null;
     }
 
-    // A strict IMF-fixdate: the grammar, then a date that exists and whose weekday is its own (TryParseExact checks
-    // both).
+    // The framework's HTTP-date parser: IMF-fixdate, RFC 850 and asctime per RFC 9110.
     private static DateTimeOffset? ParseHttpDate(string value) =>
-        HttpDate.IsMatch(value)
-        && DateTimeOffset.TryParseExact(
-            value,
-            "r",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal,
-            out var parsed
-        )
-            ? parsed
+        RetryConditionHeaderValue.TryParse(value, out var parsed) && parsed.Date is { } date
+            ? date
             : null;
 }

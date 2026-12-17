@@ -146,7 +146,7 @@ public sealed class ModelFieldTests
                 .Results[0],
             ["Account"] = Mapper.DecodeAccount(Utf8("""{"id":"id"}"""), meta),
             ["FieldError"] = TypedBody.Parse(Utf8("""{"errors":[{}]}""")).Errors[0],
-            ["WebhookEvent"] = WebhookDecode.Decode(Utf8("""{"id":"id"}""")),
+            ["WebhookEvent"] = WebhookDecode.Decode(Utf8("""{"id":"id","event_id":"event-1"}""")),
             ["Coordinates"] = new Coordinates(0, 0),
             ["RateLimit"] = new RateLimit(),
             ["ResponseMeta"] = new ResponseMeta(),
@@ -187,7 +187,7 @@ public sealed class ModelFieldTests
                     continue;
                 }
                 var json = missing.ToJsonString();
-                if (json == "\"error\"")
+                if (json == "\"error\"" || json == "\"malformed\"")
                 {
                     continue;
                 }
@@ -241,7 +241,7 @@ public sealed class ModelFieldTests
             Mapper.DecodePage(Utf8("{\"results\":[" + body + "]}"), new ResponseMeta())
         );
         Assert.Throws<DecodeException>(() => Mapper.DecodeAccount(Utf8(body), new ResponseMeta()));
-        Assert.Throws<DecodeException>(() => WebhookDecode.Decode(Utf8(body)));
+        Assert.Throws<WebhookMalformedBodyException>(() => WebhookDecode.Decode(Utf8(body)));
     }
 
     private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);

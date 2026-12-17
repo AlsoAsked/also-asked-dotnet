@@ -26,11 +26,14 @@ public sealed class ResponseMetaTests
     }
 
     [Theory]
-    [InlineData("X-RateLimit-Limit", "9007199254740992")]
-    [InlineData("X-RateLimit-Remaining", "9007199254740992")]
+    [InlineData("X-RateLimit-Limit", "9223372036854775808")]
+    [InlineData("X-RateLimit-Remaining", "9223372036854775808")]
     [InlineData("X-RateLimit-Reset", "253402300800")]
     [InlineData("X-RateLimit-Reset", "99999999999999999999")]
-    public void ARateLimitHeaderBeyondItsBoundLeavesTheWholeRateLimitOut(string name, string value)
+    public void ARateLimitHeaderOverflowOrUnrepresentableTimeLeavesTheWholeRateLimitOut(
+        string name,
+        string value
+    )
     {
         var meta = Build(("X-RateLimit-Limit", "200"), (name, value));
 
@@ -38,24 +41,24 @@ public sealed class ResponseMetaTests
     }
 
     [Theory]
-    [InlineData("9007199254740992")]
+    [InlineData("9223372036854775808")]
     [InlineData("-5")]
     [InlineData("1e3")]
-    public void CreditsBeyondTheirBoundOrNotDigitsAreMissing(string value) =>
+    public void CreditsOverflowOrNotDigitsAreMissing(string value) =>
         Assert.Null(Build(("X-AlsoAsked-Credits", value)).Credits);
 
     [Fact]
-    public void TheLargestValuesEveryLanguageHoldAreKept()
+    public void LargeHeaderIntegersAndTimesAreKept()
     {
         var meta = Build(
-            ("X-AlsoAsked-Credits", "9007199254740991"),
-            ("X-RateLimit-Limit", "9007199254740991"),
+            ("X-AlsoAsked-Credits", "9007199254740992"),
+            ("X-RateLimit-Limit", "9007199254740992"),
             ("X-RateLimit-Remaining", "0"),
             ("X-RateLimit-Reset", "253402300799")
         );
 
-        Assert.Equal(9007199254740991, meta.Credits);
-        Assert.Equal(9007199254740991, meta.RateLimit!.Limit);
+        Assert.Equal(9007199254740992, meta.Credits);
+        Assert.Equal(9007199254740992, meta.RateLimit!.Limit);
         Assert.Equal(
             DateTimeOffset.Parse(
                 "9999-12-31T23:59:59Z",

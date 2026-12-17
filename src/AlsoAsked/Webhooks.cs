@@ -162,7 +162,6 @@ public static class Webhooks
     /// </remarks>
     /// <example>
     /// <code language="csharp">
-    /// using System.Collections.Concurrent;
     /// using System.Threading.Channels;
     /// using AlsoAsked;
     /// using Microsoft.AspNetCore.Mvc;
@@ -170,7 +169,6 @@ public static class Webhooks
     /// var builder = WebApplication.CreateBuilder(args);
     /// builder.Services.AddSingleton(_ =&gt; AlsoAskedClient.FromEnvironmentVariables());
     /// builder.Services.AddSingleton(Channel.CreateUnbounded&lt;string&gt;());
-    /// builder.Services.AddSingleton&lt;SearchesThisAppMade&gt;();
     /// var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
     ///     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
     /// var app = builder.Build();
@@ -183,7 +181,6 @@ public static class Webhooks
     ///         HttpContext context,
     ///         AlsoAskedClient client,
     ///         Channel&lt;string&gt; searchIds,
-    ///         SearchesThisAppMade searches,
     ///         ILogger&lt;Program&gt; logger
     ///     ) =&gt;
     ///     {
@@ -196,11 +193,8 @@ public static class Webhooks
     ///                 cancellationToken: context.RequestAborted
     ///             );
     ///
-    ///             // One key signs live and sandbox events: ignore the other environment's. A v1 body has
-    ///             // no environment; accept it only for a search this app made.
-    ///             var ours = webhookEvent.Environment is null
-    ///                 ? searches.Contains(webhookEvent.Search.Id)
-    ///                 : webhookEvent.Environment == client.Environment;
+    ///             // One key signs live and sandbox events: ignore the other environment's.
+    ///             var ours = webhookEvent.Environment == client.Environment;
     ///             if (!ours)
     ///                 return Results.NoContent();
     ///
@@ -229,16 +223,6 @@ public static class Webhooks
     /// );
     ///
     /// app.Run();
-    ///
-    /// // Stands in for the app's own record of the searches it started.
-    /// internal sealed class SearchesThisAppMade
-    /// {
-    ///     private readonly ConcurrentDictionary&lt;string, bool&gt; _ids = new(StringComparer.Ordinal);
-    ///
-    ///     public void Add(string searchId) =&gt; _ids[searchId] = true;
-    ///
-    ///     public bool Contains(string searchId) =&gt; _ids.ContainsKey(searchId);
-    /// }
     /// </code>
     /// </example>
     /// <typeparam name="TValues">

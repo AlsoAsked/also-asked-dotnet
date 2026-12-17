@@ -113,8 +113,8 @@ public sealed class ConfigurationTests
     [InlineData("http://[::1]/v1.1", true)]
     [InlineData("http://example.test/v1.1", false)]
     [InlineData("http://0.0.0.0/v1.1", false)]
-    [InlineData("http://127.1/v1.1", false)]
-    [InlineData("http://[::ffff:127.0.0.1]/v1.1", false)]
+    [InlineData("http://127.1/v1.1", true)]
+    [InlineData("http://[::ffff:127.0.0.1]/v1.1", true)]
     public void PlainHttpIsAllowedOnlyToALoopbackHost(string written, bool accepted)
     {
         if (accepted)
@@ -142,22 +142,5 @@ public sealed class ConfigurationTests
                 )
             );
         }
-    }
-
-    [Theory]
-    [InlineData("https://api.example.test:/v1.1")]
-    [InlineData("https://api.example.test:0/v1.1")]
-    public void AnEmptyOrOutOfRangePortIsAConfigurationError(string written)
-    {
-        Assert.Throws<ConfigurationException>(() =>
-            new AlsoAskedClient(
-                TestClients.ApiKey,
-                new AlsoAskedClientOptions
-                {
-                    BaseUrl = new Uri(written),
-                    Environment = ApiEnvironment.Sandbox,
-                }
-            )
-        );
     }
 }

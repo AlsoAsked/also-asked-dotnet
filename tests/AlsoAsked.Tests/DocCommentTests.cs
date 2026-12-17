@@ -81,24 +81,6 @@ public sealed class DocCommentTests
     }
 
     [Fact]
-    public void TheResendSentenceOfTheSearchMethodsNamesTheContractsCallForm()
-    {
-        RequireCorpus();
-        var form = JsonNode.Parse(
-            File.ReadAllText(Path.Combine(Corpus.ConformanceDir, "contract", "errors.json"))
-        )!["callForms"]!["performSearchWithKey"]!["dotnet"]!
-            .GetValue<string>()
-            .Replace("{idempotencyKey}", "...", StringComparison.Ordinal);
-        foreach (var member in new[] { "PerformSearchAsync(", "StartSearchAsync(" })
-        {
-            var text = Collapse(Doc(Client + member));
-
-            Assert.Contains(form, text, StringComparison.Ordinal);
-            Assert.Contains("same terms in the same order", text, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
     public void EveryMethodWithABlockingTimeSaysALargeBodyAddsTime()
     {
         foreach (

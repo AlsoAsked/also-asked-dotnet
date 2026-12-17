@@ -227,8 +227,7 @@ internal sealed class RequestErrors
 
     /// <summary>
     /// Builds the error of a call whose time limit passed: a wait-timeout error once the search is known, an
-    /// outcome-unknown error for an ambiguous POST, the 429's own error for a rate-limited call, and a timeout
-    /// otherwise.
+    /// outcome-unknown error for an ambiguous POST, and a timeout otherwise, including when a 429 sleep is cut.
     /// </summary>
     internal Exception Deadline(Exchange exchange, Reply? reply)
     {
@@ -255,11 +254,6 @@ internal sealed class RequestErrors
         if (pending is not null)
         {
             return OutcomeUnknown(exchange, pending, reply, LastAttemptError(exchange));
-        }
-
-        if (reply is { Status: 429 })
-        {
-            return ErrorFor(reply, exchange);
         }
 
         var identity = exchange.Identity().Scrubbed(Scrub);

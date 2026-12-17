@@ -31,7 +31,7 @@ internal sealed class Sent
 
     internal DateTimeOffset SentAt { get; init; } = default!;
 
-    /// <summary>Gets the attempt's time to headers, in milliseconds.</summary>
+    /// <summary>Gets the attempt's timeout, in milliseconds.</summary>
     internal double Timeout { get; init; } = default!;
 
     internal Reply? Reply { get; init; }
@@ -71,11 +71,13 @@ internal sealed class Attempts
             BuildHeaders(exchange, body is not null),
             body
         );
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(spec.CancellationToken);
+        attempt.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(timeout, int.MaxValue - 1d)));
         TransportResponse response;
         try
         {
             response = await transport
-                .SendAsync(request, timeout, spec.CancellationToken)
+                .SendAsync(request, timeout, attempt.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception error)
@@ -83,20 +85,49 @@ internal sealed class Attempts
                 || !spec.CancellationToken.IsCancellationRequested
             )
         {
-            return Failure(SentKind.None, sentAt, timeout, error, null, spec.CancellationToken);
+            return Failure(
+                SentKind.None,
+                sentAt,
+                timeout,
+                AsTimeout(error),
+                null,
+                spec.CancellationToken
+            );
         }
 
+        return await ReadResponseAsync(
+                exchange,
+                request.Uri,
+                response,
+                sentAt,
+                timeout,
+                attempt.Token
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async Task<Sent> ReadResponseAsync(
+        Exchange exchange,
+        Uri sent,
+        TransportResponse response,
+        DateTimeOffset sentAt,
+        double timeout,
+        CancellationToken attemptToken
+    )
+    {
+        var spec = exchange.Spec;
         using (response)
         {
             var headers = response.Headers;
             if (response.FinalUri is { } final)
             {
-                return RedirectedTo(request.Uri, final, headers, sentAt, timeout);
+                return RedirectedTo(sent, final, headers, sentAt, timeout);
             }
 
             try
             {
-                var bytes = await ReadBodyAsync(exchange, response).ConfigureAwait(false);
+                var bytes = await ReadBodyAsync(exchange, response, attemptToken)
+                    .ConfigureAwait(false);
                 return Whole(response.Status, headers, bytes, sentAt, timeout);
             }
             catch (Exception error)
@@ -109,7 +140,7 @@ internal sealed class Attempts
                     SentKind.Partial,
                     sentAt,
                     timeout,
-                    error,
+                    AsTimeout(error),
                     partial,
                     spec.CancellationToken
                 );
@@ -171,6 +202,11 @@ internal sealed class Attempts
         error is TimeoutException
         || (error is OperationCanceledException { InnerException: TimeoutException });
 
+    private static Exception AsTimeout(Exception error) =>
+        error is OperationCanceledException
+            ? new TimeoutException("The request timed out.", error)
+            : error;
+
     private Sent Whole(
         int status,
         IReadOnlyList<KeyValuePair<string, string>> headers,
@@ -195,7 +231,7 @@ internal sealed class Attempts
             ? null
             : exchange.Spec.WaitBound;
 
-    /// <summary>Returns the body to send and the time to headers: shortened to the wait bound and, for an async POST, to the default.</summary>
+    /// <summary>Returns the body to send and the per-attempt timeout: shortened to the wait bound and, for an async POST, to the default.</summary>
     private (byte[]? Body, double Timeout) Prepare(Exchange exchange)
     {
         var spec = exchange.Spec;
@@ -246,21 +282,20 @@ internal sealed class Attempts
         return headers;
     }
 
-    private async Task<byte[]> ReadBodyAsync(Exchange exchange, TransportResponse response)
+    private async Task<byte[]> ReadBodyAsync(
+        Exchange exchange,
+        TransportResponse response,
+        CancellationToken attemptToken
+    )
     {
         var spec = exchange.Spec;
-        using var stream = new InactivityStream(
-            response.Body,
-            seams,
-            AttemptBound(exchange),
-            spec.CancellationToken
-        );
+        using var stream = new InactivityStream(response.Body, seams, attemptToken);
         using var buffer = new MemoryStream();
         var chunk = new byte[81_920];
         while (true)
         {
             var read = await stream
-                .ReadAsync(chunk, 0, chunk.Length, spec.CancellationToken)
+                .ReadAsync(chunk, 0, chunk.Length, attemptToken)
                 .ConfigureAwait(false);
             if (read == 0)
             {
@@ -308,19 +343,12 @@ internal sealed class InactivityStream : Stream
 {
     private readonly Stream inner;
     private readonly Seams seams;
-    private readonly Bound? bound;
     private readonly CancellationToken callerToken;
 
-    internal InactivityStream(
-        Stream inner,
-        Seams seams,
-        Bound? bound,
-        CancellationToken callerToken
-    )
+    internal InactivityStream(Stream inner, Seams seams, CancellationToken callerToken)
     {
         this.inner = inner;
         this.seams = seams;
-        this.bound = bound;
         this.callerToken = callerToken;
     }
 
@@ -345,13 +373,7 @@ internal sealed class InactivityStream : Stream
         CancellationToken cancellationToken
     )
     {
-        var left = bound?.Remaining();
-        var limit = Math.Max(
-            1,
-            left is null
-                ? seams.BodyInactivityLimit
-                : Math.Min(seams.BodyInactivityLimit, left.Value)
-        );
+        var limit = Math.Max(1, seams.BodyInactivityLimit);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(
             callerToken,
             cancellationToken

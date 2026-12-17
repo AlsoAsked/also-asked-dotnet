@@ -49,7 +49,4 @@ internal sealed class RequestSpec
 
     /// <summary>Gets the page an iterator request asks for, which a rate limit error carries to resume from.</summary>
     internal int? IteratorPage { get; init; }
-
-    /// <summary>Gets the search a DELETE removes, which a retried DELETE confirms with one GET.</summary>
-    internal string? DeleteSearchId { get; init; }
 }

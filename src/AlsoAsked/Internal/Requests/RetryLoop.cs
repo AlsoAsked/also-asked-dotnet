@@ -87,10 +87,7 @@ internal sealed class RetryLoop
         var reply = sent.Reply!;
         var whole = sent.Kind == SentKind.Whole;
         exchange.RateLimitRun = reply.Status == 429 ? exchange.RateLimitRun + 1 : 0;
-        if (
-            whole
-            && await ConfirmedDeletedAsync(exchange, reply, sent.Timeout).ConfigureAwait(false)
-        )
+        if (whole && IsDeletedAfterUncertainFailure(exchange, reply))
         {
             return Done(exchange, reply);
         }
@@ -223,48 +220,16 @@ internal sealed class RetryLoop
         }
     }
 
-    /// <summary>After a retried DELETE's typed not_found, confirms the deletion with a GET that has its own retry budget.</summary>
-    private async Task<bool> ConfirmedDeletedAsync(
-        Exchange exchange,
-        Reply reply,
-        double requestTimeout
-    )
+    // A DELETE's typed not_found on a retry after any earlier no-response or 5xx counts as success: the earlier
+    // attempt may have deleted the search. A 429 between them doesn't clear that. No confirming GET is sent.
+    private static bool IsDeletedAfterUncertainFailure(Exchange exchange, Reply reply)
     {
         var spec = exchange.Spec;
-        var searchId = spec.DeleteSearchId;
-        if (
-            searchId is null
-            || reply.Status != 404
-            || exchange.AttemptNumber <= 1
-            || !exchange.SawUncertainFailure
-            || reply.Typed.Type != "not_found"
-        )
-        {
-            return false;
-        }
-
-        try
-        {
-            var confirmation = await RequestAsync(
-                    new RequestSpec
-                    {
-                        Method = "GET",
-                        Path = Paths.Search(searchId),
-                        RequestTimeout = requestTimeout,
-                        TimeoutIsDefault = false,
-                        MaxRetries = spec.MaxRetries,
-                        MaxRetryWait = spec.MaxRetryWait,
-                        CancellationToken = spec.CancellationToken,
-                        WaitBound = spec.WaitBound,
-                    }
-                )
-                .ConfigureAwait(false);
-            return confirmation.Reply.Typed.Deleted;
-        }
-        catch (AlsoAskedException)
-        {
-            return false;
-        }
+        return spec.Method == "DELETE"
+            && reply.Status == 404
+            && reply.Typed.Type == "not_found"
+            && exchange.AttemptNumber > 1
+            && exchange.SawUncertainFailure;
     }
 
     private void RaiseIfBounded(Exchange exchange, Reply? reply)

@@ -391,7 +391,6 @@ public sealed class AlsoAskedClient
         var outcome = await SendAsync(
                 "DELETE",
                 Paths.Search(valid),
-                deleteSearchId: valid,
                 cancellationToken: cancellationToken,
                 overrides: overrides
             )
@@ -850,7 +849,6 @@ public sealed class AlsoAskedClient
         string method,
         string path,
         string query = "",
-        string? deleteSearchId = null,
         int? iteratorPage = null,
         CallOverrides overrides = default,
         CancellationToken cancellationToken = default
@@ -864,7 +862,6 @@ public sealed class AlsoAskedClient
                     Method = method,
                     Path = path,
                     Query = query,
-                    DeleteSearchId = deleteSearchId,
                     IteratorPage = iteratorPage,
                     RequestTimeout = timeout,
                     TimeoutIsDefault =

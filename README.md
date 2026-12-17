@@ -122,7 +122,6 @@ search. In an ASP.NET Core minimal API:
 
 <!-- snippet: webhook_aspnetcore -->
 ```csharp
-using System.Collections.Concurrent;
 using System.Threading.Channels;
 using AlsoAsked;
 using Microsoft.AspNetCore.Mvc;
@@ -130,7 +129,6 @@ using Microsoft.AspNetCore.Mvc;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(_ => AlsoAskedClient.FromEnvironmentVariables());
 builder.Services.AddSingleton(Channel.CreateUnbounded<string>());
-builder.Services.AddSingleton<SearchesThisAppMade>();
 var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
 var app = builder.Build();
@@ -143,7 +141,6 @@ app.MapPost(
         HttpContext context,
         AlsoAskedClient client,
         Channel<string> searchIds,
-        SearchesThisAppMade searches,
         ILogger<Program> logger
     ) =>
     {
@@ -156,11 +153,8 @@ app.MapPost(
                 cancellationToken: context.RequestAborted
             );
 
-            // One key signs live and sandbox events: ignore the other environment's. A v1 body has
-            // no environment; accept it only for a search this app made.
-            var ours = webhookEvent.Environment is null
-                ? searches.Contains(webhookEvent.Search.Id)
-                : webhookEvent.Environment == client.Environment;
+            // One key signs live and sandbox events: ignore the other environment's.
+            var ours = webhookEvent.Environment == client.Environment;
             if (!ours)
                 return Results.NoContent();
 
@@ -189,16 +183,6 @@ app.MapPost(
 );
 
 app.Run();
-
-// Stands in for the app's own record of the searches it started.
-internal sealed class SearchesThisAppMade
-{
-    private readonly ConcurrentDictionary<string, bool> _ids = new(StringComparer.Ordinal);
-
-    public void Add(string searchId) => _ids[searchId] = true;
-
-    public bool Contains(string searchId) => _ids.ContainsKey(searchId);
-}
 ```
 
 - Pass the raw body (here the request's `Body` stream), verify inside the request handler, answer with a 2xx within 30

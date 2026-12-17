@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace AlsoAsked.Internal.Http;
 
-/// <summary>Sends attempts through an <see cref="HttpClient"/>, enforcing the time to headers.</summary>
+/// <summary>Sends attempts through an <see cref="HttpClient"/>.</summary>
 internal sealed class HttpClientTransport : IAttemptTransport
 {
     private readonly HttpClient client;
@@ -45,22 +45,9 @@ internal sealed class HttpClientTransport : IAttemptTransport
     )
     {
         using var message = BuildMessage(request);
-        using var headerLimit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        headerLimit.CancelAfter(
-            TimeSpan.FromMilliseconds(Math.Min(timeToHeaders, int.MaxValue - 1d))
-        );
-        HttpResponseMessage response;
-        try
-        {
-            response = await client
-                .SendAsync(message, HttpCompletionOption.ResponseHeadersRead, headerLimit.Token)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Our own limit, or the injected client's Timeout: either way, no response arrived in time.
-            throw new TimeoutException("The response headers didn't arrive in time.", error);
-        }
+        var response = await client
+            .SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {

@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using AlsoAsked.Tests.Support;
@@ -12,17 +11,14 @@ namespace AlsoAsked.Tests.Conformance;
 internal sealed class Checker : IDisposable
 {
 #if NETFRAMEWORK
-    private Checker()
-    {
-    }
+    private Checker() { }
 
     internal static Checker Start() => new();
 
 #pragma warning disable CA1822 // The checker is used through an instance on both runtimes.
     internal Task<JsonObject> CheckDocumentAsync(JsonObject document)
     {
-        var python =
-            ProcessLaunch.Python
+        var python = ProcessLaunch.Python
             ?? throw new InvalidOperationException("Python 3 isn't on the path.");
         var path = Path.Combine(
             Path.GetTempPath(),
@@ -41,12 +37,11 @@ internal sealed class Checker : IDisposable
                 ],
                 redirect: true
             );
-            info.StandardOutputEncoding = new UTF8Encoding(false);
-            info.StandardErrorEncoding = new UTF8Encoding(false);
+            info.StandardOutputEncoding = new System.Text.UTF8Encoding(false);
+            info.StandardErrorEncoding = new System.Text.UTF8Encoding(false);
             info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
             info.EnvironmentVariables["PYTHONUTF8"] = "1";
-            using var process =
-                Process.Start(info)
+            using var process = Process.Start(info)
                 ?? throw new InvalidOperationException("The observation checker didn't start.");
             var output = process.StandardOutput.ReadToEnd();
             var error = process.StandardError.ReadToEnd();
@@ -72,9 +67,7 @@ internal sealed class Checker : IDisposable
     }
 #pragma warning restore CA1822
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 #else
     private readonly Process process;
     private readonly StreamWriter input;

@@ -9,8 +9,8 @@ the People Also Ask questions for each one, as a tree of typed objects.
 dotnet add package AlsoAsked
 ```
 
-Requires .NET 10, or .NET Framework 4.7.2 or later through the `netstandard2.0` build. On .NET 10 the package has no
-dependencies.
+Requires .NET 10, or .NET Framework 4.7.2 or later through the `netstandard2.0` build. On .NET 10 the package depends
+only on `Microsoft.Extensions.Logging.Abstractions`.
 
 ## Quick start
 
@@ -111,7 +111,10 @@ var client = AlsoAskedClient.FromEnvironmentVariables();
 var pending = await client.StartSearchAsync(["When to plant out broad beans?"]);
 Console.WriteLine($"Started {pending.Id}");
 
-var search = await client.WaitForSearchAsync(pending.Id, waitTimeout: TimeSpan.FromMinutes(2));
+var search = await client.WaitForSearchAsync(
+    pending.Id,
+    new RequestOptions { WaitTimeout = TimeSpan.FromMinutes(2) }
+);
 Console.WriteLine($"{search.Id}: {search.Status}");
 ```
 
@@ -133,10 +136,10 @@ var signingKey = builder.Configuration["ALSOASKED_WEBHOOK_SIGNING_KEY"]
     ?? throw new InvalidOperationException("Set ALSOASKED_WEBHOOK_SIGNING_KEY.");
 var app = builder.Build();
 
-// Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here and keep VerifyAsync's 1 GiB cap, or valid events get a 413.
+// Deliveries reach 250 MB: raise Kestrel's 30,000,000-byte limit here, and pass maxBodyBytes too to accept more than the 32 MiB default.
 app.MapPost(
     "/webhooks/alsoasked",
-    [RequestSizeLimit(1_073_741_824)]
+    [RequestSizeLimit(33_554_432)]
     async (
         HttpContext context,
         AlsoAskedClient client,
@@ -194,8 +197,9 @@ app.Run();
   fetches.
 - A delivery can be hundreds of megabytes: a 1,000-term depth-3 search is about 250 MB. Kestrel's default body limit of
   30,000,000 bytes answers a body over it with a 413 before the SDK reads it, so the handler raises it for the
-  endpoint with `[RequestSizeLimit]`, to the 1 GiB that `VerifyAsync` reads by default. Or set
-  `NotifyWebhooks = false` for large searches and collect them with `GetSearchAsync`.
+  endpoint with `[RequestSizeLimit]`. `VerifyAsync` reads at most 32 MiB (33,554,432 bytes) by default; to accept
+  larger deliveries, raise `maxBodyBytes` too. Or set `NotifyWebhooks = false` for large searches and collect them
+  with `GetSearchAsync`.
 
 The handler is a complete program in
 [the examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples/webhooks/aspnetcore-minimal-api).
@@ -296,19 +300,20 @@ Console.WriteLine($"Credits: {account.Credits}");
 | Option | Default | What it does |
 |---|---|---|
 | `Environment` | from the key | Insist on `ApiEnvironment.Sandbox` or `ApiEnvironment.Live`; a key for the other one throws. Use it in tests. |
-| `RequestTimeout` | 30 seconds, or 130 for `PerformSearchAsync` | Limit for each attempt, covering connecting, response headers and reading the body. |
+| `RequestTimeout` | 130 seconds | Total limit for each attempt, covering connecting, the response headers and reading the body. |
 | `MaxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `MaxRetryWait` | 60 seconds | The longest rate-limit wait the SDK sleeps through before it throws instead. |
 | `HttpClient` | one shared client | Your own `HttpClient`. Turn redirects off in it, or a redirect would send your API key to another host; its handler also decides response compression. |
 | `BaseUrl` | from the key | Another server, such as a mock. `FromEnvironmentVariables()` also reads `ALSOASKED_BASE_URL`. |
 | `UserAgentSuffix` | none | Text added to the `User-Agent` header. |
-| `Logger` | none | An optional logging hook that receives human-readable request diagnostics; it never includes your API key or webhook signing key. |
+| `Logger` | none | An optional `Microsoft.Extensions.Logging.ILogger` that receives debug-level diagnostics, one per attempt, retry or response; it never includes your API key, webhook signing key, request or response bodies or full header maps. Exceptions from the logger are caught and ignored. |
 
-Every method that calls the API also takes a `CancellationToken`, which bounds the whole call, retries included;
-cancelling doesn't stop or refund a search. `PerformSearchAsync` and `WaitForSearchAsync` take `waitTimeout`, 20 minutes
-by default. Every operation also takes optional `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that
-call. Each attempt's `requestTimeout` is capped by the call's remaining `waitTimeout` and the cancellation token; a
-response body read also fails after 30 seconds without a byte.
+Every method that calls the API takes a `CancellationToken` last, which bounds the whole call, retries included;
+cancelling doesn't stop or refund a search. Every operation also takes a `RequestOptions` before the cancellation
+token, with optional `RequestTimeout`, `MaxRetries` and `MaxRetryWait` overrides for that call; `PerformSearchAsync`
+and `WaitForSearchAsync` also accept `WaitTimeout` there, 20 minutes by default. Each attempt's timeout is capped by
+the call's remaining wait timeout and the cancellation token; after the response headers arrive, a response body read
+also fails after 30 seconds without a byte.
 
 Create one client and share it: with dependency injection, register it as a singleton. An `HttpClient` you pass keeps
 its own redirect setting, so turn redirects off in it; its `Timeout` caps each attempt. The shared client lets the HTTP
@@ -316,6 +321,7 @@ stack negotiate and decode response compression. With `IHttpClientFactory`:
 
 <!-- snippet: custom_http_client -->
 ```csharp
+using System.Net;
 using AlsoAsked;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -325,7 +331,15 @@ var builder = Host.CreateApplicationBuilder(args);
 builder
     .Services.AddHttpClient("alsoasked")
     .ConfigureHttpClient(http => http.Timeout = Timeout.InfiniteTimeSpan)
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = DecompressionMethods.All,
+        }
+    )
+    .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton(services =>
     AlsoAskedClient.FromEnvironmentVariables(
         new AlsoAskedClientOptions
@@ -374,6 +388,8 @@ Console.WriteLine($"Event {webhookEvent.EventId} for search {webhookEvent.Search
 - [Examples](https://github.com/AlsoAsked/also-asked-dotnet/tree/main/examples): complete programs for the calls above,
   the webhook handler and one catch for every exception
 - [CHANGELOG.md](https://github.com/AlsoAsked/also-asked-dotnet/blob/main/CHANGELOG.md)
+- [UPGRADE.md](https://github.com/AlsoAsked/also-asked-dotnet/blob/main/UPGRADE.md): what changed in 2.0 and how to
+  update code written for 1.x
 - Bugs and feature requests: [open an issue](https://github.com/AlsoAsked/also-asked-dotnet/issues). Help with your
   account: [alsoasked.com/contact](https://alsoasked.com/contact)
 - [SECURITY.md](https://github.com/AlsoAsked/also-asked-dotnet/blob/main/SECURITY.md): reporting a security problem, the

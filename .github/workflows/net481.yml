@@ -19,6 +19,19 @@ on:
       - global.json
       - mise.toml
       - .github/workflows/net481.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/**
+      - tests/**
+      - tools/**
+      - conformance
+      - "*.props"
+      - "*.slnx"
+      - global.json
+      - mise.toml
+      - .github/workflows/net481.yml
   workflow_dispatch:
   workflow_call:
 
@@ -33,6 +46,7 @@ env:
 jobs:
   net481:
     name: net481 (Windows)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     # The RunsOn Windows image, with the larger .NET label.
     runs-on: runs-on=${{ github.run_id }}/image=windows25-full-x64/cpu=4/ram=16/family=m7a+m7i+c7a+c7i/spot=false/retry=false
     timeout-minutes: 30

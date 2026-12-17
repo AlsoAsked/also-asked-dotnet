@@ -10,6 +10,67 @@ namespace AlsoAsked.Tests.Conformance;
 /// <summary>Talks to the central observation checker's <c>--serve</c> JSON-lines mode.</summary>
 internal sealed class Checker : IDisposable
 {
+#if NETFRAMEWORK
+    private Checker()
+    {
+    }
+
+    internal static Checker Start() => new();
+
+#pragma warning disable CA1822 // The checker is used through an instance on both runtimes.
+    internal Task<JsonObject> CheckDocumentAsync(JsonObject document)
+    {
+        var python =
+            ProcessLaunch.Python
+            ?? throw new InvalidOperationException("Python 3 isn't on the path.");
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            $"alsoasked-observations-{Guid.NewGuid():N}.json"
+        );
+        try
+        {
+            File.WriteAllText(path, document.ToJsonString());
+            var info = ProcessLaunch.Info(
+                python,
+                [
+                    Path.Combine(Corpus.ConformanceDir, "tools", "check_observations.py"),
+                    path,
+                    "--language",
+                    Corpus.Language,
+                ],
+                redirect: true
+            );
+            using var process =
+                Process.Start(info)
+                ?? throw new InvalidOperationException("The observation checker didn't start.");
+            var output = process.StandardOutput.ReadToEnd();
+            var error = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                throw new InvalidOperationException(
+                    $"The observation checker failed with exit code {process.ExitCode}: {error}"
+                );
+            }
+
+            return Task.FromResult(
+                JsonNode.Parse(output) as JsonObject
+                    ?? throw new InvalidOperationException(
+                        $"The observation checker answered a non-object: {output}"
+                    )
+            );
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+#pragma warning restore CA1822
+
+    public void Dispose()
+    {
+    }
+#else
     private readonly Process process;
     private readonly StreamWriter input;
     private readonly StreamReader output;
@@ -98,4 +159,5 @@ internal sealed class Checker : IDisposable
         output.Dispose();
         process.Dispose();
     }
+#endif
 }

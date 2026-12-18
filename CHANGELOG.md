@@ -6,6 +6,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-18
+
 ### Fixed
 
 - The bulk search example resends a batch once after an unknown outcome, keeps a batch still running after the wait

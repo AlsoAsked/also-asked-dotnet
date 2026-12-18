@@ -92,9 +92,9 @@ POST got 130 seconds and every other request got 30 seconds. It is a total per-a
 response headers and reading the body. The 30-second body-inactivity limit is unchanged. If your code relied on the
 30-second timeout for GETs, set `RequestTimeout` explicitly.
 
-When the deadline or `WaitTimeout` cuts short the wait after a `429`, the call now raises `ApiTimeoutException`; 1.0
-raised the `RateLimitException`. If you catch `RateLimitException` around calls with a deadline, catch
-`ApiTimeoutException` too.
+When `WaitTimeout` cuts short the wait after a `429`, the call now raises `ApiTimeoutException`; 1.0 raised the
+`RateLimitException`. If you catch `RateLimitException` around calls with a `WaitTimeout`, catch `ApiTimeoutException`
+too. A cancelled `CancellationToken` throws `OperationCanceledException`.
 
 ## Compression with an injected `HttpClient`
 

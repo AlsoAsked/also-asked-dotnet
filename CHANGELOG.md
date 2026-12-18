@@ -6,6 +6,13 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 
 ## [Unreleased]
 
+### Fixed
+
+- The bulk search example resends a batch once after an unknown outcome, keeps a batch still running after the wait
+  and goes on, and no longer throws when the rate-limit reset has already passed.
+- The 2.0.0 notes and the upgrade guide now say that only `WaitTimeout`, not a cancelled `CancellationToken`, ends the
+  wait after a `429` with `ApiTimeoutException`.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added
@@ -31,8 +38,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project fo
 - **Breaking:** Webhook verification checks the timestamp before the signature, so a delivery that is both expired and
   wrongly signed fails with `TimestampOutsideTolerance` instead of `SignatureMismatch`. That reason no longer means the
   request was authentic.
-- **Breaking:** When the deadline or wait timeout cuts short the wait after a `429`, the call raises
-  `ApiTimeoutException` instead of `RateLimitException`.
+- **Breaking:** When `WaitTimeout` cuts short the wait after a `429`, the call raises `ApiTimeoutException` instead of
+  `RateLimitException`. A cancelled `CancellationToken` still throws `OperationCanceledException`.
 - The package now depends on `Microsoft.Extensions.Logging.Abstractions` 8.0.0 or later, and its netstandard2.0 build
   also on `Microsoft.Bcl.TimeProvider`.
 - An exception from `PerformSearchAsync` after the search was created is no longer retryable. Its message says to call
